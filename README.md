@@ -1,10 +1,18 @@
-# inFAMOUSreborn Tuned
+# inFAMOUS Reborn Enhanced
 
-A fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by whompay and contributors, with performance
-improvements and bug fixes. The port itself is their work. This version builds on it and is published with the
-developer's permission.
+A fork of [inFAMOUSreborn Tuned](https://github.com/dombom645/inFAMOUSreborn-tuned) by **dombom645**, which is itself a
+fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **whompay** and contributors.
 
-> Report problems with this version **here**, not in the original repository.
+The port is whompay's work. Most of the speed of this version is dombom645's work: the hand-written replacements for the
+heaviest game code, the parallel draw recording, the reuse of unmoving scenery and shadows, the zone loading and the
+shader preparation. dombom645 kindly [allowed us to use it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1).
+What this fork adds on top is listed under [What Enhanced adds](#what-enhanced-adds).
+
+> **Work in progress.** This branch (`next/tuned-base`) moves the features of our earlier version onto the Tuned code,
+> one at a time. There is no ready-made download of it yet.
+>
+> Report problems with this version [here](https://github.com/Drakfix/inFAMOUS-Reborn-Enhanced/issues), not to
+> dombom645 or whompay.
 
 An unofficial native Windows port of **inFamous** (PlayStation 3, 2009, European
 release `BCES00220`). The game's PowerPC (PPU) and SPU code is statically
@@ -14,7 +22,14 @@ so it runs as a normal Windows program rather than under an emulator.
 **You need your own copy of the game.** You build the game yourself, on your own PC, from that copy. The game and
 its data files are not included here; the patches quote parts of its translated code.
 
-## What this version changes
+## What Enhanced adds
+
+Nothing yet: this branch starts as an unchanged copy of Tuned (commit `e37695a`). The list grows as features arrive;
+the order is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
+
+## What Tuned changes
+
+This part is dombom645's description of their version. The numbers come from their test PC.
 
 - **Much higher frame rates.** On the test PC (8-core CPU, mid-range RTX card, 1080p) the busy plaza at the
   start went from 38.5 fps in the original to about 155 fps. Other PCs will see other numbers.
@@ -34,13 +49,17 @@ its data files are not included here; the patches quote parts of its translated 
 **This is a test version, and the whole game has not been tested yet.** So far the first 9 missions and most of the
 side missions on the first island have been completed, and only on an Evil playthrough. Later missions and a Good
 playthrough may have unknown problems. If you find one, please report it
-[here](https://github.com/dombom645/inFAMOUSreborn-tuned/issues) and say which mission you were in.
+[here](https://github.com/Drakfix/inFAMOUS-Reborn-Enhanced/issues) and say which mission you were in.
 
 Known problem: the game froze once in a long session, and the cause has not been found.
 
 ## Install
 
-1. Download **inFamous.exe** from the [Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases) and start it.
+This branch has no release yet. The steps below are how it will work; until then build it from this repository (see
+[Building the installer](#building-the-installer)). dombom645's own version is on
+[their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
+
+1. Download **inFamous.exe** and start it.
    Windows may warn about an unknown publisher, because the program is not signed.
 2. Follow the pages: it checks for Python and the C++ build tools (and can install them for you), asks for your own
    copy of the game (a disc image or a game folder) and where to install.
@@ -204,9 +223,12 @@ layout from step 2, then repeat step 3.
 
 ## Credits
 
-- [whompay and the contributors of inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn), who made the port this fork is based on.
+- [dombom645](https://github.com/dombom645/inFAMOUSreborn-tuned), who made inFAMOUSreborn Tuned, the version this fork
+  is built on, and allowed us to use it.
+- [whompay and the contributors of inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn), who made the port both versions are based on.
 - [ps3recomp](https://github.com/sp00nznet/ps3recomp) by sp00nznet and
   contributors (see [ps3recomp/CONTRIBUTORS.md](ps3recomp/CONTRIBUTORS.md)).
 - [RPCS3](https://rpcs3.net), used to decrypt the game executable.
 - Sucker Punch Productions, for the game.
 - [Lorenzo Aiello](https://github.com/aiellolorenzo23) and [ibrahimpuri](https://github.com/ibrahimpuri), who supported the original project.
+- [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and AMD for FSR 1.0 (MIT). Their notices are in the files.

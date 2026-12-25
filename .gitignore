@@ -93,3 +93,13 @@ __pycache__/
 *.pyc
 *.pre_*
 *.bak
+
+# Upscaler SDKs of NVIDIA and AMD: never part of this repository
+/dlss-sdk
+/fsr-sdk
+
+# Benchmarks: captures, their save games, recordings of the game
+infamous-recomp/bench-runs/
+infamous-recomp/bench-savedata/
+*.srp
+*.wtl

@@ -1,0 +1,53 @@
+# Using dombom645's work: port parts, or start from their version? (2026-12-25)
+
+dombom645 allowed the use of their code: https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1. Credit: README and every commit that uses it.
+
+**Status (2026-12-25):** way B was chosen. The branch is `next/tuned-base`, from `tuned/main` (`e37695a`), in its own folder. `main` stays as it is until the user has played the new version and is happy with it.
+
+## Facts
+
+- Both forks start from the same commit of the original, `06a6555`, and theirs is two commits on top of it (`dd1cc3e`, `e37695a`; remote `tuned`).
+- Changed since then: theirs 361 files, ours 116, both 34. A trial merge (`git merge-tree`) conflicts in 24 files, most of all in `rsx_d3d12_backend.c` (58 places).
+- Speed, measured with `dd1cc3e` on our street: theirs 129-134 FPS, ours 83 (2026-12-24) and 91-94 now. CPU time per frame 79 ms against 110 (2026-12-24). `e37695a` builds here without errors, and all 184 generated files match its lock file. Its speed is not measured yet.
+- Their own numbers are from the plaza at the start, a lighter place than our street.
+- **Origin of the code:** both commits are dombom645's. Marked as coming from elsewhere: AMD FSR 1.0 (MIT) and `ps3_ftrace.h` from SamiEnazi/infamous2-port (MIT). Keep both notices. Only marked origins can be seen this way.
+- Their README says the first 9 missions and most side missions of the first island were played, on an Evil playthrough, and that the game froze once for an unknown reason.
+
+## Part by part
+
+| Area | Theirs | Ours | Take |
+|---|---|---|---|
+| Helper jobs (SPU) | by hand, 12 job modules, the job manager and plugins | generated regions, one job by hand | theirs |
+| Main thread | by hand (`main_*.h`) | generator changes only | theirs, then try ours on top |
+| Command walker, scenery, shadows | `WALK_FAST`, `SHADOW_LISTS`, `PIC_LISTS`, `CHUNK_PAR` | `GCM_LANE`, `DRAWPREP_ASYNC`, `SHADOW_BATCH` | theirs; both rewrote the same code, they cannot run together |
+| Animation pass | `ANIM_PAR` | `ANIM_PAR` | theirs |
+| City loading | `zone_load.cpp` | none | theirs |
+| Unchanged textures | `TEX_WW` | `TEX_WW`, `TEX_VQ` | theirs, then test whether `TEX_VQ` still helps |
+| New shaders | `PSO_PREP`, built before the start | `PSO_ASYNC`, `SHC_SLIM`, built while playing | both, they complement each other |
+| Generated main-thread code | none like it | `PORT_PPU_LIVE`, `PORT_PPU_STACK` | ours; the same tool was changed on both sides (3 places) |
+| Input delay | none found | `FLIP_HAND`, `FRAME_PARTS`, `PRESENT_BUFFERS` | ours |
+| Anti-aliasing | FSR 1.0, reworked motion data | SMAA, jitter fix for DLAA | both; check whether the jitter fault exists there |
+| Forward roll | none | `ROLL_SMOOTH` | ours |
+| Map markers | fixed | `fix/map-markers`, off | theirs |
+| Launcher | own rewrite | `feat/restrike` (another session) | ours, needs its own plan |
+| Benchmarks, replays | own tools | `tools/`, `spu_replay.c` | ours, theirs where useful |
+
+## Two ways
+
+**A. Move their parts into ours one at a time.** Each step can be measured, but the largest gains are tied together: their lists need their walker, and their job code needs their job runner. Most of our renderer and job work would be replaced anyway.
+
+**B. Start from their version and add what only we have.** The speed is there on the first day, and about eight features of ours have to be moved, each tested by itself. Our replaced work stays in the history.
+
+**Recommendation: B**, on a new branch, with `main` untouched until it is at least as good in every way the user cares about: speed, stutter, sound, input delay, picture, missions.
+
+## Order for B
+
+1. Branch from `tuned/main`, credits in the README, our benchmark tools. Same speed as their build in their folder?
+2. The user's settings: DLAA, no black pictures, low delay (`FLIP_HAND`, `FRAME_PARTS`, `PRESENT_BUFFERS`).
+3. Forward roll.
+4. `PSO_ASYNC` + `SHC_SLIM`, then `TEX_VQ`: slow frames on new streets.
+5. `PORT_PPU_LIVE`/`STACK`, with a new compiler profile.
+6. Launcher, together with the session that works on `feat/restrike`.
+7. Play test by the user, then the question of `main`.
+
+**Risks:** missions nobody has played on their version, the freeze they report, save games (made by the original game code, so they should fit; the benchmark save loaded in both), and x86-only hand-written code that Linux on PC can use but Android needs in another form.
