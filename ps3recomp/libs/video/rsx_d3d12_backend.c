@@ -13570,10 +13570,11 @@ static void render_frame_exec(void)
       const int p = pct + g_lab_rf;   /* LIVE_AB */
       if (p && s_rf_slow_t0) { const unsigned long long t1 = __rdtsc(), end = t1 + (t1 - s_rf_slow_t0) * (unsigned)p / 100u;
                                  while (__rdtsc() < end) _mm_pause(); ps3_lab_add(PS3_LAB_RF, end - t1); } }
-    s_dbg_last_draws = s_rf_count;
+    /* local: a FRAME_SPLIT part is not a frame of its own; its draws count with the part that is presented */
+    { static u32 parts = 0; if (!s_rf_present) parts += s_rf_count; else { s_dbg_last_draws = s_rf_count + parts; parts = 0; } }
     rft_mark(RFT_REC);
     gq_mark(GQ_POST);   /* v199 */
-    slowframe_report(s_rf_count);
+    if (s_rf_present) slowframe_report(s_dbg_last_draws);
     /* v59: per-frame record state is reset by the render_frame() wrapper (FIFO thread) */
 
     /* Debug: RTT_SAVERT=<hex raw offset>[:frame] copies that offscreen RT
@@ -13680,7 +13681,7 @@ skip_dump_consider: ;
       D3D12_CPU_DESCRIPTOR_HANDLE uh;
       RSX_D3D12_CPU_HEAP_START(s_d3d.rtv_heap)(s_d3d.rtv_heap, &uh);
       uh.ptr += fi * s_d3d.rtv_descriptor_size;
-      uiov_render(s_d3d.device, s_d3d.cmd_list, uh, BBW, BBH, DXGI_FORMAT_R8G8B8A8_UNORM, s_d3d.hwnd); }
+      if (s_rf_present) uiov_render(s_d3d.device, s_d3d.cmd_list, uh, BBW, BBH, DXGI_FORMAT_R8G8B8A8_UNORM, s_d3d.hwnd); }   /* counts the frames too */
     int dumping = (s_d3d.dump_frames_left > 0 && s_d3d.readback_buf
                    && s_d3d.dump_skip_left == 0);
     { static int mind2 = -1;
@@ -14059,11 +14060,11 @@ skip_dump_consider: ;
     if (ft_p0) { const uint64_t t2 = ps3_ft_now(); ps3_ft_span(PS3_FT_PRESENT, s_rf_present, 0, 0, ft_p0, t2); ps3_ft_span_min(PS3_FT_GPU_WAIT, 0, 1, 0, ft_p1, t2); }
 
     s_d3d.frame_count++;
-    { extern volatile long long g_fr_presents, g_fr_draws; g_fr_presents++; g_fr_draws += s_dbg_last_draws; }   /* v113 FRAMEREC */
+    { extern volatile long long g_fr_presents, g_fr_draws; if (s_rf_present) { g_fr_presents++; g_fr_draws += s_dbg_last_draws; } }   /* v113 FRAMEREC */
 
     /* RPCS3-style titlebar stats, refreshed once a second: presented FPS,
      * draw count of the last frame, and the backbuffer size. */
-    {
+    if (s_rf_present) {
         static ULONGLONG s_tt0 = 0;
         static u64 s_tframes = 0;
         s_tframes++;
@@ -19071,9 +19072,12 @@ typedef struct { u32 base, bound; volatile u32 used; } CpRange;
 #define CP_NRANGE 8192u
 static CpRange s_cpr[CP_NRANGE]; static u32 s_cpr_n, s_cpr_marked;
 static void (*s_cp_wait)(void);
-static unsigned long long s_cpr_gap, s_cpr_compacts, s_cpr_ovf;
+static unsigned long long s_cpr_gap, s_cpr_compacts, s_cpr_ovf; static u32 s_cpr_full;   /* s_cpr_full: never reset */
+u32 rsx_cp_full_ranges(void) { return s_cpr_full; }
 void rsx_cp_set_wait(void (*fn)(void)) { s_cp_wait = fn; }
 static u32 frame_split_cap(void);
+/* walker, local REC_TIGHT: would these records fill the second half of the buffer? */
+int rsx_cp_filling(u32 bound) { return s_d3d.draw_count + bound > frame_split_cap() / 2u; }
 /* walker: reserve `bound` records; ~0 = no room (the walker then waits, and decodes the chunk itself) */
 u32 rsx_cp_reserve(u32 bound, u32* idx)
 {
@@ -19124,7 +19128,7 @@ static void cp_compact_move(void)
     for (u32 k = 0; k < s_cpr_n; k++) {
         const CpRange* const r = &s_cpr[k];
         const u32 used = r->used <= r->bound ? r->used : r->bound;
-        if (used == r->bound) s_cpr_ovf++;   /* full: the worker may have dropped records (bound too small) */
+        if (used == r->bound) { s_cpr_ovf++; s_cpr_full++; }   /* full: the worker may have dropped records (bound too small) */
         if (w != r->base && used) memmove(&d[w], &d[r->base], (size_t)used * sizeof *d);
         w += used;
         const u32 s0 = r->base + r->bound, s1 = (k + 1 < s_cpr_n) ? s_cpr[k + 1].base : s_d3d.draw_count;
@@ -19146,7 +19150,7 @@ static void cp_compact_run(void)
             if (k == s_cpr_n) break;
             const CpRange* const r = &s_cpr[k];
             const u32 used = r->used <= r->bound ? r->used : r->bound;
-            if (used == r->bound) s_cpr_ovf++;
+            if (used == r->bound) { s_cpr_ovf++; s_cpr_full++; }
             for (u32 i = 0; i < used; i++) map[w++] = (u16)(r->base + i);
             at = r->base + r->bound;
             s_cpr_gap += r->bound - used;

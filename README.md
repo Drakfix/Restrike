@@ -36,6 +36,9 @@ Moved over so far, on top of Tuned (commit `e37695a`):
 - **Fewer freezes when something new appears** (`PSO_PREP_ALL=1`, `SHC_SLIM=1`, both on): Tuned prepares a recorded list
   of effects before the game starts. We prepare the shaders that are missing from that list as well: the game's files
   hold 192 vertex and 204 pixel programs, the list names 128 and 145. A missing one froze the picture for up to 219 ms.
+- **Whole frames at a high detail distance** (`REC_TIGHT=1`, on): at 3x the list of draw commands ran full, although only a
+  third of it was used, and frames were cut into two parts, some of whose draws took another way. Now a chunk reserves
+  what it really takes once the list is half full. The FPS counter no longer counts such a part as a frame.
 
 What is still to come is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 

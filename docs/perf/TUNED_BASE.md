@@ -130,3 +130,31 @@ The driver had most of these pipelines in its own cache, so its part (16 ms medi
 First start with an empty shader cache and the full list: 15.3 s, of which 5.7 s for the additional programs; before both changes 14.7 s. Later starts: 0.27 s, of which 0.015 s for the additional programs.
 
 `PSO_ASYNC` was not moved over: it hides what is left (the driver's part) by leaving draws out for some frames, and too little is left. New combinations are still recorded in `shadercache/pso_list.txt`, and the log names them ("not in the list, built while playing").
+
+**Step 7, first play test by the user** (39 min, 373,500 frames, 1080p, DLAA, missions included; no sewers)
+
+- Default settings, first 35 min: 167 FPS on average; lowest 300-frame window 99 FPS. Settings raised to the maximum: about 100-135 FPS.
+- 1% low 89 FPS over the whole session. 7 frames over 25 ms: one of 235 ms right after loading, two of 59 ms when the shadow resolution was changed in the menu.
+- Two shader combinations were not in `pso_list.txt`, without a freeze. They are in it now.
+- The user saw some texture flickering at the maximum settings.
+
+**`REC_TIGHT=1`: no more split frames at a high detail distance**
+
+- 318 `[FRAME-SPLIT]` in that session, all after the detail distance went to 3x, none in the 35 min before.
+- Cause: the walker reserves the most records a chunk could ever take, one for every 256 indices, and lists (`SHADOW_LISTS`, `PIC_LISTS`) as if every draw were written out. At 3x that is about 47,000 of 49,152 records for 14,000 used.
+- A split costs a wait for the GPU, and the chunks that find no room take the old way: "draws the old way" was above zero only in windows with splits.
+- With `REC_TIGHT=1` a chunk reserves what it really takes (list: 1 or one per draw; triangles of one BEGIN: 2 + a quarter of the draw words) once the buffer is half full. If a list had to be written out or a range was filled to its end, the full room is back for 65,536 chunks.
+
+Test, the user's maximum settings, street 48 s, one run each. A buffer limit of 28,672 records in force every other 4 s, so that it splits often:
+
+| | Off | `REC_TIGHT=1` | `=2`, always tight |
+|---|---|---|---|
+| Split frames | 2,843 | 0 | 0 |
+| Ranges filled to the end (lost draws) | 0 | 0 | 0 |
+| Real FPS (flips) | 111 | 119 | 123 |
+| Unused records a frame | 28,000-34,000 | 10,000-15,000 | 2,500-3,300 |
+
+With the normal limit of 49,152: 238 splits on the way from the roof to the street, 0 with `REC_TIGHT=1`.
+
+- **Not shown: that the splits are the flickering the user saw.** Two tests with pictures failed, because nothing was split where the character stood still. Ruled out by the log: mipmaps (off for less than two seconds), the vertex cache (as busy at default settings).
+- The FPS counter, the window title, `[FRAMEPCT]` and `[HEARTBEAT]` counted each part of a split frame as a frame. They count presented frames now (checked: 1,665 presents for 1,665 flips in a window with 238 splits).
