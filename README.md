@@ -33,6 +33,9 @@ Moved over so far, on top of Tuned (commit `e37695a`):
   limit from 17.1 to 15.4 ms.
 - **No black pictures** (`PRESENT_BUFFERS=3`, off by default, for VSync off): with two picture buffers 30% of our
   screenshots were completely black, with three none of 2,151.
+- **Fewer freezes when something new appears** (`PSO_PREP_ALL=1`, `SHC_SLIM=1`, both on): Tuned prepares a recorded list
+  of effects before the game starts. We prepare the shaders that are missing from that list as well: the game's files
+  hold 192 vertex and 204 pixel programs, the list names 128 and 145. A missing one froze the picture for up to 219 ms.
 
 What is still to come is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 

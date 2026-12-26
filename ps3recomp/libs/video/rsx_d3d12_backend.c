@@ -3763,6 +3763,36 @@ static void shcp_note(int kind, unsigned long long t0)
         }
     }
 }
+#include "rsx_shader_slim.h"
+/* D3DCompile, from the shortened source with SHC_SLIM=1 (rsx_shader_slim.h) */
+static HRESULT shc_d3dcompile(const char* src, size_t len, const char* name, const D3D_SHADER_MACRO* defs, ID3DInclude* inc,
+                              const char* entry, const char* target, UINT f1, UINT f2, ID3DBlob** out, ID3DBlob** err)
+{
+    static int slim = -1, chk = 0;   /* 2 = hlsl_lean as well; the byte for byte check is for 1 */
+    if (slim < 0) { const char* e = getenv("SHC_SLIM_CHECK"); chk = (e && *e == '1'); e = getenv("SHC_SLIM"); slim = chk ? 1 : (e && (*e == '1' || *e == '2')) ? *e - '0' : 0; }
+    char* s = slim ? hlsl_slim(src) : NULL;
+    if (slim == 2) s = hlsl_lean(s);
+    HRESULT hr = E_FAIL;
+    if (s) {
+        hr = D3DCompile(s, strlen(s), name, defs, inc, entry, target, f1, f2, out, err);
+        free(s);
+        if (FAILED(hr) || !*out) { if (err && *err) { (*err)->lpVtbl->Release(*err); *err = NULL; } *out = NULL; hr = E_FAIL; }
+    }
+    if (chk) {
+        static volatile LONG same = 0, diff = 0, orig = 0;
+        ID3DBlob* o = NULL; ID3DBlob* e = NULL;
+        const HRESULT h2 = D3DCompile(src, len, name, defs, inc, entry, target, f1, f2, &o, &e);
+        if (e) e->lpVtbl->Release(e);
+        if (!s) InterlockedIncrement(&orig);
+        else if (SUCCEEDED(h2) && SUCCEEDED(hr) && o->lpVtbl->GetBufferSize(o) == (*out)->lpVtbl->GetBufferSize(*out) &&
+                 memcmp(o->lpVtbl->GetBufferPointer(o), (*out)->lpVtbl->GetBufferPointer(*out), o->lpVtbl->GetBufferSize(o)) == 0) InterlockedIncrement(&same);
+        else { InterlockedIncrement(&diff); fprintf(stderr, "[SHC_SLIM] MISMATCH (%s, %s): hr 0x%08lX / 0x%08lX%c", name, target, (unsigned long)hr, (unsigned long)h2, 10); }
+        fprintf(stderr, "[SHC_SLIM] CHECK %ld shaders identical, %ld mismatches, %ld not shortened%c", (long)same, (long)diff, (long)orig, 10);
+        if (o) o->lpVtbl->Release(o);
+    }
+    if (SUCCEEDED(hr)) return hr;
+    return D3DCompile(src, len, name, defs, inc, entry, target, f1, f2, out, err);
+}
 static HRESULT cached_compile_impl(const char* src, size_t len, const char* name,
                               const D3D_SHADER_MACRO* defs, ID3DInclude* inc,
                               const char* entry, const char* target, UINT f1, UINT f2,
@@ -3808,7 +3838,7 @@ static HRESULT cached_compile_impl(const char* src, size_t len, const char* name
             fclose(f);
         }
     }
-    HRESULT hr = D3DCompile(src, len, name, defs, inc, entry, target, f1, f2, out, err);
+    HRESULT hr = shc_d3dcompile(src, len, name, defs, inc, entry, target, f1, f2, out, err);
     misses++; hz_add(HZ_SHC_MISS, 1);   /* v225A */
     if (on && !s_bis_nodisk && SUCCEEDED(hr) && *out) {
         char tmp[140]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
@@ -4881,6 +4911,7 @@ static SRWLOCK s_fpsnap_lock = SRWLOCK_INIT;
 #define s_fpsc        (BC->fsc[s_d3d.vp_parity])
 static const u8* s_fp_uc_override = NULL;
 static int s_prep_on = 0;   /* PSO_PREP (rsx_pso_prep.h): building pipelines before the first frame */
+static int s_prep_fp_only = 0;   /* PSO_PREP_ALL: stop after the pixel shader is compiled and stored; 2 = that worked */
 static void prep_note(u32 vs, u32 fp, u32 blend, int nrt, u32 rtfmt, int exp32, u32 cmask, u32 cull, u32 cube, u64 lay);
 static const D3D12DrawRecord* s_fp_meta_override = NULL;
 static u32 s_fpsnap_ep = 1;   /* v221C FPR_FAST: bumped whenever an arena is reset (snapshot pointers die) */
@@ -5779,6 +5810,11 @@ static ID3D12PipelineState* vp_get_fp_pso_impl(int vsk /* VSK(shader slot, verte
     ID3DBlob* pb = NULL; ID3DBlob* e = NULL;
     HRESULT hr = cached_compile(hlsl, strlen(hlsl), "guest_fp", NULL, NULL,
                             "main", "ps_5_0", 0, 0, &pb, &e);
+    if (s_prep_fp_only) {
+        if (e) e->lpVtbl->Release(e);
+        if (SUCCEEDED(hr) && pb) { pb->lpVtbl->Release(pb); s_prep_fp_only = 2; }
+        return NULL;
+    }
     if (FAILED(hr) || !pb) {
         static int _e2=0; if ((_e2 < 16 && _e2++ < 16))
             printf("[FP] PS compile FAIL (fp=0x%08X): %s\n", fp_addr,

@@ -45,7 +45,7 @@ dombom645 allowed the use of their code: https://github.com/dombom645/inFAMOUSre
 1. Branch from `tuned/main`, credits in the README, our benchmark tools. Same speed as their build in their folder?
 2. The user's settings: DLAA, no black pictures, low delay (`FLIP_HAND`, `FRAME_PARTS`, `PRESENT_BUFFERS`).
 3. Forward roll.
-4. `PSO_ASYNC` + `SHC_SLIM`, then `TEX_VQ`: slow frames on new streets.
+4. `SHC_SLIM` and `PSO_PREP_ALL`: slow frames when a new shader appears. Done, see the results. `TEX_VQ` and `PSO_ASYNC` are not needed.
 5. `PORT_PPU_LIVE`/`STACK`, with a new compiler profile.
 6. Launcher, together with the session that works on `feat/restrike`.
 7. Play test by the user, then the question of `main`.
@@ -97,3 +97,36 @@ The earlier version reached 91-94 FPS on this street. That was another day and a
 | 1223, 1254, 1343, 1235, 1248, 1240 cm/s | 585, 576, 577, 569 cm/s |
 
 The roll ends 0.10 s later, as in the earlier version. The other rolls of the test were side or back rolls or did not happen; the correction does not touch those. In this version the game calls hand-written code here, so the hook calls `func_004BBFA8_nat` and `func_004015D8_par`.
+
+**Step 4, stutter in new places**
+
+- **`TEX_VQ` is not needed:** dombom645's `TEX_MIPQ` does the same (remembers which guest memory is committed).
+- **75 s of roaming, 2 runs each** (`auto_route.py --route roam`, FPS without a limit). All four start at the same spot, the paths differ:
+
+| | Our earlier version | New version |
+|---|---|---|
+| Mean FPS | 109, 104 | 200, 207 |
+| 1% low | 46, 50 | 84, 108 |
+| Frames over 25 ms | 11, 6 | 3, 2 |
+
+- **What was left:** one frame of 219 ms with four `D3DCompile` calls. Five shader combinations were not in `pso_list.txt`. They are in it now.
+- **The game's shader archive names everything.** `all_shaders.xpp` holds 192 vertex and 204 pixel programs, each behind a small header; the list names 128 and 145. Every group of vertex programs is followed by a group of as many pixel programs, and the n-th ones belong together: 268 pairs, among them 160 of the 161 in the list and all five gaps. 105 pairs have not been seen yet.
+- **`PSO_PREP_ALL=1`** compiles the programs that the list does not name before the game starts. Vertex programs: all of them, exactly. A pixel program's text also depends on which texture units hold cube maps and on the texture transforms; the four usual answers are compiled (62% of the known texts). Whole pipelines are not guessed: a prediction from the other passes hit 22-43%.
+- **`SHC_SLIM=1`**, moved over from our earlier version: 1,308 compiles compared, all byte-identical. With the shader cache off, preparing the list takes 19.4 s instead of 32.6 s. (That test compiles every shader once per pipeline that uses it; a normal first start does not.)
+
+Test: a quarter of the vertex and pixel programs taken out of the list (704 of 1,185 lines left), empty shader cache, street 55 s, 1 run each:
+
+| | Off | `SHC_SLIM=1`, `PSO_PREP_ALL=1` |
+|---|---|---|
+| Slow frames (over 25 ms), all with new shaders | 16 | 4, all in the first second after loading |
+| of them after the first two seconds | 10, up to 208 ms | 0 |
+| Time in them | 2,644 ms | 408 ms |
+| Shaders compiled in them | 81 | 12 |
+| Pipelines built while playing | 131 | 134 |
+| 1% low | 22.6 FPS | 75.7 FPS |
+
+The driver had most of these pipelines in its own cache, so its part (16 ms median on a first visit, measured in the earlier version) is too small in both columns.
+
+First start with an empty shader cache and the full list: 15.3 s, of which 5.7 s for the additional programs; before both changes 14.7 s. Later starts: 0.27 s, of which 0.015 s for the additional programs.
+
+`PSO_ASYNC` was not moved over: it hides what is left (the driver's part) by leaving draws out for some frames, and too little is left. New combinations are still recorded in `shadercache/pso_list.txt`, and the log names them ("not in the list, built while playing").
