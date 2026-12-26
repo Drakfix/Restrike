@@ -103,3 +103,6 @@ infamous-recomp/bench-runs/
 infamous-recomp/bench-savedata/
 *.srp
 *.wtl
+
+# picture mods belong to their authors
+/mods/
