@@ -185,3 +185,10 @@ The user's maximum settings, scripted street run, about 6,000 frames each. "Miss
 
 - **Walk or run by default** (`PAD_RUN_DEFAULT`), moved over. Settings menu "Default Movement (Keyboard)", launcher row, `settings.ini`. Test: W alone 704 and 807 cm/s, with Shift 550 and 541; without the setting 601 and 544, with Shift 763 and 686.
 - **Controller stick settings were saved but never read back** (`PAD_PORT_DZ`, `PAD_DZ_RIGHT`, `PAD_DZ_LEFT`, `PAD_CAM_ACCEL` were missing in the list of `main.cpp`). All rows of the settings file are read now. Tuned has the same gap.
+
+**Step 9, dombom645's newest version merged (`127668c`, 2026-12-25)**
+
+- Only `.gitignore` conflicted. The hooked game code matches their lock file; built with their profile r16. **Not run in the game yet.**
+- **Fresh installs from `aee0c79` would have failed:** the pool counters in `jobmod_50f371dc382d_e3D90/native.h` add four lines to the generated file, but `hand.patch` and `generated.lock` were not renewed. Both are now. `make-patches` in a clean folder: 184 files identical, 0 patched.
+- Not done: `installer/bin` holds dombom645's programs, so the launcher has no "Default Movement" row until it is built again. `[update]` in `infamous.toml` still names the earlier repository (`main`), so "Update now" must not be used before the first release.
+- The repository is https://github.com/Drakfix/Restrike now, a fork of dombom645's.

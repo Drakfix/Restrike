@@ -1,55 +1,76 @@
-# inFAMOUS Reborn Enhanced
+# Restrike
 
-A fork of [inFAMOUSreborn Tuned](https://github.com/dombom645/inFAMOUSreborn-tuned) by **dombom645**, which is itself a
-fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **whompay** and contributors.
+**inFamous (PlayStation 3, 2009) as a native Windows program, made for smooth and responsive play.**
 
-The port is whompay's work. Most of the speed of this version is dombom645's work: the hand-written replacements for the
-heaviest game code, the parallel draw recording, the reuse of unmoving scenery and shadows, the zone loading and the
-shader preparation. dombom645 kindly [allowed us to use it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1).
-What this fork adds on top is listed under [What Enhanced adds](#what-enhanced-adds).
+Restrike is a fork of [inFAMOUSreborn Tuned](https://github.com/dombom645/inFAMOUSreborn-tuned) by **dombom645**, which
+is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **whompay** and contributors.
 
-> **Work in progress.** This branch (`next/tuned-base`) moves the features of our earlier version onto the Tuned code,
-> one at a time. There is no ready-made download of it yet.
+| Who | What they made |
+|---|---|
+| **whompay** and contributors | The port itself: the game running on a PC, its settings, trainer, keyboard and mouse support |
+| **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
+| **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement ([details](#what-restrike-adds)) |
+
+**You need your own copy of the game** (European disc, `BCES00220`). You build the game on your own PC from that copy. The
+game and its data files are not included here; the patches quote parts of its translated code.
+
+> **Work in progress.** Restrike has no ready-made download yet. The current version is the branch `next/tuned-base`; the
+> branch `main` still holds dombom645's version, unchanged.
 >
-> Report problems with this version [here](https://github.com/Drakfix/inFAMOUS-Reborn-Enhanced/issues), not to
-> dombom645 or whompay.
+> Please report problems [here](https://github.com/Drakfix/inFAMOUS-Reborn-Enhanced/issues), not to dombom645 or whompay.
 
-An unofficial native Windows port of **inFamous** (PlayStation 3, 2009, European
-release `BCES00220`). The game's PowerPC (PPU) and SPU code is statically
-recompiled to x86-64 C/C++ with [ps3recomp](https://github.com/sp00nznet/ps3recomp),
-so it runs as a normal Windows program rather than under an emulator.
+## What Restrike adds
 
-**You need your own copy of the game.** You build the game yourself, on your own PC, from that copy. The game and
-its data files are not included here; the patches quote parts of its translated code.
+**Smoother and more direct**
 
-## What Enhanced adds
+- **Lower input delay.** A finished frame is shown right away instead of waiting for the next one to begin. With a 60 fps
+  limit, the delay inside the game went from 29.8 to 16.8 ms; without a limit from about 17 to 15 ms.
+  *Off by default: `FLIP_HAND=1`.*
+- **Fewer freezes when something new appears.** Tuned prepares a recorded list of effects before the game starts. Restrike
+  also prepares the shaders missing from that list. One of those could freeze the picture for up to 219 ms. *On.*
+- **A smoother forward roll.** Cole no longer snaps upright at the end. *On; **Settings** > **General** > **Forward Roll**
+  brings the original back.*
+- **Run by default** on the keyboard; Shift then walks. *Off; **Settings** > **Default Movement (Keyboard)**.*
 
-Moved over so far, on top of Tuned (commit `e37695a`):
+**A stable picture at the highest settings**
 
-- **Smoother forward roll:** Cole no longer snaps upright at the end. On by default; **Settings** > **General** >
-  **Forward Roll** brings the original back.
-- **Lower input delay** (`FLIP_HAND=1`, off by default): a finished frame is shown right away instead of waiting for the
-  next one to begin. At a 60 fps limit the delay inside the game went from 29.8 to 16.8 ms on our test PC, without a
-  limit from 17.1 to 15.4 ms.
-- **No black pictures** (`PRESENT_BUFFERS=3`, off by default, for VSync off): with two picture buffers 30% of our
-  screenshots were completely black, with three none of 2,151.
-- **Fewer freezes when something new appears** (`PSO_PREP_ALL=1`, `SHC_SLIM=1`, both on): Tuned prepares a recorded list
-  of effects before the game starts. We prepare the shaders that are missing from that list as well: the game's files
-  hold 192 vertex and 204 pixel programs, the list names 128 and 145. A missing one froze the picture for up to 219 ms.
-- **Whole frames at a high detail distance** (`REC_TIGHT=1`, on): at 3x the list of draw commands ran full, although only a
-  third of it was used, and frames were cut into two parts, some of whose draws took another way. Now a chunk reserves
-  what it really takes once the list is half full. The FPS counter no longer counts such a part as a frame.
-- **No more blinking objects at a high detail distance** (`CULL_POOL=1536`, on): the game collects everything visible in a
-  360 KB list, enough for its own distances only. At 3x it needs up to 629 KB, and what no longer fit was missing for a
-  frame, each time something else. The list has 1.5 MB now.
-- **Run by default** (off): **Settings** > **Default Movement (Keyboard)**. Shift then walks.
-- **Controller dead zones and camera acceleration are kept:** they were saved, but not read at the next start.
+- **No more blinking objects at a high detail distance.** The game collects everything visible in a list of 360 KB, enough
+  only for its own distances. At 3x it needs up to 629 KB, and whatever did not fit was missing for a frame. The list has
+  1.5 MB now. In our test run, frames with missing objects went from 47-96 to 1 or 2. *On.*
+- **Whole frames at a high detail distance.** The list of draw commands ran full at 3x although only a third of it was used,
+  and frames were cut in two. *On.*
+- **No black pictures with VSync off.** With two picture buffers 30% of our screenshots were completely black, with three
+  none of 2,151. *Off by default: `PRESENT_BUFFERS=3`.*
 
-What is still to come is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
+**Small fixes**
 
-## What Tuned changes
+- Controller dead zones and camera acceleration are kept: they were saved, but not read at the next start.
+- The FPS counter counts only frames that are really shown.
 
-This part is dombom645's description of their version. The numbers come from their test PC.
+All of this was measured on top of Tuned's commit `e37695a`. How each number was measured, and what did not work, is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
+
+### How it runs
+
+One play session of 39 minutes with missions, 1080p with DLAA, no frame rate limit, on a Ryzen 7 5800X3D and an RTX 4060
+(before the newest Tuned version was merged):
+
+| Settings | Average |
+|---|---|
+| Default | 167 fps |
+| Everything at maximum | about 100-135 fps |
+
+The slowest 1% of the whole session was at 89 fps. The sewers were not part of it. For slower processors see
+[Fewer CPU cores](#fewer-cpu-cores-simulated).
+
+### Planned
+
+- Our own launcher and Setup, and support for the USA version.
+- SMAA anti-aliasing and an experimental ultrawide mode, both from our earlier version.
+- Later: Linux and Android. This has not been started.
+
+## What comes from Tuned
+
+This part is dombom645's work and mostly their own description. The numbers come from their test PC.
 
 - **Much higher frame rates.** On the test PC (8-core CPU, mid-range RTX card, 1080p) the busy plaza at the
   start went from 38.5 fps in the original to about 155 fps. Other PCs will see other numbers.
@@ -69,18 +90,16 @@ This part is dombom645's description of their version. The numbers come from the
   without power.
 - **Graphics settings apply while you play.** The menu moves to the side, so you can see the change right away.
 
-**This is a test version, and the whole game has not been tested yet.** So far the first 9 missions and most of the
-side missions on the first island have been completed, and only on an Evil playthrough. Later missions and a Good
-playthrough may have unknown problems. If you find one, please report it
-[here](https://github.com/Drakfix/inFAMOUS-Reborn-Enhanced/issues) and say which mission you were in.
+**The whole game has not been tested yet.** dombom645 has completed the first 9 missions and most of the side missions on
+the first island, only on an Evil playthrough. Later missions and a Good playthrough may have unknown problems. If you
+find one, please say which mission you were in.
 
-Known problem: the game froze once in a long session, and the cause has not been found.
+Known problem: Tuned froze once in a long session, and the cause has not been found.
 
 ## Install
 
-This branch has no release yet. The steps below are how it will work; until then build it from this repository (see
-[Building the installer](#building-the-installer)). dombom645's own version is on
-[their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
+Restrike has no release yet. Steps 1 to 3 are how it will work; until then use the way without the window below.
+dombom645's own version is on [their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
 
 1. Download **inFamous.exe** and start it.
    Windows may warn about an unknown publisher, because the program is not signed.
@@ -89,16 +108,20 @@ This branch has no release yet. The steps below are how it will work; until then
 3. It builds the game on your PC, which took about 8 minutes on the test PC and takes longer on slower ones. If something interrupts it, start it again and
    it continues where it stopped.
 
-From then on **inFamous.exe** is the game's launcher: **Play**, **Settings**, **Mods**, **Saves** and **Updates**. An installation made with
-the original version's Setup is separate. Install this version into its own folder.
+From then on **inFamous.exe** is the game's launcher: **Play**, **Settings**, **Mods**, **Saves** and
+**Updates**. An installation made with the original version's Setup is separate. Install this version into its own folder.
 
-Without the window: download this repository (**Code**, then **Download ZIP**), unpack it where the game should live and run
+Without the window: choose the branch `next/tuned-base` on this page, then **Code** and **Download ZIP**. Unpack it
+where the game should live and run
 
 ```bat
 installer\bin\infamous-installer.exe install --root . --game "D:\Dumps\inFamous"
 ```
 
 ## Updating
+
+**Not in use yet:** until the first release, please do not press **Update now**. It would fetch our earlier version. Download the
+branch again instead. This is how it will work:
 
 Open **Updates** in the launcher. It compares every file with this repository, downloads only what changed, regenerates
 the game code only if needed and recompiles only the affected parts. **Repair** on the same page checks the
@@ -112,8 +135,8 @@ game code and builds what is missing or damaged again. `Update inFamous.cmd` in 
   On a CPU without AVX2 the installer builds a slower version by itself (it still needs SSE4.1). **That version is
   experimental.** It has only been run on the test PC, where it reached about 80% of the normal version's frame rate.
   Nobody has tried it on a real older CPU yet, so a report either way helps.
-- This version has been tested on one PC, and an earlier build also ran on a second one (Ryzen 7 5700X, RTX 3080 Ti).
-  Both have 8-core, 16-thread CPUs.
+- Restrike has been tested on one PC (Ryzen 7 5800X3D, RTX 4060). dombom645 tested Tuned on theirs, and an earlier build
+  also ran on a Ryzen 7 5700X with an RTX 3080 Ti. All of these CPUs have 8 cores and 16 threads.
 - [Python 3.10+](https://www.python.org/downloads/) with "Add python.exe to
   PATH" ticked.
 - [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
@@ -125,8 +148,8 @@ game code and builds what is missing or damaged again. `Update inFamous.cmd` in 
 
 ## Fewer CPU cores (simulated)
 
-There was no older PC to test on. Instead, cores of the test PC's CPU were switched off for the game, and everything
-else stayed the same:
+These are dombom645's measurements of Tuned. There was no older PC to test on. Instead, cores of the test PC's
+CPU were switched off for the game, and everything else stayed the same:
 
 | Cores / threads left | Average | Slowest 1% |
 |---|---|---|
@@ -286,7 +309,7 @@ layout from step 2, then repeat step 3.
 
 ## Credits
 
-- [dombom645](https://github.com/dombom645/inFAMOUSreborn-tuned), who made inFAMOUSreborn Tuned, the version this fork
+- [dombom645](https://github.com/dombom645/inFAMOUSreborn-tuned), who made inFAMOUSreborn Tuned, the version Restrike
   is built on, and allowed us to use it.
 - [whompay and the contributors of inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn), who made the port both versions are based on.
 - [ps3recomp](https://github.com/sp00nznet/ps3recomp) by sp00nznet and
