@@ -1,6 +1,8 @@
 //! Shared by the command-line installer and the launcher (which also installs the game).
 
 pub mod addons;
+#[cfg(feature = "gui")]
+pub mod city;
 pub mod diff;
 pub mod game;
 pub mod hash;

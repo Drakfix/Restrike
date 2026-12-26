@@ -2,13 +2,15 @@
 //! wordmark, slanted buttons and one accent colour that follows the chosen karma.
 //!
 //! No game artwork is in this project. The background picture is read from the player's own copy of
-//! the disc (`PS3_GAME/PIC1.PNG`); without one, a skyline is drawn instead.
+//! the disc (`PS3_GAME/PIC1.PNG`); without one, a city is drawn instead (see `city`).
 
+use crate::city::{self, Rand};
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, ColorImage, EventFilter, FontFamily, FontId, Id, Key, Mesh,
     Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2, ViewportCommand,
 };
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -219,8 +221,22 @@ pub fn window_icon() -> egui::IconData {
 #[derive(Default)]
 pub struct Art {
     loaded: Arc<Mutex<Option<ColorImage>>>,
+    reading: Arc<AtomicBool>,
     texture: Option<egui::TextureHandle>,
     since: Option<Instant>,
+    /// Drawn only if there is no picture: the city, and the light on it.
+    drawn: Arc<Mutex<Option<[ColorImage; 2]>>>,
+    drawing: bool,
+    city: Option<[egui::TextureHandle; 2]>,
+    city_since: Option<Instant>,
+}
+
+fn fade_in(since: Option<Instant>) -> f32 {
+    match since {
+        Some(t) if motion() => (t.elapsed().as_secs_f32() / 0.35).min(1.0),
+        Some(_) => 1.0,
+        None => 0.0,
+    }
 }
 
 impl Art {
@@ -229,18 +245,17 @@ impl Art {
         ctx: &egui::Context,
         read: impl FnOnce() -> Option<Vec<u8>> + Send + 'static,
     ) {
-        let (slot, ctx) = (self.loaded.clone(), ctx.clone());
+        let (slot, reading, ctx) = (self.loaded.clone(), self.reading.clone(), ctx.clone());
+        reading.store(true, Ordering::SeqCst);
         std::thread::spawn(move || {
-            let Some(img) = read().and_then(|d| image::load_from_memory(&d).ok()) else {
-                return;
-            };
-            if img.width() < 640 || img.height() < 360 || img.width() > 4096 || img.height() > 4096
-            {
-                return;
+            let img = read().and_then(|d| image::load_from_memory(&d).ok());
+            let fits = |n: u32, least: u32| (least..=4096).contains(&n);
+            if let Some(img) = img.filter(|i| fits(i.width(), 640) && fits(i.height(), 360)) {
+                let img = img.to_rgb8();
+                let size = [img.width() as usize, img.height() as usize];
+                *slot.lock().unwrap() = Some(ColorImage::from_rgb(size, img.as_raw()));
             }
-            let img = img.to_rgb8();
-            let size = [img.width() as usize, img.height() as usize];
-            *slot.lock().unwrap() = Some(ColorImage::from_rgb(size, img.as_raw()));
+            reading.store(false, Ordering::SeqCst);
             ctx.request_repaint();
         });
     }
@@ -249,32 +264,67 @@ impl Art {
         self.texture.is_some()
     }
 
-    /// Paint picture (or skyline), and the shade that keeps the left column readable.
+    fn draw_city(&mut self, ctx: &egui::Context) {
+        self.drawing = true;
+        let (slot, ctx) = (self.drawn.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let c = city::draw();
+            let size = [city::W, city::H];
+            // No alpha of its own: this one is added to what is below it.
+            let light = c
+                .light
+                .iter()
+                .map(|v| Color32::from_rgba_premultiplied(*v, *v, *v, 0));
+            let light = ColorImage {
+                size,
+                pixels: light.collect(),
+            };
+            *slot.lock().unwrap() = Some([ColorImage::from_gray(size, &c.grey), light]);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Paint picture (or city), and the shade that keeps the left column readable.
     pub fn paint(&mut self, ctx: &egui::Context, p: &egui::Painter, r: Rect, accent: Color32) {
+        // Asked before the picture is taken: once the reader is done, its picture is there.
+        let reading = self.reading.load(Ordering::SeqCst);
         if let Some(img) = self.loaded.lock().unwrap().take() {
             self.texture = Some(ctx.load_texture("art", img, egui::TextureOptions::LINEAR));
             self.since = Some(Instant::now());
         }
-        p.rect_filled(r, 0.0, BG);
-        let fade = match self.since {
-            Some(t) if motion() => (t.elapsed().as_secs_f32() / 0.35).min(1.0),
-            Some(_) => 1.0,
-            None => 0.0,
-        };
-        if fade < 1.0 {
-            skyline(p, r, accent);
+        if self.texture.is_none() && !reading && !self.drawing {
+            self.draw_city(ctx);
         }
-        if let Some(t) = &self.texture {
+        if let Some(imgs) = self.drawn.lock().unwrap().take() {
+            let o = egui::TextureOptions {
+                mipmap_mode: Some(egui::TextureFilter::Linear),
+                ..egui::TextureOptions::LINEAR
+            };
+            self.city = Some(imgs.map(|i| ctx.load_texture("city", i, o)));
+            self.city_since = Some(Instant::now());
+        }
+        p.rect_filled(r, 0.0, BG);
+        let cover = |t: &egui::TextureHandle, tint: Color32| {
             let s = t.size_vec2();
             let k = (r.width() / s.x).max(r.height() / s.y);
             let uv = vec2(r.width() / (s.x * k), r.height() / (s.y * k));
             let uv = Rect::from_min_size(pos2(1.0 - uv.x, (1.0 - uv.y) / 2.0), uv);
-            p.image(
-                t.id(),
-                r,
-                uv,
-                Color32::from_white_alpha((fade * 255.0) as u8),
-            );
+            p.image(t.id(), r, uv, tint);
+        };
+        let fade = fade_in(self.since);
+        if fade >= 1.0 {
+            self.city = None;
+        }
+        if let Some([grey, light]) = &self.city {
+            let k = fade_in(self.city_since);
+            cover(grey, Color32::WHITE.gamma_multiply(k));
+            cover(light, accent.gamma_multiply(k));
+            if k < 1.0 {
+                ctx.request_repaint();
+            }
+        }
+        if let Some(t) = &self.texture {
+            cover(t, Color32::from_white_alpha((fade * 255.0) as u8));
             if fade < 1.0 {
                 ctx.request_repaint();
             }
@@ -299,46 +349,6 @@ fn gradient(p: &egui::Painter, r: Rect, a: Color32, b: Color32) {
     m.add_triangle(0, 1, 2);
     m.add_triangle(0, 2, 3);
     p.add(Shape::mesh(m));
-}
-
-/// Empire City at night, more or less: shown until there is a picture from the disc.
-fn skyline(p: &egui::Painter, r: Rect, accent: Color32) {
-    let mut rnd = Rand(0x51ED);
-    for (layer, tone) in [(0.58_f32, 0x11u8), (0.36, 0x15), (0.14, 0x1A)] {
-        let mut x = r.left() - 30.0;
-        while x < r.right() {
-            let w = 46.0 + 70.0 * rnd.next();
-            let h = r.height() * (layer + 0.22 * rnd.next());
-            let b = Rect::from_min_max(pos2(x, r.bottom() - h), pos2(x + w, r.bottom()));
-            p.rect_filled(b, 0.0, Color32::from_rgb(tone, tone, tone + 2));
-            let mut wy = b.top() + 14.0;
-            while wy < r.bottom() - 10.0 {
-                let mut wx = b.left() + 9.0;
-                while wx < b.left() + w * 0.86 - 12.0 {
-                    if rnd.next() > 0.93 {
-                        p.rect_filled(
-                            Rect::from_min_size(pos2(wx, wy), vec2(5.0, 8.0)),
-                            0.0,
-                            accent.gamma_multiply(0.28),
-                        );
-                    }
-                    wx += 13.0;
-                }
-                wy += 19.0;
-            }
-            x += w * 0.86;
-        }
-    }
-}
-
-struct Rand(u32);
-impl Rand {
-    fn next(&mut self) -> f32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        (self.0 % 10_000) as f32 / 10_000.0
-    }
 }
 
 /// Windows' "Show animations" setting.
@@ -398,7 +408,10 @@ impl Strike {
             (1.0 - (t - 0.30) / 0.70).powi(2)
         };
         let mut rnd = Rand(self.seed | 1);
-        let to = pos2(r.left() + r.width() * 0.754, r.top() + r.height() * 0.32);
+        let to = pos2(
+            r.left() + r.width() * city::TIP.0,
+            r.top() + r.height() * city::TIP.1,
+        );
         let from = pos2(
             r.left() + r.width() * (0.72 + 0.12 * rnd.next()),
             r.top() - 6.0,
@@ -427,21 +440,8 @@ impl Strike {
 }
 
 fn jag(a: Pos2, b: Pos2, amount: f32, rnd: &mut Rand) -> Vec<Pos2> {
-    let mut pts = vec![a, b];
-    let mut amp = amount;
-    for _ in 0..4 {
-        let mut next = Vec::with_capacity(pts.len() * 2);
-        for w in pts.windows(2) {
-            let d = w[1] - w[0];
-            let n = vec2(-d.y, d.x).normalized();
-            next.push(w[0]);
-            next.push(w[0] + d * 0.5 + n * amp * (2.0 * rnd.next() - 1.0));
-        }
-        next.push(b);
-        pts = next;
-        amp *= 0.55;
-    }
-    pts
+    let pts = city::jag((a.x, a.y), (b.x, b.y), amount, 4, rnd);
+    pts.into_iter().map(Pos2::from).collect()
 }
 
 // ---- focus: shown only while the keyboard or a controller is in use ---------------------------

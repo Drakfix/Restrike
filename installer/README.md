@@ -28,7 +28,7 @@ cargo test --release
   with small changes. The settings rows must match the in-game menu (`rsx_ui_overlay.c`, checked by a test) and the mods'
   names must match `rsx_picmods.h`.
 - The background picture is `PS3_GAME/PIC1.PNG` from the player's own copy. It is never copied or committed. Without
-  it, a skyline is drawn. **Screenshots for this repository must show the skyline.**
+  it, a city in a storm is drawn (`src/city.rs`). **Screenshots for this repository must show that city.**
 - With `--features shots`, `RESTRIKE_SHOT=<file.png>` saves a picture of a window and quits (`RESTRIKE_PAGE`,
   `RESTRIKE_TAB`, `RESTRIKE_KARMA`, `RESTRIKE_POSE` and `RESTRIKE_KEYS` choose what it shows).
 

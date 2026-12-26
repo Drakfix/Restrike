@@ -2,6 +2,13 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Unreleased
+
+- **A new background** in the launcher and Setup for when the picture from your own copy of the game is not there: a storm
+  over a city, in the colour you chose.
+- **The picture no longer freezes at a high detail distance.** In very busy views, like the one after the bridge riot at 3x,
+  the game ran out of room for its drawing commands and showed no new picture for seconds. It has twice the room now.
+
 ## 1.1.0
 
 - **Works with RecompLauncher:** install, set up, update and play Restrike from [RecompLauncher](https://recomplauncher.com).
