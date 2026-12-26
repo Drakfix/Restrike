@@ -134,6 +134,50 @@ fn is_installed_link(dst: &Path) -> bool {
         && fs::read_dir(dst).is_ok_and(|mut d| d.nth(1).is_none())
 }
 
+/// After a power cut, files written shortly before can have the right size but hold only zeros, or end in them.
+pub fn is_wiped(p: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let zeros = |b: &[u8]| b.iter().all(|x| *x == 0);
+    let read = || -> std::io::Result<bool> {
+        let mut f = fs::File::open(p)?;
+        let len = f.metadata()?.len();
+        let mut head = [0u8; 16];
+        if len < 16 {
+            return Ok(false);
+        }
+        f.read_exact(&mut head)?;
+        if zeros(&head) {
+            return Ok(true);
+        }
+        let object = p.extension().is_some_and(|x| x == "obj" || x == "o");
+        if !object || len < 4096 {
+            return Ok(false);
+        }
+        let mut tail = [0u8; 512];
+        f.seek(SeekFrom::End(-512))?;
+        f.read_exact(&mut tail)?;
+        Ok(zeros(&tail))
+    };
+    read().unwrap_or(false)
+}
+
+/// Delete what a power cut wiped in a build folder: the build only looks at the times of these files, not into them.
+pub fn drop_wiped(build: &Path) -> usize {
+    let mut n = 0;
+    let mut dirs = vec![build.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_dir() {
+                dirs.push(e.path());
+            } else if t.is_file() && is_wiped(&e.path()) && fs::remove_file(e.path()).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
 /// Remove the link at `dst`, if there is one, so that writing there can't end up in the player's own folder.
 pub fn unlink_if_linked(dst: &Path) -> Result<()> {
     let link = fs::symlink_metadata(dst).is_ok_and(|m| m.file_type().is_symlink());
@@ -680,6 +724,37 @@ pub fn export_tree(m: &Manifest, root: &Path, out: &Path) -> Result<(usize, u64)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wiped_build_files_are_dropped() {
+        let d = std::env::temp_dir().join(format!("inf-wiped-{}", std::process::id()));
+        let sub = d.join("CMakeFiles");
+        fs::create_dir_all(&sub).unwrap();
+        let good = [vec![0x64u8; 5000], vec![0u8; 3000], vec![1u8; 5000]].concat();
+        let half = [vec![0x64u8; 5000], vec![0u8; 5000]].concat();
+        fs::write(sub.join("good.obj"), &good).unwrap();
+        fs::write(sub.join("half.obj"), &half).unwrap();
+        fs::write(sub.join("all.obj"), vec![0u8; 300]).unwrap();
+        fs::write(d.join("CMakeCache.txt"), vec![0u8; 300]).unwrap();
+        // programs are padded with zeros at the end
+        fs::write(d.join("game.exe"), &half).unwrap();
+        fs::write(d.join("empty.log"), b"").unwrap();
+        assert_eq!(drop_wiped(&d), 3);
+        for (p, there) in [
+            (sub.join("good.obj"), true),
+            (sub.join("half.obj"), false),
+            (sub.join("all.obj"), false),
+        ] {
+            assert_eq!(p.exists(), there, "{}", p.display());
+        }
+        assert!(
+            d.join("game.exe").exists()
+                && d.join("empty.log").exists()
+                && !d.join("CMakeCache.txt").exists()
+        );
+        assert_eq!(drop_wiped(&d.join("missing")), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn a_worktrees_git_file_is_never_exported() {

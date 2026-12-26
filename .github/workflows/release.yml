@@ -41,7 +41,7 @@ jobs:
           m = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
           if not m:
               sys.exit(f"CHANGELOG.md has no section for {version}.")
-          open("notes.md", "w", encoding="utf-8").write(m[1].strip() + "\n")
+          open("../notes.md", "w", encoding="utf-8").write(m[1].strip() + "\n")
 
       - name: Test
         working-directory: installer
@@ -61,4 +61,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Restrike ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Restrike ${GITHUB_REF_NAME#v}" --notes-file ../notes.md

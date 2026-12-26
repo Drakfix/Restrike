@@ -383,7 +383,7 @@ fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 
 fn m_exe(root: &Path) -> Option<PathBuf> {
     let l = launch::Launch::load(root).ok()?;
-    l.exe.is_file().then_some(l.exe)
+    (l.exe.is_file() && !pipeline::is_wiped(&l.exe)).then_some(l.exe)
 }
 
 fn ready(root: &Path, link: &Path) -> bool {

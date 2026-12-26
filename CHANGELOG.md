@@ -10,6 +10,7 @@ The section of a version becomes the text of its GitHub release, which the launc
 - **Setup no longer writes into your game folder.** If you had installed from a folder and then chose a disc image, the
   image was unpacked into that folder.
 - **Repair brings back damaged or missing game code.** It stopped with an error before.
+- **Setup recovers from a power cut.** If the PC went off while the game was being built, Setup could refuse to go on.
 
 Nothing changes in the game itself.
 

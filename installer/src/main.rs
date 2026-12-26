@@ -453,8 +453,11 @@ fn cmd_install(s: &Session) -> Result<()> {
     }
 
     // Refuse to overwrite a development tree's hand-maintained generated files.
-    let state = lock::State::load(&s.root.join(".installer").join("state"));
-    if !ready && state.eboot.is_none() && !s.o.force {
+    let state_path = s.root.join(".installer").join("state");
+    let state = lock::State::load(&state_path);
+    // An install was started here, even if a power cut left nothing readable in its state.
+    let ours = state_path.exists() || managed::is(&s.root);
+    if !ready && state.eboot.is_none() && !ours && !s.o.force {
         let existing = util::select_files(
             &s.root,
             &s.m.gen_include,
@@ -501,32 +504,17 @@ fn cmd_install(s: &Session) -> Result<()> {
         if damaged {
             util::info("Some of the game code is missing or damaged, so it is made again.");
         }
-        let before = if s.o.keep_mtimes || damaged {
-            snapshot_generated(s, &lock)?
-        } else {
-            Vec::new()
-        };
-        util::heading("Regenerating the game code from your files");
-        let failed = pipeline::run_steps(&s.m, &s.root, &vars, &sha, s.o.regen || damaged)?;
-        if !failed.is_empty() {
-            util::warn(&format!(
-                "optional steps failed: {} (the matching features stay off)",
-                failed.join(", ")
-            ));
+        let before = snapshot_generated(s, &lock)?;
+        let fresh = s.o.regen || damaged;
+        if let Err(e) = generate(s, &vars, &sha, &lock, fresh) {
+            // Continuing after a crash or a power cut: files of finished steps can be damaged.
+            if fresh || state.done.is_empty() {
+                return Err(e);
+            }
+            util::warn(&format!("continuing where it stopped did not work: {e}"));
+            util::info("The game code is made again from the start.");
+            generate(s, &vars, &sha, &lock, true)?;
         }
-
-        util::heading("Applying the port's patches");
-        let tolerate: Vec<String> =
-            s.m.steps
-                .iter()
-                .filter(|st| failed.contains(&st.id))
-                .flat_map(|st| st.outputs.clone())
-                .collect();
-        pipeline::apply_lock(&s.m, &s.root, &s.installer_dir, &lock, &tolerate)?;
-        let state_path = s.root.join(".installer").join("state");
-        let mut st = lock::State::load(&state_path);
-        st.applied = true;
-        st.save(&state_path)?;
         if !before.is_empty() {
             let kept = restore_mtimes(&before);
             util::info(&format!(
@@ -548,6 +536,32 @@ fn cmd_install(s: &Session) -> Result<()> {
     let _ = std::fs::remove_file(update::pending_path(&s.root));
     util::heading("Done");
     util::info(&format!("Start the game with: {}", launcher.display()));
+    Ok(())
+}
+
+/// The generation steps, then the port's patches. `fresh`: also the steps that are done already.
+fn generate(s: &Session, vars: &Vars, sha: &str, lock: &lock::Lock, fresh: bool) -> Result<()> {
+    util::heading("Regenerating the game code from your files");
+    let failed = pipeline::run_steps(&s.m, &s.root, vars, sha, fresh)?;
+    if !failed.is_empty() {
+        util::warn(&format!(
+            "optional steps failed: {} (the matching features stay off)",
+            failed.join(", ")
+        ));
+    }
+
+    util::heading("Applying the port's patches");
+    let tolerate: Vec<String> =
+        s.m.steps
+            .iter()
+            .filter(|st| failed.contains(&st.id))
+            .flat_map(|st| st.outputs.clone())
+            .collect();
+    pipeline::apply_lock(&s.m, &s.root, &s.installer_dir, lock, &tolerate)?;
+    let state_path = s.root.join(".installer").join("state");
+    let mut st = lock::State::load(&state_path);
+    st.applied = true;
+    st.save(&state_path)?;
     Ok(())
 }
 
@@ -601,6 +615,14 @@ fn build(s: &Session, vars: &mut Vars) -> Result<PathBuf> {
     util::heading("Configuring (CMake)");
     let configure = bvars.expand_all(configure)?;
     forget_other_source(&configure)?;
+    if let Some(i) = configure.iter().position(|a| a == "-B") {
+        let n = pipeline::drop_wiped(Path::new(&configure[i + 1]));
+        if n > 0 {
+            util::info(&format!(
+                "{n} file(s) of an interrupted build are damaged; they are made again."
+            ));
+        }
+    }
     util::run(&mut mk(&configure)?)?;
     util::heading("Compiling -- the lifted code is huge; expect a long first build");
     let log = PathBuf::from(vars.expand(&s.m.build_log)?);

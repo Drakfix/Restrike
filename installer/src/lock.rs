@@ -163,7 +163,15 @@ impl State {
         if self.applied {
             s.push_str("applied\n");
         }
-        crate::util::write_file(path, s.as_bytes())
+        crate::util::ensure_parent(path)?;
+        let tmp = path.with_extension("installer-tmp");
+        let mut f = std::fs::File::create(&tmp)?;
+        std::io::Write::write_all(&mut f, s.as_bytes())?;
+        // On the disk before it replaces the old one: a power cut then leaves one of the two.
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)?;
+        Ok(())
     }
 }
 
