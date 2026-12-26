@@ -202,5 +202,5 @@ The user's maximum settings, scripted street run, about 6,000 frames each. "Miss
 - **One completely black screenshot of 660** in the merged run at default settings (17 s in, FPS counter missing too), none in the other two runs (1,206). With three buffers that makes 1 of 4,017 in all. Cause unknown; it may be the screenshot itself.
 - `SNAP_FIX`, picture mods and the launcher's new pages were not tested here.
 - **Fresh installs from `aee0c79` would have failed:** the pool counters in `jobmod_50f371dc382d_e3D90/native.h` add four lines to the generated file, but `hand.patch` and `generated.lock` were not renewed. Both are now. `make-patches` in a clean folder: 184 files identical, 0 patched.
-- Not done: `installer/bin` holds dombom645's programs, so the launcher has no "Default Movement" row until it is built again. `[update]` in `infamous.toml` still names the earlier repository (`main`), so "Update now" must not be used before the first release.
+- Not done: `installer/bin` holds dombom645's programs, so the launcher has no "Default Movement" row until it is built again. `[update]` in `infamous.toml` names Restrike's `main` since our version is there; a real update has not been tried.
 - The repository is https://github.com/Drakfix/Restrike now, a fork of dombom645's.

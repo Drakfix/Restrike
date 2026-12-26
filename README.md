@@ -14,10 +14,10 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 **You need your own copy of the game** (European disc, `BCES00220`). You build the game on your own PC from that copy. The
 game and its data files are not included here; the patches quote parts of its translated code.
 
-> **Work in progress.** Restrike has no ready-made download yet. The current version is the branch `next/tuned-base`; the
-> branch `main` still holds dombom645's version, unchanged.
+> **Work in progress.** Restrike has no ready-made download yet; for now it is installed from this repository
+> ([how](#install)).
 >
-> Please report problems [here](https://github.com/Drakfix/inFAMOUS-Reborn-Enhanced/issues), not to dombom645 or whompay.
+> Please report problems [here](https://github.com/Drakfix/Restrike/issues), not to dombom645 or whompay.
 
 ## What Restrike adds
 
@@ -111,7 +111,7 @@ dombom645's own version is on [their Releases page](https://github.com/dombom645
 From then on **inFamous.exe** is the game's launcher: **Play**, **Settings**, **Mods**, **Saves** and
 **Updates**. An installation made with the original version's Setup is separate. Install this version into its own folder.
 
-Without the window: choose the branch `next/tuned-base` on this page, then **Code** and **Download ZIP**. Unpack it
+Without the window: download this repository (**Code**, then **Download ZIP**), unpack it
 where the game should live and run
 
 ```bat
@@ -120,8 +120,7 @@ installer\bin\infamous-installer.exe install --root . --game "D:\Dumps\inFamous"
 
 ## Updating
 
-**Not in use yet:** until the first release, please do not press **Update now**. It would fetch our earlier version. Download the
-branch again instead. This is how it will work:
+**Not tested with Restrike yet.** If an update goes wrong, download this repository again.
 
 Open **Updates** in the launcher. It compares every file with this repository, downloads only what changed, regenerates
 the game code only if needed and recompiles only the affected parts. **Repair** on the same page checks the
