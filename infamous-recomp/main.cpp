@@ -582,7 +582,8 @@ static void load_settings_ini(void)
     const char* sf = getenv("SETTINGS_FILE");   /* benches: their own settings, never the player's */
     FILE* f = fopen(sf && *sf ? sf : "settings.ini", "r");
     if (!f) return;
-    static const char* keys[] = { "FULLSCREEN", "PRESENT_VSYNC", "UI_FPS_CAP", "KBM_GLYPHS", "PAD_MOUSE_SPEED",
+    static const char* keys[] = { "FULLSCREEN", "PRESENT_VSYNC", "UI_FPS_CAP", "KBM_GLYPHS", "PAD_MOUSE_SPEED", "PAD_RUN_DEFAULT",
+                                  "PAD_PORT_DZ", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_CAM_ACCEL",   /* local: were saved but never read back */
                                   "RES_SCALE", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
                                   "UPSCALER", "FSR_FG", "PS3_LANG", "CUTSCENE_SKIP", "SKIP_INTRO",
                                   "SHADOW_RES", "SHADOW_DIST", "DIST_BLUR", "LOD_CLASS_SCALE", "LOD_SHADOW_ORIG",

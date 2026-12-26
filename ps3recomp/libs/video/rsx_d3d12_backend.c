@@ -14208,9 +14208,27 @@ static u32 s_fflip_presented;   /* v237A FLIP_FIFO_BOUNDARY (tentative; defined 
 static inline void cp_records_sync(void);
 static void cp_compact(void);
 static int s_wck_on = -1; static void wck_batch(void);   /* rsx_walkchk.h */
+/* [THIN]: a presented frame with less than an eighth of the draw records of the one before it (telemetry): the world is missing
+ * from one picture. Says who ended the frame and what is in it. */
+static const char* s_rf_why = "?"; static u32 s_thin_n = 0;
+static void thin_check(void)
+{
+    static u32 prev = 0, frames = 0, splits = 0; static double t_prev = 0.0;
+    extern unsigned cellGcm_flip_request_count(void); extern volatile u32 g_gcm_fifo_flip_off; static unsigned fc_prev;
+    const u32 n = s_d3d.draw_count + s_split_recs; const double t = perf_now(); const unsigned fc = cellGcm_flip_request_count(); frames++;
+    if (prev > 2000u && n < prev / 8u && ++s_thin_n <= 60u) {
+        fprintf(stderr, "[THIN] #%u presented frame %u: %u records after %u; ended by %s, %.2f ms after the one before; flip note 0x%X, presented last 0x%X; flips requested +%u; splits since +%u;",
+                s_thin_n, frames, n, prev, s_rf_why, (t - t_prev) * 1000.0, g_gcm_fifo_flip_off, s_fflip_presented, fc - fc_prev, s_split_n - splits);
+        u32 k = 0; for (u32 i = 0; i < s_d3d.draw_count && i < MAX_DRAWS && k < 8u; i++) { const D3D12DrawRecord* d = &s_d3d.draws[i];
+            if (d->is_clear || d->vertex_count || d->index_count) { k++; fprintf(stderr, " %s rt %X fp %X n %u/%u", d->is_clear ? "clear" : "draw", d->rt_off, d->fp_addr, d->index_count, d->vertex_count); } }
+        fprintf(stderr, "%c", 10);
+    }
+    prev = n; t_prev = t; fc_prev = fc; splits = s_split_n;
+}
 static void render_frame(void)
 {
     cp_records_sync(); cp_compact();   /* stage 1 step 4: workers done, unused range tails out */
+    if (s_present_this_frame && ps3_telem_enabled()) thin_check();
     if (s_wck_on) wck_batch();
     { extern unsigned cellGcm_flip_request_count(void);   /* v102c frame watchdog bookkeeping */
       framesig_note();
@@ -14480,7 +14498,7 @@ static void d3d12_flip_walked(void)
     if (ffo == 0 || ffo == s_fflip_presented) return;
     cp_records_sync();                       /* chunk workers done before the records are read */
     if (!s_split_disp && !recs_have_display()) return;
-    render_frame();
+    s_rf_why = "its flip note"; render_frame();
     BC->merge_prev_draw = 0;
     s_last_present_flip = cellGcm_flip_request_count();
     s_fh_tick = GetTickCount64();
@@ -14506,8 +14524,8 @@ static void d3d12_present(void* ud, u32 buffer_id)
     int flip_has_display = (s_d3d.draw_count == 0) || s_split_disp;   /* v103A: split parts */
     if (!flip_has_display && recs_have_display()) flip_has_display = 1;   /* v219l */
 
-    if (s_d3d.initialized && flip_has_display)
-        render_frame();
+    if (s_d3d.initialized && flip_has_display) {
+        s_rf_why = "present"; render_frame(); }
 
     /* v102b ACCUM guard (ACCUM_FLIP_MAX, default 8; 0 = old unbounded behaviour). play102 t~200 s: flips kept
      * arriving but no batch had a draw classified as "display" (rt_off == 0), so nothing was ever executed or
@@ -14739,7 +14757,7 @@ static void d3d12_clear_inner(void* ud, u32 flags, u32 color, float depth, u8 st
         if (blink_dbg())
             printf("[CLEAR] presenting %u accumulated draws at frame boundary\n",
                    s_d3d.draw_count);
-        render_frame();
+        s_rf_why = "a display clear"; render_frame();
         s_clear_presents++;
         if (s_ffb_cfg > 0 && (s_clear_presents % 600u) == 0) {   /* v237A */
             fprintf(stderr, "[FLIP_FIFO_BOUNDARY] last 600 clear presents: %llu ended by a walked FIFO flip (%llu the size test, %llu the same-flip test would have merged)%c",
@@ -16433,6 +16451,26 @@ static void flk_frame_end(void)
                     if (v == 0) { FlkRt* R1 = flk_rt_slot(s_flk_rt[(c - 1) & 3][j]); if (R1) R1->sgone++; } }
             }
         }
+        /* FLICK_RT=<colour offset, hex>: only draws into this target, one line for every frame in which 8 or more of them were
+         * missing for exactly one frame; what is missing is grouped by texture. */
+        { static u32 rt_only = 1u; if (rt_only == 1u) { const char* e = getenv("FLICK_RT"); rt_only = e ? (u32)strtoul(e, NULL, 16) : 0u; }
+          static u32 calls_prev; static u32 lines; static u64 split_prev;
+          const u32 calls = (u32)s_flk_draws; const u64 sp = s_split_n;
+          if (rt_only && lines < 4000u) {
+              u32 n[4] = { 0 }, miss = 0, gone = 0, nt = 0; struct { u32 tex, k; } tx[24]; u32 idx = 0;
+              for (u32 a = 0; a < 4; a++) for (u32 j = 0; j < FLK_N; j++) if (s_flk[(c - a) & 3][0][j] && s_flk_inf[(c - a) & 3][j].color == rt_only) n[a]++;
+              for (u32 j = 0; j < FLK_N; j++) { const u64 k0 = (u64)s_flk[c & 3][0][j]; const FlkInf* I = &s_flk_inf[c & 3][j];
+                  if (k0 && I->color == rt_only && !flk_has(s_flk[(c - 1) & 3][0], k0) && flk_has(s_flk[(c - 2) & 3][0], k0) && flk_has(s_flk[(c - 3) & 3][0], k0)) {
+                      miss++; idx += I->count; u32 t = 0; while (t < nt && tx[t].tex != I->tex0) t++;
+                      if (t < 24) { if (t == nt) { tx[nt].tex = I->tex0; tx[nt++].k = 0; } tx[t].k++; } } }
+              for (u32 j = 0; j < FLK_N; j++) { const u64 k1 = (u64)s_flk[(c - 1) & 3][0][j]; const FlkInf* I = &s_flk_inf[(c - 1) & 3][j];
+                  if (k1 && I->color == rt_only && !flk_has(s_flk[c & 3][0], k1) && flk_has(s_flk[(c - 2) & 3][0], k1) && flk_has(s_flk[(c - 3) & 3][0], k1)) gone++; }
+              if (miss >= 8u) { lines++;
+                  fprintf(stderr, "[FLICK1] frame %u: %u scene draws (%u indices) were missing for one frame; kinds in the last 4 frames %u %u %u %u; all calls %u, before %u; frame splits so far %llu, before %llu; gone now %u; textures",
+                          c, miss, idx, n[3], n[2], n[1], n[0], calls, calls_prev, sp, split_prev, gone);
+                  for (u32 t = 0; t < nt && t < 8; t++) fprintf(stderr, " %X:%u", tx[t].tex, tx[t].k);
+                  fprintf(stderr, "%c", 10); } }
+          calls_prev = calls; split_prev = sp; }
         { u32 nb = 0, ng = 0; volatile LONG64* T0 = s_flk[c & 3][0]; volatile LONG64* T1 = s_flk[(c - 1) & 3][0];
           volatile LONG64* T2 = s_flk[(c - 2) & 3][0]; volatile LONG64* T3 = s_flk[(c - 3) & 3][0];
           for (u32 j = 0; j < FLK_N; j++) { const u64 k0 = (u64)T0[j];
@@ -19524,7 +19562,7 @@ void rsx_d3d12_backend_present(void)
           if (remap < 0) { const char* e = getenv("TEX_REMAP"); remap = e ? atoi(e) : 0; }
           if (remap) rsx_reset_upload_claims(); }
         s_present_this_frame = has_display;
-        render_frame();
+        s_rf_why = "the ticker"; render_frame();
         s_present_this_frame = 1;
     }
 }

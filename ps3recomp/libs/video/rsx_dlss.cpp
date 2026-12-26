@@ -946,6 +946,7 @@ void cam_planes(const float* m, float* nearp, float* farp, float* fov)
 
 /* ======================================================================= C API */
 extern "C" {
+static int telem_on(void) { static int v = -1; if (v < 0) { const char* e = getenv("PS3_TELEM"); v = e && *e == '1'; } return v; }
 
 float rsx_dlss_render_ratio(void)
 {
@@ -1126,6 +1127,17 @@ void rsx_dlss_handoff(int present)
         R->comp.clear();
     }
     if (last) s_rec.last_q = last - 1u;
+    /* [DIP] (telemetry): scene draws of presented frames; a frame with at least 3 % and 20 draws fewer than both neighbours, which
+     * are alike, lost some objects for one frame. */
+    if (present && telem_on()) {
+        static uint32_t q1 = 0, q2 = 0, fr = 0, world = 0, dips = 0, big = 0, worst = 0, said = 0; const uint32_t q = s_rec.qualifying;
+        fr++; if (q > 500) world++;
+        if (q > 500 && q2 > 500) { const uint32_t lo = q < q2 ? q : q2, hi = q < q2 ? q2 : q;
+            if (hi - lo <= lo / 50u && q1 + 20u < lo && q1 < lo - lo * 3u / 100u) { const uint32_t miss = lo - q1; dips++; if (miss > lo / 10u) big++; if (miss > worst) worst = miss;
+                if (said++ < 30) fprintf(stderr, "[DIP] frame %u: scene draws %u, %u, %u%c", fr - 1u, q2, q1, q, 10); } }
+        q2 = q1; q1 = q;
+        if (world >= 1000) { fprintf(stderr, "[DIP] last 1000 world frames: %u lost objects for one frame, %u of them more than a tenth, worst %u draws%c", dips, big, worst, 10); world = dips = big = worst = 0; }
+    }
     s_rec.composite = comp;
     s_rec.novl = 0;
     if (comp != 0xFFFFFFFFu || s_rec.comp_done) {

@@ -441,6 +441,14 @@ const CONTROLS: &[Row] = &[
         fallback: 2,
     },
     Row {
+        key: "PAD_RUN_DEFAULT",
+        label: "Default Movement",
+        hint: "Keyboard: hold Shift for the other speed.",
+        vals: &["0", "1"],
+        names: &["Walk (Shift: Run)", "Run (Shift: Walk)"],
+        fallback: 0,
+    },
+    Row {
         key: "PAD_DZ_RIGHT",
         label: "Camera Stick Dead Zone",
         hint: "How far the camera stick moves before the game reacts.",
@@ -588,6 +596,7 @@ const INI_ORDER: &[&str] = &[
     "UI_FPS_CAP",
     "KBM_GLYPHS",
     "PAD_MOUSE_SPEED",
+    "PAD_RUN_DEFAULT",
     "PAD_PORT_DZ",
     "PAD_DZ_RIGHT",
     "PAD_DZ_LEFT",

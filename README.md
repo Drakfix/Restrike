@@ -39,6 +39,11 @@ Moved over so far, on top of Tuned (commit `e37695a`):
 - **Whole frames at a high detail distance** (`REC_TIGHT=1`, on): at 3x the list of draw commands ran full, although only a
   third of it was used, and frames were cut into two parts, some of whose draws took another way. Now a chunk reserves
   what it really takes once the list is half full. The FPS counter no longer counts such a part as a frame.
+- **No more blinking objects at a high detail distance** (`CULL_POOL=1536`, on): the game collects everything visible in a
+  360 KB list, enough for its own distances only. At 3x it needs up to 629 KB, and what no longer fit was missing for a
+  frame, each time something else. The list has 1.5 MB now.
+- **Run by default** (off): **Settings** > **Default Movement (Keyboard)**. Shift then walks.
+- **Controller dead zones and camera acceleration are kept:** they were saved, but not read at the next start.
 
 What is still to come is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 

@@ -50,7 +50,7 @@ dombom645 allowed the use of their code: https://github.com/dombom645/inFAMOUSre
 6. Launcher, together with the session that works on `feat/restrike`.
 7. Play test by the user, then the question of `main`.
 
-Found later, also only in ours: `PAD_RUN_DEFAULT` (walk or run by default), the experimental ultrawide mode `INFAMOUS_ASPECT`, SMAA. To be moved between steps 4 and 6.
+Found later, also only in ours: `PAD_RUN_DEFAULT` (walk or run by default; moved in step 8), the experimental ultrawide mode `INFAMOUS_ASPECT`, SMAA. To be moved between steps 4 and 6.
 
 **Risks:** missions nobody has played on their version, the freeze they report, save games (made by the original game code, so they should fit; the benchmark save loaded in both), and x86-only hand-written code that Linux on PC can use but Android needs in another form.
 
@@ -156,5 +156,32 @@ Test, the user's maximum settings, street 48 s, one run each. A buffer limit of 
 
 With the normal limit of 49,152: 238 splits on the way from the roof to the street, 0 with `REC_TIGHT=1`.
 
-- **Not shown: that the splits are the flickering the user saw.** Two tests with pictures failed, because nothing was split where the character stood still. Ruled out by the log: mipmaps (off for less than two seconds), the vertex cache (as busy at default settings).
+- The splits are not the flickering: on the normal path no picture came out empty or short because of one (`[THIN]`, next section). Ruled out as well, by the log: mipmaps (off for less than two seconds), the vertex cache (as busy at default settings).
 - The FPS counter, the window title, `[FRAMEPCT]` and `[HEARTBEAT]` counted each part of a split frame as a frame. They count presented frames now (checked: 1,665 presents for 1,665 flips in a window with 238 splits).
+
+**Step 8, `CULL_POOL=1536`: objects no longer blink at a high detail distance**
+
+- **Cause, in the game itself.** Every visibility job (`jobmod_50f371dc382d`) puts its sorted list of visible objects into one pool that all jobs of the frame share: 360 KB, counter at `0x00915000`. A list that no longer fits is dropped whole (LS `0x4598`). Which one it hits depends on the order the jobs finish in, so other objects are missing in every frame.
+- Needed on the test street: up to 280 KB at default settings, 629 KB at detail distance 3x. The unmodified game never gets there; `LOD_CLASS_SCALE` does. Our earlier version and Tuned have the same limit.
+- **Fix:** `cull_pool_tick` (`rsx_gfxset.h`) points the pool's three words at 1.5 MB in guest memory of our own (`ps3_host_area`, `sys_memory.c`) once, before the first list. If the words do not look as expected (other game version), nothing is changed and the log says so.
+- The pool for the list headers (100 of 256 bytes) was filled to 54 at most.
+
+The user's maximum settings, scripted street run, about 6,000 frames each. "Missing for one frame" = at least 3% fewer scene draws than in the frames before and after, which are alike (`[DIP]`):
+
+| | Without (5 runs) | `CULL_POOL=1536` (6 runs) |
+|---|---|---|
+| Lists dropped, of 200,000 (3 runs without) | 5,190-6,179 | 0 |
+| Frames with objects missing | 47, 87, 96, 83, 87 | 1, 1, 1, 1, 1, 2 |
+| Most scene draws missing in one frame | 2,783 of about 8,900 | 303 |
+| FPS after the first 30 s | 130.5 (2 runs) | 128.7 (3 runs) |
+
+- Most of what is left is the change from the loading screen. Default settings: 0 lists dropped, 1-2 such frames. The small FPS difference is the objects that are drawn now.
+- **Not shown: that this is all the user saw.** It fits "texture flickering at maximum settings", but only a play test can tell.
+- **Side effect:** while Cole drops from the roof the frames now hold more, and there is one burst of 109-170 split frames (about a second), with nothing missing in it. `REC_TIGHT=2` and a better estimate for merged triangles did not change it; both given up. The trigger is not known.
+- New telemetry with `PS3_TELEM=1`: `[CULLPOOL]` (use of both pools, lists dropped), `[DIP]`, `[THIN]` (a presented frame with less than an eighth of the draws of the one before). `DIPC=1` lists the command chunks that were smaller in such a frame, `FLICK_RT=<colour target>` with `FLICK=1` the draws.
+- Only with the `FLICK` meter on (old path, slow) the game also sent frames with nothing but the final full-screen draw. On the normal path none, with and without `REC_TIGHT`.
+
+**Also in step 8**
+
+- **Walk or run by default** (`PAD_RUN_DEFAULT`), moved over. Settings menu "Default Movement (Keyboard)", launcher row, `settings.ini`. Test: W alone 704 and 807 cm/s, with Shift 550 and 541; without the setting 601 and 544, with Shift 763 and 686.
+- **Controller stick settings were saved but never read back** (`PAD_PORT_DZ`, `PAD_DZ_RIGHT`, `PAD_DZ_LEFT`, `PAD_CAM_ACCEL` were missing in the list of `main.cpp`). All rows of the settings file are read now. Tuned has the same gap.

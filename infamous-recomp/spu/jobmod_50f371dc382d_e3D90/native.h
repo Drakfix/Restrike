@@ -3,6 +3,10 @@
  *
  * NATIVE 0x00004778 nat_50f3_4778 0x120
  * INJECT 0x00004320 SORT_COPY
+ * INJECT 0x0000456C POOL_1
+ * INJECT 0x00004538 POOL_1F
+ * INJECT 0x000046C8 POOL_2
+ * INJECT 0x00004740 POOL_2F
  * REGION 0x00004D70 nat_hand_50f3 0x4DF8 0x4E00
  *   (the command-stream loop: walk.h, by hand; SPU_NATIVE_OFF=hand_50f3 = the generated one in native_gen.h)
  */
@@ -28,6 +32,27 @@ static __attribute__((noinline)) int sort_copy(spu_context* ctx)
 }
 #define SORT_COPY(ctx) do { if (sort_copy(ctx)) { (ctx)->pc = 0x43D4; SPU_XFER(ctx, jobmod_50f371dc382d_e3D90_rc_spu_func_000043D4); } } while (0)
 #include "lodx_v252.h"   /* v252 FADE: lodx252_step at the loop dispatch */
+
+/* [CULLPOOL] (PS3_TELEM=1): a view's sorted list goes to two pools shared by all jobs of the frame: 256 bytes for its header, 12 per item.
+ * When one is full the job drops its whole list, so which objects are missing depends on the order the jobs finish in. */
+static volatile long s_pl_fail[2], s_pl_ok[2]; static volatile uint32_t s_pl_lo[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu }, s_pl_hi[2], s_pl_lim[2], s_pl_want[2];
+static __attribute__((noinline)) void pool_note(int k, uint32_t end, uint32_t lim, uint32_t ctr, uint32_t size)
+{
+    static int on = -1; if (on < 0) { const char* e = getenv("PS3_TELEM"); on = e && *e == '1'; }
+    if (!on) return;
+    if (end > lim) { const long n = __atomic_add_fetch(&s_pl_fail[k], 1, __ATOMIC_RELAXED); if (end > s_pl_want[k]) s_pl_want[k] = end;
+        if (n <= 20) fprintf(stderr, "[CULLPOOL] %s pool full: a list of %u bytes ends at 0x%X, limit 0x%X (counter 0x%X); dropped%c", k ? "item" : "header", size, end, lim, ctr, 10); }
+    if (end - size < s_pl_lo[k]) s_pl_lo[k] = end - size;
+    if (end > s_pl_hi[k]) s_pl_hi[k] = end;
+    s_pl_lim[k] = lim;
+    const long c = __atomic_add_fetch(&s_pl_ok[k], 1, __ATOMIC_RELAXED);
+    if (c % 20000 == 0) fprintf(stderr, "[CULLPOOL] %s: %ld lists, %ld dropped; from 0x%X to 0x%X, limit 0x%X, counter 0x%X%c", k ? "items" : "headers", c, s_pl_fail[k], s_pl_lo[k], s_pl_hi[k], lim, ctr, 10);
+}
+static inline uint32_t pool_w(spu_context* ctx, uint32_t a) { uint32_t w; memcpy(&w, ctx->ls + (a & (SPU_LS_SIZE - 4u)), 4); return __builtin_bswap32(w); }
+#define POOL_1(ctx) pool_note(0, (ctx)->gpr[5]._u32[0], (ctx)->gpr[7]._u32[0], pool_w(ctx, (ctx)->gpr[80]._u32[0]), 256u)
+#define POOL_1F(ctx) do { if ((ctx)->gpr[5]._u32[0] > (ctx)->gpr[7]._u32[0]) POOL_1(ctx); } while (0)
+#define POOL_2(ctx) pool_note(1, (ctx)->gpr[12]._u32[0], (ctx)->gpr[13]._u32[0], pool_w(ctx, (ctx)->gpr[82]._u32[0]), (ctx)->gpr[80]._u32[0])
+#define POOL_2F(ctx) POOL_2(ctx)
 
 /* 0x4778: does the box r4 = {min @+0, max @+16} (w forced to 1) survive the plane tree at r3?
  * Nodes are 32 bytes: plane (nx, ny, nz, d) at +0, words W0 at +16 and W1 at +20 = forward offsets in 32-byte units

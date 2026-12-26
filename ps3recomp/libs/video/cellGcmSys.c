@@ -2632,6 +2632,42 @@ static int wf_tight_now(u32 bound)
     hold = 0;
     return on > 1 || rsx_cp_filling(bound);
 }
+/* [DIPC] (telemetry, DIPC=1): the chunks of the last three frames; when the middle one has fewer draw words than both others, which are
+ * alike, say which chunks were smaller or gone. */
+typedef struct { u32 tgt, nw, nd, nj; } DipC;
+static struct { u32 n, nd, nw; DipC c[1024]; } s_dc[3];
+static u32 s_dc_f; static int s_dc_on = -1;
+static void dipc_add(u32 tgt, u32 nw, u32 nd, u32 nj)
+{
+    if (s_dc_on < 0) { const char* e = getenv("DIPC"); s_dc_on = e && *e == '1'; }
+    if (!s_dc_on) return;
+    const u32 k = s_dc_f % 3u; if (s_dc[k].n >= 1024u) return;
+    DipC* const c = &s_dc[k].c[s_dc[k].n++]; c->tgt = tgt; c->nw = nw; c->nd = nd; c->nj = nj; s_dc[k].nd += nd; s_dc[k].nw += nw;
+}
+static void dipc_flip(void)
+{
+    static u32 said = 0; if (s_dc_on <= 0) return;
+    const u32 f = s_dc_f, a = (f + 1u) % 3u, b = (f + 2u) % 3u, c = f % 3u;   /* oldest, middle, newest */
+    const u32 lo = s_dc[a].nd < s_dc[c].nd ? s_dc[a].nd : s_dc[c].nd, hi = s_dc[a].nd < s_dc[c].nd ? s_dc[c].nd : s_dc[a].nd;
+    if (f > 3u && lo > 10000u && hi - lo <= lo / 50u && s_dc[b].nd < lo - lo * 3u / 100u && said < 40u) {
+        said++;
+        fprintf(stderr, "[DIPC] #%u frame %u: chunks %u %u %u, words %u %u %u, draw words %u %u %u%c", said, f, s_dc[a].n, s_dc[b].n, s_dc[c].n, s_dc[a].nw, s_dc[b].nw, s_dc[c].nw, s_dc[a].nd, s_dc[b].nd, s_dc[c].nd, 10);
+        u32 i = 0, j = 0, out = 0;                                       /* walk both lists; a chunk of the older frame with no like in the middle one is gone */
+        const DipC *A = s_dc[a].c, *B = s_dc[b].c; const u32 na = s_dc[a].n, nb = s_dc[b].n;
+        while (i < na && out < 24u) {
+            if (j >= nb) { fprintf(stderr, "[DIPC]   gone: chunk %u at 0x%X, words %u draw %u jumps %u%c", i, A[i].tgt, A[i].nw, A[i].nd, A[i].nj, 10); i++; out++; continue; }
+            const u32 d = A[i].nd > B[j].nd ? A[i].nd - B[j].nd : B[j].nd - A[i].nd;
+            if (d > 40u + A[i].nd / 20u) {
+                u32 k = 1; int hit = 0;
+                if (na != nb) for (; k <= 40u && i + k < na; k++) { const u32 e = A[i + k].nd > B[j].nd ? A[i + k].nd - B[j].nd : B[j].nd - A[i + k].nd; if (B[j].nd > 60u && e <= 8u + B[j].nd / 50u) { hit = 1; break; } }
+                if (hit) { fprintf(stderr, "[DIPC]   gone: %u chunks from %u (0x%X, words %u draw %u jumps %u); next like one 0x%X draw %u%c", k, i, A[i].tgt, A[i].nw, A[i].nd, A[i].nj, B[j].tgt, B[j].nd, 10); i += k; out++; continue; }
+                fprintf(stderr, "[DIPC]   chunk %u/%u: 0x%X words %u draw %u jumps %u -> 0x%X words %u draw %u jumps %u%c", i, j, A[i].tgt, A[i].nw, A[i].nd, A[i].nj, B[j].tgt, B[j].nw, B[j].nd, B[j].nj, 10); out++;
+            }
+            i++; j++;
+        }
+    }
+    s_dc_f++; s_dc[s_dc_f % 3u].n = s_dc[s_dc_f % 3u].nd = s_dc[s_dc_f % 3u].nw = 0;
+}
 /* the whole chunk path by hand (gcm_walkfast.h): one pass, then to the least busy helper. -1 = no room: decode it here */
 static int wf_chunk(rsx_state* wst, u32 tgt, u32 put)
 {
@@ -2640,7 +2676,8 @@ static int wf_chunk(rsx_state* wst, u32 tgt, u32 put)
     cp_close(wst);                                   /* outside segment */
     wf_fuzz(wst, tgt, put);
     const int why = wf_take(tgt, put, &nw, &nd);
-    if (why >= 0) { s_cpst_fb[why]++; return 0; }
+    if (why >= 0) { s_cpst_fb[why]++; dipc_add(tgt, 0, 0, 90000u + (u32)why); return 0; }
+    { static unsigned long long pj; dipc_add(tgt, nw, nd, (u32)(s_cpst_jumps - pj)); pj = s_cpst_jumps; }
     extern int rsx_walk_live(void); const int every = rsx_walk_live(), live = __builtin_expect(every > 0, 0) && s_cp_nchunk % (u32)every == 0;
     u32 bound = (nd + 2u) << live;
     if (!live && s_wf_ntight < nd && wf_tight_now(bound)) { s_cpst_tight++; s_cpst_tightsv += nd - s_wf_ntight; bound = s_wf_ntight + 2u; }
@@ -2769,6 +2806,7 @@ static void cp_flip(int note)
 {
     static int seen_note = 0;
     if (note) seen_note = 1; else if (seen_note) return;
+    dipc_flip();
     cp_wait_all(); cp_def_poll();                    /* step 4: the workers' counters are read below */
     rsx_cp_merge_stats();
     if (++s_cpst_frames < 600) return;

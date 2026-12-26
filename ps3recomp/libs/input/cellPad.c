@@ -187,7 +187,7 @@ static int pad_host_window_focused(void)
 }
 
 /* v150 KEYBOARD + MOUSE (PAD_KBM, default 1; 0 = the old key map below).
- *   W/A/S/D = left stick (walk), hold Shift = run (full deflection)
+ *   W/A/S/D = left stick (walk), hold Shift = run (full deflection); PAD_RUN_DEFAULT=1 the other way round
  *   mouse   = right stick (camera), left click = R1 (shoot), right click = L1 (aim)
  *   Space = Cross (jump), F = Square, E = Triangle, C = Circle, R = R2, Q = L2,
  *   Ctrl = d-pad up (Precision), middle click = R3, V = L3, Enter = START, Tab = SELECT.
@@ -478,9 +478,11 @@ static void pad_poll_kbm(int merge)
 {
     PadHostState* hs = &s_host_state[0];
     static float s_mx = 0.0f, s_my = 0.0f;
-    static int s_sens = -1, s_inv = 0, s_dz = 0, s_walk = 0;
+    static int s_sens = -1, s_inv = 0, s_dz = 0, s_walk = 0, s_run_default = 0;
     if (s_sens < 0) { s_sens = pad_envi("PAD_MOUSE_SENS", 6); s_inv = pad_envi("PAD_MOUSE_INVERT_Y", 0);
-                      s_dz = pad_envi("PAD_MOUSE_DZ", 22); s_walk = pad_envi("PAD_KBM_WALK", 64); }
+                      s_dz = pad_envi("PAD_MOUSE_DZ", 22); s_walk = pad_envi("PAD_KBM_WALK", 64);
+                      s_run_default = pad_envi("PAD_RUN_DEFAULT", 0) != 0; }
+    { extern volatile int g_ui_run_default; if (g_ui_run_default >= 0) s_run_default = g_ui_run_default; }   /* settings menu */
     const int focused = pad_host_window_focused();
     const long raw_dx = InterlockedExchange(&g_pad_raw_mdx, 0), raw_dy = InterlockedExchange(&g_pad_raw_mdy, 0);
     const long raw_wheel = InterlockedExchange(&g_pad_raw_wheel, 0);
@@ -587,7 +589,7 @@ static void pad_poll_kbm(int merge)
     const int keyboard_moving = (lx != 0.0f || ly != 0.0f);
     s_kbm_lstick_keys = keyboard_moving;   /* v236 */
     if (keyboard_moving) {
-        const float mag = KD(VK_SHIFT) ? 127.0f : (float)s_walk;
+        const float mag = KD(VK_SHIFT) != s_run_default ? 127.0f : (float)s_walk;
         const float n = (lx != 0.0f && ly != 0.0f) ? 0.70710678f : 1.0f;
         lx *= mag * n; ly *= mag * n;
     }
