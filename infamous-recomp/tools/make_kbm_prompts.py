@@ -9,6 +9,7 @@ Output: "IFKBMIC2", u32 n, then n x { u32 w, h, fmt(0x88), nbytes, tex_csum(orig
 usage: python make_kbm_prompts.py <core.xpp> <out.bin>"""
 import sys, struct, numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from oids import oid as oid_of
 from kbm_glyphs_dxt import dxt5_decode, dxt5_encode, tex_csum
 FONT = (lambda os: next((p for p in (                     # KBM_FONT overrides; Windows falls back to Arial Bold
     os.environ.get('KBM_FONT'),
@@ -90,14 +91,15 @@ def label(img, txt):
     dr.rounded_rectangle([x0, y0, x1, y1], radius=S*2, fill=face)
     put_text(dr, (x0 - S, y0 - S*0.5, x1 + S, y1 + S*0.5), txt, (255, 255, 255, 255), 0.95, wfrac=1.0)
     return np.array(big.resize((W, H), Image.LANCZOS))
-JOBS = [  # (oid, kind, text)
-    (112262, round_button, 'E'), (104863, round_button, 'C'), (109235, round_button, 'F'), (114719, round_button, ' '),
-    (112638, symbol, 'E'), (105340, symbol, 'C'), (109491, symbol, 'F'), (101272, symbol, ' '),
-    (105741, label, 'RMB'), (109557, label, 'LMB'), (111504, label, 'Q'),
+JOBS = [  # (name, kind, text)
+    ('button_icon_triangle.psd', round_button, 'E'), ('button_icon_circle.psd', round_button, 'C'),
+    ('button_icon_square.psd', round_button, 'F'), ('button_icon_x.psd', round_button, ' '),
+    ('button_triangle.tga', symbol, 'E'), ('button_circle.tga', symbol, 'C'), ('button_square.tga', symbol, 'F'), ('button_x.tga', symbol, ' '),
+    ('button_l1.psd', label, 'RMB'), ('button_r1.psd', label, 'LMB'), ('button_l2.psd', label, 'Q'),
 ]
 out = b''; prev = []
-for oid, fn, t in JOBS:
-    w, h, raw = tex(oid)
+for name, fn, t in JOBS:
+    w, h, raw = tex(oid_of(name))
     vis = dxt5_decode(raw, w, h)[::-1]                    # stored bottom-up
     new = fn(vis.copy(), t)
     enc = dxt5_encode(np.ascontiguousarray(new[::-1]))

@@ -6,7 +6,7 @@ use crate::diff;
 use crate::game;
 use crate::hash;
 use crate::lock::{Entry, Lock, State};
-use crate::manifest::{Manifest, Step};
+use crate::manifest::{Manifest, Step, MAIN_LOCK, MAIN_VERSION};
 use crate::util::{self, Ctx, Result};
 use std::collections::BTreeSet;
 use std::fs;
@@ -83,25 +83,74 @@ pub fn workspace_vars(m: &Manifest, root: &Path, installer_dir: &Path) -> Vars {
     v
 }
 
-pub fn game_vars(v: &mut Vars, g: &game::Game, elf: &Path) {
+/// The player's files, and what the manifest sets for this version of the game (`[game] vars`; they may use every other
+/// placeholder).
+pub fn game_vars(v: &mut Vars, m: &Manifest, g: &game::Game, elf: &Path) -> Result<()> {
     v.set_path("game", &g.root);
     v.set_path("usrdir", &g.usrdir);
     v.set_path("elf", elf);
+    for (k, x) in &m.game_vars {
+        let x = v.expand(x)?;
+        v.set(k, x);
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------
 // The game folder link (tools in the port find the game at ../<link_name>)
 // ---------------------------------------------------------------------------------------------
 
-pub fn link_game(ws_root: &Path, link_name: &str, game_root: &Path) -> Result<()> {
+/// An installed PlayStation Store game has no PS3_GAME folder: its link is a real folder with a
+/// `PS3_GAME` link in it, so everything finds the layout of a disc. Returns the game as seen there.
+pub fn link_game(ws_root: &Path, link_name: &str, g: &game::Game) -> Result<Option<game::Game>> {
     let dst = ws_root.join(link_name);
-    let target = util::absolute(game_root);
-    if let Ok(md) = fs::symlink_metadata(&dst) {
-        if util::absolute(&dst) == target {
+    if !g.installed {
+        // The folder made for an installed game before.
+        if util::absolute(&dst) != g.root && is_installed_link(&dst) {
+            unlink_game(&dst)?;
+        }
+        link_dir(&dst, &g.root)?;
+        return Ok(None);
+    }
+    if fs::symlink_metadata(&dst).is_ok_and(|md| md.file_type().is_symlink()) {
+        remove_link(&dst)?;
+    }
+    fs::create_dir_all(&dst).ctx(|| format!("creating {}", dst.display()))?;
+    let content = dst.join("PS3_GAME");
+    link_dir(&content, &g.root)?;
+    Ok(Some(game::Game {
+        root: dst,
+        installed: false,
+        usrdir: content.join("USRDIR"),
+        sfo: g.sfo.clone(),
+    }))
+}
+
+/// A real folder holding nothing but a `PS3_GAME` link.
+fn is_installed_link(dst: &Path) -> bool {
+    let link = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    !link(dst)
+        && link(&dst.join("PS3_GAME"))
+        && fs::read_dir(dst).is_ok_and(|mut d| d.nth(1).is_none())
+}
+
+/// Remove what `link_game` made; never touches the game's own files.
+pub fn unlink_game(dst: &Path) -> Result<()> {
+    if is_installed_link(dst) {
+        remove_link(&dst.join("PS3_GAME"))?;
+        return fs::remove_dir(dst).ctx(|| format!("removing {}", dst.display()));
+    }
+    remove_link(dst)
+}
+
+fn link_dir(dst: &Path, target: &Path) -> Result<()> {
+    let target = util::absolute(target);
+    if let Ok(md) = fs::symlink_metadata(dst) {
+        if util::absolute(dst) == target {
             return Ok(());
         }
         if md.file_type().is_symlink() {
-            remove_link(&dst)?;
+            remove_link(dst)?;
         } else {
             bail!(
                 "{} already exists and is not your game folder ({}).\n    Move it away or point --game at it.",
@@ -118,12 +167,12 @@ pub fn link_game(ws_root: &Path, link_name: &str, game_root: &Path) -> Result<()
     #[cfg(windows)]
     {
         let mut c = Command::new("cmd");
-        c.arg("/c").arg("mklink").arg("/J").arg(&dst).arg(&target);
+        c.arg("/c").arg("mklink").arg("/J").arg(dst).arg(&target);
         c.stdout(std::process::Stdio::null());
         util::run(&mut c).ctx(|| "creating the game folder junction")?;
     }
     #[cfg(unix)]
-    std::os::unix::fs::symlink(&target, &dst).ctx(|| format!("linking {}", dst.display()))?;
+    std::os::unix::fs::symlink(&target, dst).ctx(|| format!("linking {}", dst.display()))?;
     Ok(())
 }
 
@@ -196,6 +245,15 @@ fn run_one(step: &Step, vars: &Vars, root: &Path) -> Result<()> {
         cmd.env(k, vars.expand(v)?);
     }
     util::run(&mut cmd)
+}
+
+/// The steps whose result depends on the port's own source: run before every build.
+pub fn before_build(m: &Manifest, root: &Path, vars: &Vars) -> Result<()> {
+    for step in m.steps.iter().filter(|s| s.before_build) {
+        util::heading(&step.title);
+        run_one(step, vars, root).map_err(|e| util::Error(format!("step '{}' failed: {e}", step.id)))?;
+    }
+    Ok(())
 }
 
 /// Run the manifest's steps in `root`. Steps already done for this EBOOT are skipped until one
@@ -292,8 +350,9 @@ pub fn lock_satisfied(root: &Path, lock: &Lock) -> Result<bool> {
     Ok(true)
 }
 
-pub fn patch_path(installer_dir: &Path, rel: &str) -> PathBuf {
-    util::join_slash(&installer_dir.join("patches"), &format!("{rel}.patch"))
+/// `home`: `Manifest::patch_home`.
+pub fn patch_path(home: &Path, rel: &str) -> PathBuf {
+    util::join_slash(&home.join("patches"), &format!("{rel}.patch"))
 }
 
 /// `tolerate`: globs of outputs of optional steps that failed; those files may be missing.
@@ -347,7 +406,7 @@ pub fn apply_lock(
                 } else {
                     Vec::new()
                 };
-                let pp = patch_path(installer_dir, &e.path);
+                let pp = patch_path(&m.patch_home(installer_dir), &e.path);
                 let patch = fs::read(&pp).ctx(|| format!("reading {}", pp.display()))?;
                 let new = diff::apply_patch(&old, &patch)
                     .map_err(|x| util::Error(format!("{}: {x}", pp.display())))?;
@@ -434,7 +493,7 @@ pub fn build_patch_set(
     let bset: BTreeSet<&String> = base_files.iter().collect();
     let fset: BTreeSet<&String> = fin_files.iter().collect();
 
-    let pdir = installer_dir.join("patches");
+    let pdir = m.patch_home(installer_dir).join("patches");
     if pdir.exists() {
         fs::remove_dir_all(&pdir).ctx(|| format!("clearing {}", pdir.display()))?;
     }
@@ -494,7 +553,7 @@ pub fn build_patch_set(
             Ok(r) if r == fin => {}
             _ => bail!("internal error: the patch for {rel} does not reproduce the file"),
         }
-        let pp = patch_path(installer_dir, rel);
+        let pp = patch_path(&m.patch_home(installer_dir), rel);
         util::write_file(&pp, &patch)?;
         patch_bytes += patch.len() as u64;
         if base.is_none() {
@@ -517,7 +576,12 @@ pub fn build_patch_set(
             });
         }
     }
-    lock.save(&installer_dir.join("generated.lock"))?;
+    if m.version_id != MAIN_VERSION {
+        let main = Lock::load(&installer_dir.join(MAIN_LOCK))?
+            .ctx(|| "installer/generated.lock is missing: run make-patches for the main version first")?;
+        lock = lock.difference(&main);
+    }
+    lock.save(&m.patch_home(installer_dir).join(MAIN_LOCK))?;
     util::heading("Patch set written");
     util::info(&format!(
         "{same} identical, {patched} patched, {created} created by patch, {removed} removed"
@@ -526,7 +590,7 @@ pub fn build_patch_set(
         "patches: {} for {} of generated files ({}/patches)",
         util::human_bytes(patch_bytes),
         util::human_bytes(gen_bytes),
-        installer_dir.display()
+        m.patch_home(installer_dir).display()
     ));
     Ok(findings)
 }

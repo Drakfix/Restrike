@@ -1,0 +1,144 @@
+--- a/infamous-recomp/recompiled/ppu_recomp_000.cpp
++++ b/infamous-recomp/recompiled/ppu_recomp_000.cpp
+@@ -170,6 +170,11 @@
+  * instead of running the literal `load OPD ptr; bctrl` trampoline (whose import
+  * pointer table the recomp never fills). See --hle-stubs. */
+ extern "C" void ps3_hle_call(unsigned int nid, ppu_context* ctx);
++extern "C" void ps3_pad_mouse_inject(uint32_t ctrl);   /* v151 */
++extern "C" void ps3_pad_mouse_cam_spring(uint32_t cam);   /* v152 */
++extern "C" int ps3_pad_mouse_raw_turn(void);   /* v153 (cellPad.c) */
++extern "C" void ps3_pad_rstick_read(uint32_t site, uint32_t which, uint32_t kind);   /* v236 (cellPad.c) */
++extern "C" void car_v233_vis(ppu_context* ctx); extern "C" double car_v233_dscale(ppu_context* ctx);   /* v233A (car_v233.h) */
+ 
+ /* Trampoline function pointer for cross-fragment branches (TLS).
+  * PPU_THREAD_LOCAL comes from ppu_recomp.h, included above. */
+@@ -27920,7 +27925,9 @@
+         goto loc_00028398;
+ }
+ 
++extern "C" int infamous_anim_lod_skip(ppu_context* ctx);   /* v216 */
+ void func_00028590(ppu_context* ctx) {
++        if (infamous_anim_lod_skip(ctx)) { ctx->gpr[3] = 1; return; }   /* v216 animation LOD (stubs.cpp) */
+         uint64_t _cs_29 = ctx->gpr[29];
+         uint64_t _cs_31 = ctx->gpr[31];
+         vm_write64(ctx->gpr[1] + -0x90, ctx->gpr[1]); ctx->gpr[1] += -0x90;
+@@ -114215,6 +114222,7 @@
+         ctx->gpr[4] = (int64_t)(int32_t)(1);
+         { uint64_t ea = ((ctx->gpr[27] + ctx->gpr[11])) & ~0xFULL; memcpy(&ctx->vr[29], vm_base + (uint32_t)ea, 16); }
+         ctx->gpr[5] = ctx->gpr[28] | ctx->gpr[28];
++        ps3_pad_rstick_read(0x73FECu, (uint32_t)ctx->gpr[4], 0u);   /* v236: camera reads the right stick */
+         ctx->lr = 0x0007435C; func_00152B58(ctx); DRAIN_TRAMPOLINE(ctx);
+         /* nop */;
+         ctx->gpr[3] = ctx->gpr[27] | ctx->gpr[27];
+@@ -114229,10 +114237,10 @@
+         /* nop */;
+         { uint32_t tmp = vm_read32(ctx->gpr[30] + -0x7EB4); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[0] = ftmp; }
+         { double a = ctx->fpr[1]; double b = ctx->fpr[0]; uint32_t cr_val = (a != a || b != b) ? 1 : (a < b) ? 8 : (a > b) ? 4 : 2; ctx->cr = (ctx->cr & ~(0xFu << 0)) | (cr_val << 0); }
+-        if (((ctx->cr >> 0) & 8)) goto loc_00076020;
++        if (((ctx->cr >> 0) & 8) && !ps3_pad_mouse_raw_turn()) goto loc_00076020;   /* v153: no axis snap for the mouse */
+         { uint32_t tmp = vm_read32(ctx->gpr[30] + -0x7EAC); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[0] = ftmp; }
+         { double a = ctx->fpr[1]; double b = ctx->fpr[0]; uint32_t cr_val = (a != a || b != b) ? 1 : (a < b) ? 8 : (a > b) ? 4 : 2; ctx->cr = (ctx->cr & ~(0xFu << 0)) | (cr_val << 0); }
+-        if (((ctx->cr >> 0) & 4)) goto loc_00076088;
++        if (((ctx->cr >> 0) & 4) && !ps3_pad_mouse_raw_turn()) goto loc_00076088;   /* v153 */
+         ctx->gpr[0] = (int64_t)(int32_t)(1);
+         { uint32_t tmp = vm_read32(ctx->gpr[1] + 0x90); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[11] = ftmp; }
+         vm_write8(ctx->gpr[31] + 0x1E4, ctx->gpr[0]);
+@@ -114272,7 +114280,7 @@
+         { uint8_t* a = (uint8_t*)&ctx->vr[31]; uint8_t* b = (uint8_t*)&ctx->vr[3]; uint8_t* c = (uint8_t*)&ctx->vr[30]; uint8_t* d = (uint8_t*)&ctx->vr[3]; uint8_t tmp[16]; for (int i = 0; i < 16; i++) { uint8_t sel = c[i] & 0x1F; tmp[i] = (sel < 16) ? a[sel] : b[sel - 16]; } memcpy(d, tmp, 16); }
+         { float a[4],b[4],d[4]; ppu_vldf4(&ctx->vr[2],a); ppu_vldf4(&ctx->vr[29],b); for(int i=0;i<4;i++) d[i]=a[i]-b[i]; ppu_vstf4(&ctx->vr[2],d); }
+         { uint32_t* d = (uint32_t*)&ctx->vr[3]; uint32_t val = ((uint32_t*)&ctx->vr[3])[0]; d[0] = d[1] = d[2] = d[3] = val; }
+-        ctx->lr = 0x0007443C; func_003837F8(ctx); DRAIN_TRAMPOLINE(ctx);
++        if (!ps3_pad_mouse_raw_turn()) { ctx->lr = 0x0007443C; func_003837F8(ctx); DRAIN_TRAMPOLINE(ctx); }   /* v153: mouse = no turn acceleration */
+         /* nop */;
+         { float ftmp = (float)ctx->fpr[25]; uint32_t tmp; memcpy(&tmp, &ftmp, 4); vm_write32(ctx->gpr[1] + 0x710, tmp); }
+         { float a[4],b[4],d[4]; ppu_vldf4(&ctx->vr[29],a); ppu_vldf4(&ctx->vr[2],b); for(int i=0;i<4;i++) d[i]=a[i]+b[i]; ppu_vstf4(&ctx->vr[26],d); }
+@@ -114356,6 +114364,7 @@
+         { uint32_t* d = (uint32_t*)&ctx->vr[13]; uint32_t val = ((uint32_t*)&ctx->vr[13])[0]; d[0] = d[1] = d[2] = d[3] = val; }
+         { float a[4],b[4],c[4],d[4]; ppu_vldf4(&ctx->vr[1],a); ppu_vldf4(&ctx->vr[12],b); ppu_vldf4(&ctx->vr[13],c); for(int i=0;i<4;i++) d[i]=a[i]*c[i]+b[i]; ppu_vstf4(&ctx->vr[1],d); }
+         { uint64_t ea = (ctx->gpr[10]) & ~0xFULL; ppu_stvx16((uint32_t)ea, &ctx->vr[1]); }
++        ps3_pad_mouse_cam_spring((uint32_t)ctx->gpr[21]);   /* v152 (cellPad.c) */
+         goto loc_00074654;
+         /* nop */;
+ loc_00074588:
+@@ -133828,6 +133837,7 @@
+         ctx->gpr[5] = ctx->gpr[1] + (int64_t)(0xB0);
+         ctx->gpr[6] = ctx->gpr[15] | ctx->gpr[15];
+         ctx->gpr[4] = ppc_rldicl(ctx->gpr[4], 33, 63);
++        ps3_pad_rstick_read(0x856F0u, (uint32_t)ctx->gpr[4], vm_read32((uint32_t)(vm_read32((uint32_t)ctx->gpr[17]) + ((uint32_t)ctx->gpr[23] << 2))));   /* v236 */
+         ctx->lr = 0x00085A48; func_00152B58(ctx); DRAIN_TRAMPOLINE(ctx);
+         /* nop */;
+         ctx->gpr[0] = vm_read32(ctx->gpr[17] + 0x0);
+@@ -298951,6 +298961,7 @@
+         { uint32_t* d = (uint32_t*)&ctx->vr[2]; uint32_t val = ((uint32_t*)&ctx->vr[2])[0]; d[0] = d[1] = d[2] = d[3] = val; }
+         { uint64_t ea = ((ctx->gpr[1] + ctx->gpr[0])) & ~0xFULL; ppu_stvx16((uint32_t)ea, &ctx->vr[2]); }
+         { uint32_t tmp = vm_read32(ctx->gpr[1] + 0x90); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[31] = ftmp; }
++        ctx->fpr[31] *= car_v233_dscale(ctx);   /* v233A CAR_DIST_SCALE (car_v233.h) */
+         if (((ctx->cr >> 0) & 2)) goto loc_00115BA4;
+         ctx->gpr[22] = (uint64_t)ppc_rlwinm((uint32_t)ctx->gpr[28], 0, 24, 31);
+         { int64_t a = (int32_t)ctx->gpr[22]; int64_t b = (int64_t)0; uint32_t cr_val = (a < b) ? 8 : (a > b) ? 4 : 2; ctx->cr = (ctx->cr & ~(0xFu << 0)) | (cr_val << 0); }
+@@ -299037,6 +299048,7 @@
+ loc_00115AF0:
+         ctx->gpr[3] = (int64_t)(int32_t)(0);
+ loc_00115AF4:
++        car_v233_vis(ctx);   /* v233A car probe (car_v233.h) */
+         ctx->gpr[0] = (int64_t)(int32_t)(0xC0);
+         ctx->gpr[12] = vm_read32(ctx->gpr[1] + 0x168);
+         ctx->gpr[3] = (int64_t)(int32_t)ctx->gpr[3];
+@@ -324494,8 +324506,8 @@
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+         { uint64_t ea = (ctx->gpr[11] + ctx->gpr[0]); ea &= ~0ULL; memset(&ctx->vr[1], 0, 16); memcpy((uint8_t*)&ctx->vr[1] + (ea & 15), vm_base + (uint32_t)ea, 1); }
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d=(uint64_t*)&ctx->vr[13]; uint64_t* a=(uint64_t*)&ctx->vr[13]; uint64_t* b=(uint64_t*)&ctx->vr[0]; for(int i=0;i<2;i++) d[i]=a[i]&b[i]; }
+         { uint32_t a[4],b[4]; ppu_vldu4(&ctx->vr[13],a); ppu_vldu4(&ctx->vr[12],b); uint32_t d[4]; int t=0; for(int i=0;i<4;i++){ int r=(a[i]==b[i]); d[i]=r?~0u:0u; t+=r; } memcpy(&ctx->vr[13], d, 16); uint32_t c6=(t==4?8u:0u)|(t==0?2u:0u); ctx->cr=(ctx->cr & ~(0xFu<<4))|(c6<<4); }
+         ctx->gpr[0] = ctx->cr;
+@@ -326326,8 +326338,8 @@
+         ctx->gpr[30] = _cs_30;
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d = (uint64_t*)&ctx->vr[13]; uint64_t* a = (uint64_t*)&ctx->vr[13]; uint64_t* b = (uint64_t*)&ctx->vr[0]; d[0] = a[0] | b[0]; d[1] = a[1] | b[1]; }
+         { uint64_t ea = (ctx->gpr[3]) & ~0xFULL; ppu_stvx16((uint32_t)ea, &ctx->vr[13]); }
+         return;
+@@ -326478,8 +326490,8 @@
+         ctx->gpr[30] = _cs_30;
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d=(uint64_t*)&ctx->vr[13]; uint64_t* a=(uint64_t*)&ctx->vr[13]; uint64_t* b=(uint64_t*)&ctx->vr[0]; d[0]=a[0]&~b[0]; d[1]=a[1]&~b[1]; }
+         { uint64_t ea = (ctx->gpr[3]) & ~0xFULL; ppu_stvx16((uint32_t)ea, &ctx->vr[13]); }
+         return;
+@@ -370330,6 +370342,7 @@
+         vm_write64(ctx->gpr[1] + 0x78, ctx->gpr[11]);
+         vm_write64(ctx->gpr[1] + 0x80, ctx->gpr[29]);
+         ctx->lr = 0x00154280; func_00152CD8(ctx); DRAIN_TRAMPOLINE(ctx);
++        ps3_pad_mouse_inject((uint32_t)ctx->gpr[24]);   /* v151 direct mouse look (cellPad.c) */
+         ctx->gpr[3] = ctx->gpr[23] | ctx->gpr[23];
+         { uint32_t tmp = vm_read32(ctx->gpr[24] + 0xC); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[1] = ftmp; }
+         ctx->lr = 0x0015428C; func_001519A8(ctx); DRAIN_TRAMPOLINE(ctx);
+@@ -428569,6 +428582,7 @@
+         ctx->gpr[30] = vm_read32(ctx->gpr[2] + -0x7D5C);
+         vm_write64(ctx->gpr[1] + 0x108, ctx->gpr[27]);
+         ctx->gpr[27] = ctx->gpr[3] | ctx->gpr[3];
++        /* PATCH(infamous): wait (bounded) for the main thread to hand over the movie texture pool BEFORE taking the movie lock; see stubs.cpp infamous_movie_pool_wait */ { void infamous_movie_pool_wait(uint32_t); infamous_movie_pool_wait((uint32_t)ctx->gpr[3]); }
+         vm_write64(ctx->gpr[1] + 0x100, ctx->gpr[26]);
+         vm_write64(ctx->gpr[1] + 0x110, ctx->gpr[28]);
+         ctx->gpr[26] = vm_read32(ctx->gpr[30] + -0x7FE4);
+@@ -428853,7 +428867,7 @@
+         ctx->gpr[9] = (uint64_t)ppc_rlwinm((uint32_t)ctx->gpr[24], 16, 0, 15);
+         ctx->gpr[20] = vm_read32(ctx->gpr[30] + -0x7FB0);
+         ctx->gpr[0] = (uint64_t)ppc_rlwinm((uint32_t)ctx->gpr[4], 16, 0, 15);
+-        ctx->gpr[21] = vm_read32(ctx->gpr[27] + 0x4C);
++        /* PATCH(infamous): movie texture pool not handed over yet -- report "not ready" so the player retries; see stubs.cpp */ { uint32_t infamous_movie_pool(uint32_t); uint32_t _pool = infamous_movie_pool((uint32_t)ctx->gpr[27]); if (!_pool) { ctx->gpr[31] = 0; goto loc_001875FC; } ctx->gpr[21] = _pool; }
+         ctx->gpr[9] = ctx->gpr[18] | ctx->gpr[9];
+         ctx->gpr[0] = ctx->gpr[5] | ctx->gpr[0];
+         ctx->ctr = (uint32_t)ctx->gpr[9];

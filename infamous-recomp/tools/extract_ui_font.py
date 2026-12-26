@@ -16,6 +16,7 @@ usage: python extract_ui_font.py [language=english]   (run from infamous-recomp/
 import os, sys, struct, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from psarc import Psarc
+from oids import oid
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 ARC = os.path.join(ROOT, '..', 'Infamous (Europe) (Fr,De,Es,It,Nl)', 'PS3_GAME', 'USRDIR', 'cache', 'psarc', 'install1', 'infamous1.psarc_s')
 lang = sys.argv[1] if len(sys.argv) > 1 else 'english'
@@ -71,7 +72,7 @@ def dxt5(off, W, H):
                 out[by*4+y, bx*4+x, :3] = C[(ci >> (2*i)) & 3]; out[by*4+y, bx*4+x, 3] = al[(ab >> (3*i)) & 7]
     return out[::-1]
 
-TXT_TEX, ICO_TEX = 120626, 120625     # font_main_latin_00.dds, font_icons_00.dds (oid = manifest line - 1)
+TXT_TEX, ICO_TEX = oid('font_main_latin_00.dds'), oid('font_icons_00.dds')
 tl, tg = find_font(TXT_TEX); il, ig = find_font(ICO_TEX)
 tw, th, toff, tfmt = find_tex(TXT_TEX); iw, ih, ioff, ifmt = find_tex(ICO_TEX)
 print('text font: %d glyphs line %d, atlas %dx%d fmt 0x%02X @0x%X' % (len(tg), tl, tw, th, tfmt, toff))

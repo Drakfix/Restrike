@@ -17,7 +17,11 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 PROCESS_NAME = "inFamousRecomp.exe"
-PLAYER_SLOTS = (0x0091032C, 0x007BA080, 0x007CCE30, 0x008F7400, 0x009136BC)
+# The same five pointers in each supported version (ps3recomp/include/game_addr.h).
+PLAYER_SLOTS = {
+    "EU": (0x0091032C, 0x007BA080, 0x007CCE30, 0x008F7400, 0x009136BC),
+    "NPUA80480": (0x009104AC, 0x007BA200, 0x007CCFD0, 0x008F7580, 0x0091383C),
+}
 OFF_POS = 0x90
 OFF_HEALTH_MAX = 0x750
 TURN_PX = 1600 / (2 * math.pi)  # mouse pixels per radian at mouse speed 450
@@ -95,13 +99,15 @@ class GameMemory:
         kernel32.OpenProcess.restype = wintypes.HANDLE
         self._handle = wintypes.HANDLE(kernel32.OpenProcess(0x0410, False, int(listing.split('","')[1])))
         self._base = 0
+        self._slots = None
         address, info, seen = 0, _MBI(), set()
         while kernel32.VirtualQueryEx(self._handle, ctypes.c_void_p(address), ctypes.byref(info), ctypes.sizeof(info)):
             if info.AllocationBase and info.AllocationBase not in seen:
                 seen.add(info.AllocationBase)
                 self._base = info.AllocationBase
-                if self.player():
-                    return
+                for self._slots in PLAYER_SLOTS.values():
+                    if self.player():
+                        return
             address = info.BaseAddress + info.RegionSize
         raise RuntimeError("Cole was not found in game memory")
 
@@ -118,7 +124,7 @@ class GameMemory:
     def player(self):
         """Cole's object (majority of the known pointers), or 0 while he is not loaded."""
         try:
-            slots = [struct.unpack(">I", self.read(a, 4))[0] for a in PLAYER_SLOTS]
+            slots = [struct.unpack(">I", self.read(a, 4))[0] for a in self._slots]
             best = max(set(slots), key=slots.count)
             if slots.count(best) < 3 or not 0x10000 < best < 0xC0000000:
                 return 0

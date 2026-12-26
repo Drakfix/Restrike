@@ -26,13 +26,40 @@ pub struct Step {
     /// installer tolerates these being missing instead of failing the whole install.
     pub outputs: Vec<String>,
     pub note: Option<String>,
+    /// Only for these versions of the game (`[[version]]` ids; "EU" = the main one). Empty = all.
+    pub versions: Vec<String>,
+    /// Also run right before every build: its result depends on the port's own source.
+    pub before_build: bool,
+}
+
+/// The id of the version described by `[game]` itself.
+pub const MAIN_VERSION: &str = "EU";
+pub const MAIN_LOCK: &str = "generated.lock";
+
+/// `[[version]]`: another release of the game with its own executable.
+#[derive(Debug, Clone)]
+pub struct Version {
+    pub id: String,
+    pub title_ids: Vec<String>,
+    pub eboot_sha256: Vec<String>,
+    /// Its folder in installer/: base.lock, hand.patch, generated.lock and patches.
+    pub dir: String,
+    /// Overrides for `[game] vars`.
+    pub vars: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Manifest {
     pub game_title: String,
+    /// Every title id the port accepts, all versions together.
     pub title_ids: Vec<String>,
     pub eboot_sha256: Vec<String>,
+    /// Which version this manifest is set up for (see `for_title_id`), and its folder in installer/ ("" = the main one).
+    pub version_id: String,
+    pub version_dir: String,
+    pub versions: Vec<Version>,
+    /// Placeholders that differ between versions.
+    pub game_vars: Vec<(String, String)>,
     pub link_name: Option<String>,
 
     pub port: String,
@@ -131,7 +158,11 @@ fn list(t: &Table, sect: &str, key: &str) -> Result<Vec<String>> {
 }
 
 fn env(t: &Table, sect: &str) -> Result<Vec<(String, String)>> {
-    match t.get("env") {
+    pairs(t, sect, "env")
+}
+
+fn pairs(t: &Table, sect: &str, key: &str) -> Result<Vec<(String, String)>> {
+    match t.get(key) {
         None => Ok(Vec::new()),
         Some(Value::Table(e)) => {
             e.0.iter()
@@ -139,11 +170,11 @@ fn env(t: &Table, sect: &str) -> Result<Vec<(String, String)>> {
                     Value::Str(x) => Ok((k.clone(), x.clone())),
                     Value::Int(i) => Ok((k.clone(), i.to_string())),
                     Value::Bool(b) => Ok((k.clone(), if *b { "1".into() } else { "0".into() })),
-                    _ => Err(Error(format!("{sect}.env.{k} must be a string"))),
+                    _ => Err(Error(format!("{sect}.{key}.{k} must be a string"))),
                 })
                 .collect()
         }
-        Some(_) => Err(Error(format!("{sect}.env must be an inline table"))),
+        Some(_) => Err(Error(format!("{sect}.{key} must be an inline table"))),
     }
 }
 
@@ -198,7 +229,8 @@ impl Manifest {
                     for k in t.keys() {
                         if ![
                             "id", "title", "run", "builtin", "args", "for_each", "cwd", "env",
-                            "mkdirs", "optional", "outputs", "note",
+                            "mkdirs", "optional", "outputs", "note", "versions",
+                            "before_build",
                         ]
                         .contains(&k)
                         {
@@ -220,6 +252,8 @@ impl Manifest {
                         optional: boolean(t, &sect, "optional")?,
                         outputs: list(t, &sect, "outputs")?,
                         note: opt_s(t, &sect, "note")?,
+                        versions: list(t, &sect, "versions")?,
+                        before_build: boolean(t, &sect, "before_build")?,
                         id,
                     });
                 }
@@ -227,16 +261,58 @@ impl Manifest {
             Some(_) => crate::bail!("`step` must be written as [[step]] tables"),
         }
 
+        let lower = |v: Vec<String>| -> Vec<String> {
+            v.into_iter().map(|x| x.to_ascii_lowercase()).collect()
+        };
+        let mut title_ids = list(game, "game", "title_ids")?;
+        let mut versions: Vec<Version> = Vec::new();
+        match root.get("version") {
+            None => {}
+            Some(Value::Arr(a)) => {
+                for (i, v) in a.iter().enumerate() {
+                    let sect = format!("version #{}", i + 1);
+                    let Value::Table(t) = v else {
+                        crate::bail!("[[version]] #{} is not a table", i + 1)
+                    };
+                    let id = s(t, &sect, "id")?;
+                    if id == MAIN_VERSION || versions.iter().any(|x| x.id == id) {
+                        crate::bail!("duplicate version id '{id}'");
+                    }
+                    let ids = list(t, &sect, "title_ids")?;
+                    if ids.is_empty() || ids.iter().any(|x| title_ids.contains(x)) {
+                        crate::bail!("version '{id}' needs title_ids no other version has");
+                    }
+                    title_ids.extend(ids.iter().cloned());
+                    versions.push(Version {
+                        title_ids: ids,
+                        eboot_sha256: lower(list(t, &sect, "eboot_sha256")?),
+                        dir: s(t, &sect, "dir")?,
+                        vars: pairs(t, &sect, "vars")?,
+                        id,
+                    });
+                }
+            }
+            Some(_) => crate::bail!("`version` must be written as [[version]] tables"),
+        }
+        for st in &steps {
+            for v in &st.versions {
+                if v != MAIN_VERSION && !versions.iter().any(|x| x.id == *v) {
+                    crate::bail!("step '{}': unknown version '{v}'", st.id);
+                }
+            }
+        }
+
         let empty = Table::default();
         let export = export.unwrap_or(&empty);
         let update = update.unwrap_or(&empty);
         Ok(Manifest {
             game_title: s(game, "game", "title")?,
-            title_ids: list(game, "game", "title_ids")?,
-            eboot_sha256: list(game, "game", "eboot_sha256")?
-                .into_iter()
-                .map(|x| x.to_ascii_lowercase())
-                .collect(),
+            title_ids,
+            eboot_sha256: lower(list(game, "game", "eboot_sha256")?),
+            version_id: MAIN_VERSION.into(),
+            version_dir: String::new(),
+            versions,
+            game_vars: pairs(game, "game", "vars")?,
             link_name: opt_s(game, "game", "link_name")?,
             port: s(layout, "layout", "port")?,
             toolkit: s(layout, "layout", "toolkit")?,
@@ -278,6 +354,48 @@ impl Manifest {
         })
     }
 
+    /// This manifest set up for the version of the game with this title id (an unknown id = the main version).
+    pub fn for_title_id(&self, title_id: &str) -> Manifest {
+        self.for_version(|v| v.title_ids.iter().any(|t| t == title_id))
+    }
+
+    /// The same, by the hash of the decrypted executable.
+    pub fn for_eboot(&self, sha256: &str) -> Manifest {
+        self.for_version(|v| v.eboot_sha256.iter().any(|h| h == sha256))
+    }
+
+    fn for_version(&self, which: impl Fn(&Version) -> bool) -> Manifest {
+        let mut m = self.clone();
+        if let Some(v) = self.versions.iter().find(|v| which(v)) {
+            m.version_id = v.id.clone();
+            m.version_dir = v.dir.clone();
+            m.eboot_sha256 = v.eboot_sha256.clone();
+            for (k, x) in &v.vars {
+                match m.game_vars.iter_mut().find(|(n, _)| n == k) {
+                    Some(e) => e.1 = x.clone(),
+                    None => m.game_vars.push((k.clone(), x.clone())),
+                }
+            }
+        }
+        let id = m.version_id.clone();
+        m.steps
+            .retain(|s| s.versions.is_empty() || s.versions.contains(&id));
+        m
+    }
+
+    /// The folder with this version's lock and patches.
+    pub fn patch_home(&self, installer_dir: &Path) -> std::path::PathBuf {
+        crate::util::join_slash(installer_dir, &self.version_dir)
+    }
+
+    /// This version's complete lock (`None` = there is no patch set).
+    pub fn load_lock(&self, installer_dir: &Path) -> Result<Option<crate::lock::Lock>> {
+        crate::lock::Lock::load_over(
+            &installer_dir.join(MAIN_LOCK),
+            &self.patch_home(installer_dir).join(MAIN_LOCK),
+        )
+    }
+
     /// Is this (workspace-relative) file produced from the user's game files?
     pub fn is_loose(&self, rel: &str) -> bool {
         crate::util::any_match(&self.gen_loose, rel)
@@ -286,5 +404,44 @@ impl Manifest {
     pub fn is_generated(&self, rel: &str) -> bool {
         crate::util::any_match(&self.gen_include, rel)
             && !crate::util::any_match(&self.gen_exclude, rel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shipped() -> Manifest {
+        Manifest::parse(include_str!("../infamous.toml")).unwrap()
+    }
+    fn var<'a>(m: &'a Manifest, k: &str) -> &'a str {
+        &m.game_vars.iter().find(|(n, _)| n == k).unwrap().1
+    }
+
+    #[test]
+    fn main_version_is_unchanged_by_the_others() {
+        let m = shipped();
+        assert!(m.title_ids.iter().any(|t| t == "NPUA80480"));
+        let eu = m.for_title_id("BCES00220");
+        assert_eq!(eu.version_id, MAIN_VERSION);
+        assert_eq!(eu.patch_home(Path::new("i")), Path::new("i"));
+        assert_eq!(var(&eu, "code"), "{root}");
+        assert!(!eu.steps.iter().any(|s| s.id == "region-code" || s.id == "spu-data"));
+        assert_eq!(eu.eboot_sha256, m.eboot_sha256);
+    }
+
+    #[test]
+    fn store_version_overrides_what_differs() {
+        let m = shipped();
+        let us = m.for_title_id("NPUA80480");
+        assert_ne!(var(&us, "code"), "{root}");
+        assert!(us.steps.iter().any(|s| s.id == "region-code" && s.before_build));
+        assert_ne!(us.eboot_sha256, m.eboot_sha256);
+        assert_eq!(m.for_eboot(&us.eboot_sha256[0]).version_dir, us.version_dir);
+        assert_eq!(m.for_eboot("").version_id, MAIN_VERSION);
+        // Both versions run the same performance step, each with its own patches.
+        for v in [&us, &m.for_title_id("BCES00220")] {
+            assert_eq!(v.steps.iter().filter(|s| s.id.starts_with("performance")).count(), 1);
+        }
     }
 }

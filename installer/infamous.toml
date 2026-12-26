@@ -10,6 +10,7 @@
 #   {work}                    scratch space: <root>/.installer/work
 #   {jobs}                    worker processes for the lifters
 #   {file}                    the current match of a step's `for_each`
+#   {code} ...                what [game] vars and [[version]] vars set
 #   build only: {cmake} {ninja} {cc} {cxx} {build_jobs}
 #
 # Workflow
@@ -20,11 +21,29 @@
 [game]
 title = "inFamous"
 title_ids = ["BCES00220"]
+# What differs between the versions of the game; a [[version]] overrides them.
+#   code      the port's source for this version; spu_data   a file with the SPU programs where the European one has them
+#   region    the address table the source was translated with (none for the European version)
+vars = { code = "{root}", spu_data = "{elf}", region = "" }
 # sha256 of the decrypted PS3_GAME/USRDIR/EBOOT.elf the port was built from (European disc).
 eboot_sha256 = ["095d851432f3b55179cd725b46838ffedb3e5eb9f73889e52b6f11f3d3f494fd"]
 # The port's tools (and run.cmd) look for the game at ../<this name>. The installer links the
 # player's dump there (a directory junction on Windows), wherever it really is.
 link_name = "Infamous (Europe) (Fr,De,Es,It,Nl)"
+
+# Other versions of the game. The game's PARAM.SFO decides which one is installed. The port's hand-written code names
+# the European version's addresses: ps3recomp/tools/region_port.py makes a copy of it with the addresses of this version
+# (tools/region/<id>.txt), and the build uses the copy. `dir` (in installer/) holds what else is its own: base.lock and
+# the patches it names, hand.patch, and a generated.lock with only what differs from the main one.
+# A step with `versions = [...]` only runs for those ids ("EU" = the [game] section above).
+#   maintainer: infamous-installer make-patches --game <that version's dump>, after the main version's, in a tree whose
+#               generated files are that version's
+[[version]]
+id = "NPUA80480"             # USA, PlayStation Store
+title_ids = ["NPUA80480"]
+eboot_sha256 = ["5e22402aa3ffe695106abc1a9956fa3ea78e4977c32d80b37b6db4c3ba7110c7"]
+dir = "versions/NPUA80480"
+vars = { code = "{root}/.installer/region/NPUA80480", spu_data = "{work}/spu_data.bin", region = "{port}/tools/region/NPUA80480.txt" }
 
 [layout]
 port = "infamous-recomp"
@@ -147,10 +166,27 @@ run = ["{python}", "{toolkit}/tools/ppu_lifter.py", "{elf}",
        "--jobs", "{jobs}"]
 outputs = ["infamous-recomp/recompiled/**"]
 
+# Before the build as well: it follows every change of the source.
+[[step]]
+id = "region-code"
+title = "The port's source with this version's addresses"
+versions = ["NPUA80480"]
+before_build = true
+run = ["{python}", "{toolkit}/tools/region_port.py", "{root}", "{region}", "{code}"]
+
+# All SPU programs are the same as in the European version, 0x1680 bytes further along: without those bytes in front
+# the steps below find them where they expect them.
+[[step]]
+id = "spu-data"
+title = "Line up the SPU programs"
+versions = ["NPUA80480"]
+builtin = "carve"
+args = ["{elf}", "0x1680", "0", "{spu_data}"]
+
 [[step]]
 id = "spu-images"
 title = "Extract the embedded SPU programs"
-run = ["{python}", "{toolkit}/tools/extract_spu_images.py", "{elf}", "--output", "{port}/spu-images"]
+run = ["{python}", "{toolkit}/tools/extract_spu_images.py", "{spu_data}", "--output", "{port}/spu-images"]
 
 # The WWS job manager policy module: 0x2D80 bytes at file offset 0x68CD80 of this EBOOT, loaded
 # at LS 0xA00 with its entry at 0x2BF0. (Verified byte-identical to the port's pm_wwsjob.raw/.elf.)
@@ -158,7 +194,7 @@ run = ["{python}", "{toolkit}/tools/extract_spu_images.py", "{elf}", "--output",
 id = "pm-carve"
 title = "Extract the WWS job manager policy module"
 builtin = "carve"
-args = ["{elf}", "0x68CD80", "0x2D80", "{port}/spu-images/pm_wwsjob.raw"]
+args = ["{spu_data}", "0x68CD80", "0x2D80", "{port}/spu-images/pm_wwsjob.raw"]
 
 [[step]]
 id = "pm-wrap"
@@ -185,7 +221,7 @@ run = ["{python}", "{toolkit}/tools/build_spu_workloads.py",
 id = "jobmods-extract"
 title = "Extract the 21 WWS job modules"
 builtin = "extract-jobmods"
-args = ["{elf}", "{port}/spu/jobmods"]
+args = ["{spu_data}", "{port}/spu/jobmods"]
 
 [[step]]
 id = "jobmods-lift"
@@ -205,7 +241,7 @@ id = "wwsplug"
 title = "Lift the WWS plugin blobs"
 # After spu-regcache: plug_lift writes its own spu_recomp_rc.c, and spu_regcache.py rejects this
 # folder (its functions do not share one symbol prefix).
-run = ["{python}", "{toolkit}/tools/plug_lift.py", "{elf}", "{port}/spu/wwsplug", "{toolkit}/tools/plug_obs.json"]
+run = ["{python}", "{toolkit}/tools/plug_lift.py", "{spu_data}", "{port}/spu/wwsplug", "{toolkit}/tools/plug_obs.json"]
 
 [[step]]
 id = "spu-ibfast"
@@ -226,8 +262,17 @@ run = ["{python}", "{toolkit}/tools/spu_v200.py", "{port}/spu/wwsplug/spu_recomp
 [[step]]
 id = "performance"
 title = "Performance passes and hand-written game code"
+versions = ["EU"]
 note = "Applies the official patches, then this version's passes. Takes about a minute."
 run = ["{python}", "{toolkit}/tools/perf_passes.py", "{port}", "{elf}", "{work}/perf", "{installer}/hand.patch", "{installer}/base-patches"]
+
+[[step]]
+id = "performance-NPUA80480"
+title = "Performance passes and hand-written game code"
+versions = ["NPUA80480"]
+note = "Applies the official patches, then this version's passes. Takes about a minute."
+run = ["{python}", "{toolkit}/tools/perf_passes.py", "{port}", "{spu_data}", "{work}/perf", "{installer}/hand.patch", "{installer}/base-patches",
+       "{code}", "{installer}/versions/NPUA80480"]
 
 # ---- assets from the game data (cosmetic: the port runs without them) ----
 
@@ -278,7 +323,7 @@ outputs = ["infamous-recomp/assets/kbm_prompts.bin"]
 # ---------------------------------------------------------------------------------------------
 
 [build]
-configure = ["{cmake}", "-S", "{port}", "-B", "{port}/build-install", "-G", "Ninja",
+configure = ["{cmake}", "-S", "{code}/infamous-recomp", "-B", "{port}/build-install", "-G", "Ninja",
              "-DCMAKE_MAKE_PROGRAM={ninja}",
              "-DCMAKE_C_COMPILER={cc}", "-DCMAKE_CXX_COMPILER={cxx}",
              "-DCMAKE_BUILD_TYPE=Release",
@@ -289,21 +334,22 @@ configure = ["{cmake}", "-S", "{port}", "-B", "{port}/build-install", "-G", "Nin
              "-DPORT_PGO=USE", "-DPORT_PGO_PROFILE={installer}/pgo/performance-r16.profdata",
              "-DPORT_PGO_BASENAMES=ON",
              "-DPORT_LTO=ON", "-DPORT_SPU_MERGE=ON",
-             "-DPORT_PPU_VR=ALL", "-DPORT_PPU_MEMLEAN_LIST={port}/tools/v300_mem_all.txt",
+             "-DPORT_PPU_VR=ALL", "-DPORT_PPU_MEMLEAN_LIST={code}/infamous-recomp/tools/v300_mem_all.txt",
+             "-DPORT_REGION_TABLE={region}",
              "-DPORT_REQUIRE_SDL3=ON",
              "-DPORT_SCRUB_PRIVATE=ON",
-             "-DPS3RECOMP_DIR={toolkit}",
+             "-DPS3RECOMP_DIR={code}/ps3recomp",
              "-DPython3_EXECUTABLE={python}"]
 compile = ["{cmake}", "--build", "{port}/build-install", "--parallel", "{build_jobs}"]
 exe = "{port}/build-install/inFamousRecomp.exe"
 log = "{port}/build-install.log"
 # Linux / macOS (null or Metal backend; for development).
-configure_unix = ["{cmake}", "-S", "{port}", "-B", "{port}/build-install", "-G", "Ninja",
+configure_unix = ["{cmake}", "-S", "{code}/infamous-recomp", "-B", "{port}/build-install", "-G", "Ninja",
                   "-DCMAKE_MAKE_PROGRAM={ninja}",
                   "-DCMAKE_C_COMPILER={cc}", "-DCMAKE_CXX_COMPILER={cxx}",
                   "-DCMAKE_BUILD_TYPE=Release",
                   "-DPORT_PPU_REGCACHE=ON",
-                  "-DPS3RECOMP_DIR={toolkit}",
+                  "-DPS3RECOMP_DIR={code}/ps3recomp",
                   "-DPython3_EXECUTABLE={python}"]
 compile_unix = ["{cmake}", "--build", "{port}/build-install", "--parallel", "{build_jobs}"]
 exe_unix = "{port}/build-install/inFamousRecomp"

@@ -10,8 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub struct Game {
-    /// Folder that holds PS3_GAME (and usually PS3_DISC.SFB).
+    /// Folder that holds PS3_GAME (and usually PS3_DISC.SFB), or an installed game's own folder.
     pub root: PathBuf,
+    /// A PlayStation Store game as the console (or RPCS3) installs it: PARAM.SFO and USRDIR are
+    /// right in `root` (dev_hdd0/game/<title id>), without a PS3_GAME folder.
+    pub installed: bool,
     pub usrdir: PathBuf,
     pub sfo: BTreeMap<String, String>,
 }
@@ -23,6 +26,14 @@ impl Game {
     pub fn title(&self) -> &str {
         self.sfo.get("TITLE").map(|s| s.as_str()).unwrap_or("?")
     }
+    /// The folder with PARAM.SFO and USRDIR.
+    pub fn content_dir(&self) -> PathBuf {
+        if self.installed {
+            self.root.clone()
+        } else {
+            self.root.join("PS3_GAME")
+        }
+    }
     pub fn eboot_bin(&self) -> PathBuf {
         self.usrdir.join("EBOOT.BIN")
     }
@@ -31,7 +42,8 @@ impl Game {
     }
 }
 
-/// Accepts the disc folder, its PS3_GAME or USRDIR folder, or the EBOOT file itself.
+/// Accepts the disc folder, its PS3_GAME or USRDIR folder, or the EBOOT file itself; and the folder
+/// of an installed PlayStation Store game (or anything in it).
 pub fn locate(input: &Path) -> Result<Game> {
     let input = util::absolute(input);
     let mut cands: Vec<PathBuf> = Vec::new();
@@ -51,14 +63,27 @@ pub fn locate(input: &Path) -> Result<Game> {
             let sfo = read_sfo(&sfo)?;
             return Ok(Game {
                 root: c.clone(),
+                installed: false,
                 usrdir,
                 sfo,
             });
         }
     }
+    for c in &cands {
+        let (sfo, usrdir) = (c.join("PARAM.SFO"), c.join("USRDIR"));
+        if sfo.is_file() && usrdir.is_dir() {
+            return Ok(Game {
+                root: c.clone(),
+                installed: true,
+                usrdir,
+                sfo: read_sfo(&sfo)?,
+            });
+        }
+    }
     bail!(
         "could not find PS3_GAME\\PARAM.SFO in or above {}.\n    Point the installer at the folder of your game dump \
-         (the one that contains PS3_GAME).",
+         (the one that contains PS3_GAME; for a PlayStation Store game, the installed folder\n    \
+         dev_hdd0\\game\\<title id>).",
         input.display()
     )
 }
@@ -210,10 +235,14 @@ pub fn extract_jobmods(elf: &Path, out_dir: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-/// Copy `len` bytes at `offset` of `src` into `dst`.
+/// Copy `len` bytes at `offset` of `src` into `dst` (`len` 0 = everything from there on).
 pub fn carve(src: &Path, offset: u64, len: u64, dst: &Path) -> Result<()> {
     let d = fs::read(src).ctx(|| format!("reading {}", src.display()))?;
-    let (o, l) = (offset as usize, len as usize);
+    let o = offset as usize;
+    let l = match len as usize {
+        0 => d.len().saturating_sub(o),
+        l => l,
+    };
     if o.checked_add(l).map(|e| e > d.len()).unwrap_or(true) {
         bail!(
             "carve {:#x}+{:#x} is past the end of {} ({} bytes)",
@@ -229,6 +258,40 @@ pub fn carve(src: &Path, offset: u64, len: u64, dst: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locates_a_disc_and_an_installed_game() {
+        let t = std::env::temp_dir().join(format!("inf-locate-{}", std::process::id()));
+        let sfo = b"\0PSF\x01\x01\0\0\x14\0\0\0\x14\0\0\0\0\0\0\0";
+        let (disc, hdd) = (t.join("disc"), t.join("game").join("NPUA80480"));
+        for d in [disc.join("PS3_GAME"), hdd.clone()] {
+            fs::create_dir_all(d.join("USRDIR")).unwrap();
+            fs::write(d.join("PARAM.SFO"), sfo).unwrap();
+        }
+        for p in [disc.clone(), disc.join("PS3_GAME").join("USRDIR")] {
+            let g = locate(&p).unwrap();
+            assert!(!g.installed && g.root == util::absolute(&disc));
+        }
+        for p in [hdd.clone(), hdd.join("USRDIR")] {
+            let g = locate(&p).unwrap();
+            assert!(g.installed && g.root == util::absolute(&hdd));
+            assert_eq!(g.content_dir(), g.root);
+        }
+        // Linked, an installed game looks like a disc, can be replaced, and is never deleted.
+        let ws = t.join("ws");
+        fs::create_dir_all(&ws).unwrap();
+        for _ in 0..2 {
+            let g = locate(&hdd).unwrap();
+            let l = crate::pipeline::link_game(&ws, "G", &g).unwrap().unwrap();
+            assert!(l.usrdir.is_dir() && l.usrdir.starts_with(&ws));
+            assert!(!locate(&ws.join("G")).unwrap().installed);
+            crate::pipeline::link_game(&ws, "G", &locate(&disc).unwrap()).unwrap();
+            assert_eq!(util::absolute(&ws.join("G")), util::absolute(&disc));
+        }
+        crate::pipeline::unlink_game(&ws.join("G")).unwrap();
+        assert!(hdd.join("PARAM.SFO").is_file() && disc.join("PS3_GAME").is_dir());
+        fs::remove_dir_all(&t).unwrap();
+    }
 
     #[test]
     fn sfo_roundtrip() {

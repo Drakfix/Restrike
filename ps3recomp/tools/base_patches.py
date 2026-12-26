@@ -33,10 +33,30 @@ def patch(old, text):
     return b''.join(out + src[at:])
 
 
-def run(root, patches, work):
+STVX = re.compile(rb'memcpy\(vm_base \+ \(uint32_t\)ea, (&ctx->vr\[\d+\]), 16\);')
+DCBZ = re.compile(rb'memset\(vm_base \+ \(uint32_t\)ea, 0, 128\);')
+SHIFT = re.compile(rb'(\{ uint8_t a_\[16\], r_\[16\]; )(memcpy\(a_, &ctx->vr\[\d+\], 16\); )(const unsigned s_ = [^;]*; )')
+
+
+def everywhere(d):
+    """the changes that are the same all over the game code. The main version's patches hold them line by line; the patches
+    of the other versions start from the result of this: vector stores and cache-line clears go through the runtime"""
+    d = d.replace(b'\r\n', b'\n').replace(b'\xe2\x80\x94', b'\x97')
+    return SHIFT.sub(rb'\1\3\2', DCBZ.sub(b'ppu_dcbz128((uint32_t)ea);', STVX.sub(rb'ppu_stvx16((uint32_t)ea, \1);', d)))
+
+
+def entries(d):
+    e = [l.split(' ', 3)[1:] for l in open(os.path.join(d, 'base.lock'), encoding='utf-8').read().splitlines() if l.startswith('file ')]
+    return [x for x in e if '/assets/' not in x[2]]
+
+
+def run(root, patches, work, version=None):
+    """version = the folder of another version of the game: its base.lock and patches replace the main ones for the files it names"""
     keep = os.path.join(work, 'lifted')
-    lock = [l.split(' ', 3)[1:] for l in open(os.path.join(patches, 'base.lock'), encoding='utf-8').read().splitlines() if l.startswith('file ')]
-    lock = [e for e in lock if '/assets/' not in e[2]]
+    lock = entries(patches); own = {}
+    if version:
+        own = {e[2]: e for e in entries(version)}
+        lock = [own.get(e[2], e) for e in lock]
     bad = []
     for base, fin, rel in lock:
         p, k = os.path.join(root, *rel.split('/')), os.path.join(keep, *rel.split('/'))
@@ -54,7 +74,8 @@ def run(root, patches, work):
         if base != '-' and sha(k) != base:
             os.makedirs(os.path.dirname(k), exist_ok=True); shutil.copyfile(p, k)
         if base == fin: continue
-        new = patch(open(p, 'rb').read() if base != '-' else b'', open(os.path.join(patches, *rel.split('/')) + '.patch', 'rb').read())
+        old = open(p, 'rb').read() if base != '-' else b''
+        new = patch(everywhere(old) if rel in own else old, open(os.path.join(version if rel in own else patches, *rel.split('/')) + '.patch', 'rb').read())
         if hashlib.sha256(new).hexdigest() != fin: raise SystemExit('the official patch for %s gave a wrong result' % rel)
         os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(new)
     return keep

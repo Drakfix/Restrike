@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """perf_passes.py -- the performance build's passes over the generated game code (recompiled/ and spu/).
 Everything is made from the player's own files; nothing here carries game code.
-usage: perf_passes.py <infamous-recomp> <EBOOT.elf> <work dir> [<hand edits .patch> [<base-patches dir>]]
-With <base-patches dir> the official patches are applied to the freshly lifted code first (base_patches.py)."""
+usage: perf_passes.py <infamous-recomp> <EBOOT.elf> <work dir> [<hand edits .patch> [<base-patches dir> [<source root> <version dir>]]]
+With <base-patches dir> the official patches are applied to the freshly lifted code first (base_patches.py).
+Another version of the game: <source root> = its translated copy of the source (region_port.py), whose hooks are used;
+<version dir> = its own patches (base.lock, hand.patch), which replace the main ones for the files they name."""
 import glob, os, shutil, subprocess, sys
 
 T = os.path.dirname(os.path.abspath(__file__))
@@ -23,11 +25,12 @@ def main():
     spu = os.path.join(port, 'spu')
     jobs = sorted(os.path.basename(d) for d in glob.glob(os.path.join(spu, 'jobmod_*')) if os.path.isdir(d))
 
+    code, own = (os.path.abspath(sys.argv[6]), os.path.abspath(sys.argv[7])) if len(sys.argv) > 7 else (os.path.dirname(port), None)
     lifted = None
     if len(sys.argv) > 5:
         import base_patches
         print('0/6 official patches', flush=True)
-        lifted = base_patches.run(os.path.dirname(port), os.path.abspath(sys.argv[5]), work)
+        lifted = base_patches.run(os.path.dirname(port), os.path.abspath(sys.argv[5]), work, own)
 
     print('1/6 merged copies of the job programs', flush=True)
     mg = os.path.join(work, 'mg')
@@ -71,12 +74,14 @@ def main():
     py('plug_add.py', elf, os.path.join(spu, 'wwsplug'))
 
     print('6/6 main program hooks and hand edits', flush=True)
-    py(os.path.join(port, 'tools', 'zone_hooks.py'), cwd=port)
-    py(os.path.join(port, 'tools', 'pad_hooks.py'), cwd=port)
-    py(os.path.join(port, 'tools', 'shadow_hooks.py'), cwd=port)
+    py(os.path.join(code, os.path.basename(port), 'tools', 'zone_hooks.py'), cwd=port)
+    py(os.path.join(code, os.path.basename(port), 'tools', 'pad_hooks.py'), cwd=port)
+    py(os.path.join(code, os.path.basename(port), 'tools', 'shadow_hooks.py'), cwd=port)
     if len(sys.argv) > 4:
-        from udiff import apply_file
-        apply_file(os.path.abspath(sys.argv[4]), os.path.dirname(port))
+        from udiff import apply_file, files
+        mine = os.path.join(own, 'hand.patch') if own else None
+        apply_file(os.path.abspath(sys.argv[4]), os.path.dirname(port), files(mine) if mine else ())
+        if mine: apply_file(mine, os.path.dirname(port))
     if lifted: shutil.rmtree(lifted, ignore_errors=True)
 
 

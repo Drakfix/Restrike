@@ -1,0 +1,86 @@
+--- a/infamous-recomp/recompiled/ppu_recomp_003.cpp
++++ b/infamous-recomp/recompiled/ppu_recomp_003.cpp
+@@ -170,6 +170,7 @@
+  * instead of running the literal `load OPD ptr; bctrl` trampoline (whose import
+  * pointer table the recomp never fills). See --hle-stubs. */
+ extern "C" void ps3_hle_call(unsigned int nid, ppu_context* ctx);
++extern "C" double car_park_scale_mode(int mode);   /* CAR_PARK_SCALE */
+ 
+ /* Trampoline function pointer for cross-fragment branches (TLS).
+  * PPU_THREAD_LOCAL comes from ppu_recomp.h, included above. */
+@@ -148218,6 +148219,7 @@
+         ctx->gpr[10] = ctx->gpr[10] + (int64_t)(0x10);
+         ctx->gpr[30] = _cs_30;
+         { uint32_t tmp = vm_read32(ctx->gpr[1] + -0x20); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[2] = ftmp; }
++        ctx->fpr[2] *= car_park_scale_mode((int)ctx->gpr[8]);   /* parked-car spawner region scale (car_v233.h) */
+         { g_trampoline_fn = (void(*)(void*))func_00249590; return; }
+ }
+ 
+@@ -187194,6 +187196,10 @@
+         { g_trampoline_fn = (void(*)(void*))func_00287B50; return; }
+ }
+ 
++/* v129 hand patch: runtime hooks for the hidden job poll in func_00287B60 (cellSpurs.c) */
++extern "C" void ps3_taskwait_begin(void);
++extern "C" void ps3_taskwait_spin(void);
++extern "C" void ps3_taskwait_end(void);
+ void func_00287B60(ppu_context* ctx) {
+         uint64_t _cs_14 = ctx->gpr[14];
+         uint64_t _cs_15 = ctx->gpr[15];
+@@ -187598,6 +187604,7 @@
+         ctx->gpr[27] = (int64_t)(int32_t)(-1);
+         ctx->gpr[28] = ctx->gpr[28] | 0xFFFF;
+         ctx->gpr[29] = (int64_t)(int32_t)(0);
++        ps3_taskwait_begin();   /* v129 hidden job poll: rescans until every item's job is done */
+         goto loc_00288168;
+         /* nop */;
+ loc_00288140:
+@@ -187606,7 +187613,8 @@
+         { int64_t a = (int32_t)ctx->gpr[29]; int64_t b = (int32_t)ctx->gpr[26]; uint32_t cr_val = (a < b) ? 8 : (a > b) ? 4 : 2; ctx->cr = (ctx->cr & ~(0xFu << 0)) | (cr_val << 0); }
+         if (((ctx->cr >> 0) & 8)) goto loc_00288168;
+         { int64_t a = (int32_t)ctx->gpr[28]; int64_t b = (int32_t)ctx->gpr[27]; uint32_t cr_val = (a < b) ? 8 : (a > b) ? 4 : 2; ctx->cr = (ctx->cr & ~(0xFu << 0)) | (cr_val << 0); }
+-        if ((!((ctx->cr >> 0) & 8))) goto loc_00288230;
++        if ((!((ctx->cr >> 0) & 8))) { ps3_taskwait_end(); goto loc_00288230; }   /* v129 */
++        ps3_taskwait_spin();
+         ctx->gpr[29] = ctx->gpr[28] | ctx->gpr[28];
+         ctx->gpr[28] = (int64_t)(int32_t)((uint32_t)0x7FFF << 16);
+         ctx->gpr[26] = ctx->gpr[27] | ctx->gpr[27];
+@@ -214571,7 +214579,9 @@
+         goto loc_002B48D0;
+ }
+ 
++extern "C" void infamous_trainer_move_pre(ppu_context*); extern "C" void infamous_trainer_move_set(ppu_context*);   /* trainer Super Speed */
+ void func_002B5210(ppu_context* ctx) {
++        infamous_trainer_move_pre(ctx);   /* trainer: put back Cole's natural velocity (trainer.cpp) */
+         uint64_t _cs_22 = ctx->gpr[22];
+         uint64_t _cs_23 = ctx->gpr[23];
+         uint64_t _cs_24 = ctx->gpr[24];
+@@ -215103,6 +215113,7 @@
+         ctx->gpr[29] = ppc_rldicl(ctx->gpr[22], 0, 32);
+         { uint64_t* d = (uint64_t*)&ctx->vr[2]; uint64_t* a = (uint64_t*)&ctx->vr[27]; uint64_t* b = (uint64_t*)&ctx->vr[27]; d[0] = a[0] | b[0]; d[1] = a[1] | b[1]; }
+         ctx->gpr[3] = ctx->gpr[29] | ctx->gpr[29];
++        infamous_trainer_move_set(ctx);   /* trainer: Super Speed scales v2 for Cole (trainer.cpp) */
+         ctx->lr = 0x002B59FC; func_00353FE0(ctx); DRAIN_TRAMPOLINE(ctx);
+         /* nop */;
+         { uint64_t* d = (uint64_t*)&ctx->vr[2]; uint64_t* a = (uint64_t*)&ctx->vr[27]; uint64_t* b = (uint64_t*)&ctx->vr[27]; d[0] = a[0] | b[0]; d[1] = a[1] | b[1]; }
+@@ -299397,9 +299408,7 @@
+         ctx->gpr[0] = vm_read8(ctx->gpr[9] + 0x0);
+         ctx->gpr[0] = (uint64_t)ppc_rlwinm((uint32_t)ctx->gpr[0], 1, 23, 30);
+         ctx->gpr[11] = ctx->gpr[1] + ctx->gpr[0];
+-        ctx->gpr[9] = vm_read16(ctx->gpr[11] + 0x70);
+-        ctx->gpr[9] = ctx->gpr[9] + (int64_t)(1);
+-        vm_write16(ctx->gpr[11] + 0x70, ctx->gpr[9]);
++        ctx->gpr[9] = ppu_atomic_add16((uint32_t)(ctx->gpr[11] + 0x70), (int32_t)(1));  /* v32 atomic lhz/addi/sth */
+         if (((ctx->ctr = (uint32_t)(ctx->ctr - 1)) != 0)) goto loc_00339238;
+ loc_0033925C:
+         ctx->gpr[0] = (int64_t)(int32_t)(0x78);
+@@ -458868,7 +458877,9 @@
+         return;
+ }
+ 
++extern "C" void infamous_anim_lod_note(ppu_context* ctx);   /* v216 */
+ void func_00402410(ppu_context* ctx) {
++        infamous_anim_lod_note(ctx);   /* v216 animation LOD (stubs.cpp): job size per anim object */
+         uint64_t _cs_29 = ctx->gpr[29];
+         uint64_t _cs_30 = ctx->gpr[30];
+         vm_write64(ctx->gpr[1] + -0x90, ctx->gpr[1]); ctx->gpr[1] += -0x90;

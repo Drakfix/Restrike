@@ -1,13 +1,15 @@
 import os, sys, struct
 sys.path.insert(0, 'tools')
 from psarc import Psarc
+from oids import oid as oid_of
 ARC = os.path.join('..', 'Infamous (Europe) (Fr,De,Es,It,Nl)', 'PS3_GAME', 'USRDIR', 'cache', 'psarc', 'install1', 'infamous1.psarc_s')
 p = Psarc(ARC); d = p.read(p.names.index('/lang_english.xpp'))
 B = 0x164
-oid = 120625
+oid = oid_of('font_icons_00.dds')
 k = 0
 while True:
     k = d.find(struct.pack('>I', oid), k + 1)
+    if k < 0: raise SystemExit('texture %d not found' % oid)
     w, h = struct.unpack('>II', d[k+4:k+12])
     if w in (256, 512, 1024, 2048) and h in (128, 256, 512, 1024):
         off, fmt = struct.unpack('>II', d[k+0x20:k+0x28]); break

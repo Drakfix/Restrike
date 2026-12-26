@@ -6,6 +6,7 @@
 installer/patches/** -text
 installer/base-patches/** -text
 installer/hand.patch -text
+installer/versions/** -text
 installer/generated.lock -text
 *.profdata binary
 *.png binary

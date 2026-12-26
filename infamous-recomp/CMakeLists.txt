@@ -84,6 +84,30 @@ elseif(PORT_PGO STREQUAL "USE")
     if(NOT EXISTS "${PORT_PGO_PROFILE}")
         message(FATAL_ERROR "PORT_PGO=USE needs PORT_PGO_PROFILE=<file.profdata> (got '${PORT_PGO_PROFILE}')")
     endif()
+    # The profile names the game's functions by their address in the European version: another version of the game
+    # (built from its translated copy of the source, ps3recomp/tools/region_port.py) gets one with its own addresses.
+    set(PORT_REGION_TABLE "" CACHE FILEPATH "Address table of the game version this source was translated for (empty = European)")
+    if(PORT_REGION_TABLE)
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        get_filename_component(_pgo_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+        find_program(PORT_PROFDATA_TOOL llvm-profdata HINTS "${_pgo_bin}")
+        get_filename_component(_pgo_n "${PORT_PGO_PROFILE}" NAME_WE)
+        set(_pgo_region "${CMAKE_BINARY_DIR}/${_pgo_n}-region.profdata")
+        set(_pgo_region_rc 1)
+        if(PORT_PROFDATA_TOOL)
+            execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../ps3recomp/tools/pgo_region.py"
+                                    "${PORT_PROFDATA_TOOL}" "${PORT_PGO_PROFILE}" "${PORT_REGION_TABLE}" "${_pgo_region}.new"
+                            RESULT_VARIABLE _pgo_region_rc OUTPUT_VARIABLE _pgo_region_out ERROR_VARIABLE _pgo_region_out
+                            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        endif()
+        if(_pgo_region_rc EQUAL 0)
+            configure_file("${_pgo_region}.new" "${_pgo_region}" COPYONLY)
+            set(PORT_PGO_PROFILE "${_pgo_region}")
+            message(STATUS "PGO:             ${_pgo_region_out}")
+        else()
+            message(WARNING "The profile could not be converted for this version of the game; its code is built without it.\n${_pgo_region_out}")
+        endif()
+    endif()
     # Indexed instrumentation profiles are not forward-compatible across LLVM releases. Visual
     # Studio can therefore provide a clang-cl older than the one that wrote a packaged profile.
     # Probe the actual compiler during configure so that this optional optimisation can never make

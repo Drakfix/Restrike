@@ -141,7 +141,7 @@ def find_game_window():
         if user32.IsWindowVisible(hwnd):
             buf = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(hwnd, buf, 256)
-            if "infamous (bces" in buf.value.lower():
+            if buf.value.lower().startswith(("infamous (bces", "infamous (npua")):
                 found.append((hwnd, buf.value))
         return True
 

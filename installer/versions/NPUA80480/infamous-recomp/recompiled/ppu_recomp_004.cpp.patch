@@ -1,0 +1,46 @@
+--- a/infamous-recomp/recompiled/ppu_recomp_004.cpp
++++ b/infamous-recomp/recompiled/ppu_recomp_004.cpp
+@@ -19258,8 +19258,8 @@
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+         { uint64_t ea = (ctx->gpr[1] + ctx->gpr[0]); ea &= ~0ULL; memset(&ctx->vr[1], 0, 16); memcpy((uint8_t*)&ctx->vr[1] + (ea & 15), vm_base + (uint32_t)ea, 1); }
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d=(uint64_t*)&ctx->vr[0]; uint64_t* a=(uint64_t*)&ctx->vr[27]; uint64_t* b=(uint64_t*)&ctx->vr[0]; for(int i=0;i<2;i++) d[i]=a[i]&b[i]; }
+         { uint32_t a[4],b[4]; ppu_vldu4(&ctx->vr[0],a); ppu_vldu4(&ctx->vr[13],b); uint32_t d[4]; int t=0; for(int i=0;i<4;i++){ int r=(a[i]==b[i]); d[i]=r?~0u:0u; t+=r; } memcpy(&ctx->vr[0], d, 16); uint32_t c6=(t==4?8u:0u)|(t==0?2u:0u); ctx->cr=(ctx->cr & ~(0xFu<<4))|(c6<<4); }
+         if (((ctx->cr >> 4) & 8)) goto loc_004B7C3C;
+@@ -19323,8 +19323,8 @@
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+         { uint64_t ea = (ctx->gpr[1] + ctx->gpr[0]); ea &= ~0ULL; memset(&ctx->vr[1], 0, 16); memcpy((uint8_t*)&ctx->vr[1] + (ea & 15), vm_base + (uint32_t)ea, 1); }
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d=(uint64_t*)&ctx->vr[0]; uint64_t* a=(uint64_t*)&ctx->vr[27]; uint64_t* b=(uint64_t*)&ctx->vr[0]; for(int i=0;i<2;i++) d[i]=a[i]&b[i]; }
+         { uint32_t a[4],b[4]; ppu_vldu4(&ctx->vr[0],a); ppu_vldu4(&ctx->vr[13],b); uint32_t d[4]; int t=0; for(int i=0;i<4;i++){ int r=(a[i]==b[i]); d[i]=r?~0u:0u; t+=r; } memcpy(&ctx->vr[0], d, 16); uint32_t c6=(t==4?8u:0u)|(t==0?2u:0u); ctx->cr=(ctx->cr & ~(0xFu<<4))|(c6<<4); }
+         if (((ctx->cr >> 4) & 8)) goto loc_004B7AF0;
+@@ -150554,8 +150554,8 @@
+         ctx->gpr[30] = _cs_30;
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d = (uint64_t*)&ctx->vr[13]; uint64_t* a = (uint64_t*)&ctx->vr[13]; uint64_t* b = (uint64_t*)&ctx->vr[0]; d[0] = a[0] | b[0]; d[1] = a[1] | b[1]; }
+         { uint64_t ea = (ctx->gpr[3]) & ~0xFULL; ppu_stvx16((uint32_t)ea, &ctx->vr[13]); }
+         return;
+@@ -150578,8 +150578,8 @@
+         ctx->gpr[30] = _cs_30;
+         { uint8_t* d=(uint8_t*)&ctx->vr[1]; uint8_t* b=(uint8_t*)&ctx->vr[1]; uint8_t v=b[0]; for(int i=0;i<16;i++) d[i]=v; }
+         { uint64_t ea = (ctx->gpr[9]) & ~0xFULL; memcpy(&ctx->vr[0], vm_base + (uint32_t)ea, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); }
+-        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); }
++        { uint8_t a_[16], r_[16]; const unsigned s_ = (((const uint8_t*)&ctx->vr[1])[15] >> 3) & 15u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (i_ + s_ < 16u) ? a_[i_ + s_] : 0; memcpy(&ctx->vr[0], r_, 16); } /* vslo v0, v0, v1 (v124) */
++        { uint8_t a_[16], r_[16]; const unsigned s_ = ((const uint8_t*)&ctx->vr[1])[15] & 7u; memcpy(a_, &ctx->vr[0], 16); for (unsigned i_ = 0; i_ < 16u; i_++) r_[i_] = (uint8_t)((a_[i_] << s_) | ((s_ && i_ < 15u) ? (a_[i_ + 1] >> (8u - s_)) : 0)); memcpy(&ctx->vr[0], r_, 16); } /* vsl v0, v0, v1 (v124) */
+         { uint64_t* d=(uint64_t*)&ctx->vr[13]; uint64_t* a=(uint64_t*)&ctx->vr[13]; uint64_t* b=(uint64_t*)&ctx->vr[0]; d[0]=a[0]&~b[0]; d[1]=a[1]&~b[1]; }
+         { uint64_t ea = (ctx->gpr[3]) & ~0xFULL; ppu_stvx16((uint32_t)ea, &ctx->vr[13]); }
+         return;

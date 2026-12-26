@@ -7,6 +7,9 @@
 //! pipeline `-` = the file is not produced by the pipeline (its patch creates it from nothing);
 //! final `-`    = the pipeline produces it but the port does not use it (it is deleted).
 //! Each file whose two hashes differ has `installer/patches/<path>.patch`.
+//!
+//! The lock of another version of the game (`[[version]]` in the manifest) lists only the files that differ from the
+//! main lock, which it is read on top of.
 
 use crate::bail;
 use crate::util::{Ctx, Result};
@@ -66,6 +69,43 @@ impl Lock {
             }
         }
         Ok(Some(lock))
+    }
+
+    /// The lock at `path`, read on top of `main` unless it is the main one itself.
+    pub fn load_over(main: &Path, path: &Path) -> Result<Option<Lock>> {
+        let own = Lock::load(path)?;
+        if path == main {
+            return Ok(own);
+        }
+        let (Some(own), Some(mut lock)) = (own, Lock::load(main)?) else {
+            return Ok(None);
+        };
+        lock.eboot = own.eboot;
+        for f in own.files {
+            match lock.files.iter_mut().find(|e| e.path == f.path) {
+                Some(e) => *e = f,
+                None => lock.files.push(f),
+            }
+        }
+        Ok(Some(lock))
+    }
+
+    /// Only what `load_over` needs to get this lock back from `main`.
+    pub fn difference(mut self, main: &Lock) -> Lock {
+        // A file only the main version has: neither produced nor kept here.
+        let gone = main
+            .files
+            .iter()
+            .filter(|m| !self.files.iter().any(|f| f.path == m.path))
+            .map(|m| Entry {
+                path: m.path.clone(),
+                base: None,
+                fin: None,
+            })
+            .collect::<Vec<_>>();
+        self.files.retain(|f| !main.files.contains(f));
+        self.files.extend(gone);
+        self
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -130,6 +170,39 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_versions_lock_holds_only_the_differences() {
+        let e = |p: &str, b: &str, f: &str| Entry {
+            path: p.into(),
+            base: opt(b),
+            fin: opt(f),
+        };
+        let dir = std::env::temp_dir().join(format!("inf-lock-over-{}", std::process::id()));
+        let (mp, vp) = (dir.join("generated.lock"), dir.join("generated-X.lock"));
+        let main = Lock {
+            eboot: Some("aa".into()),
+            files: vec![e("same", "1", "1"), e("other", "2", "3"), e("gone", "4", "4")],
+        };
+        let full = vec![e("same", "1", "1"), e("other", "5", "6"), e("new", "7", "7")];
+        main.save(&mp).unwrap();
+        let own = Lock {
+            eboot: Some("bb".into()),
+            files: full.clone(),
+        }
+        .difference(&main);
+        assert_eq!(own.files.len(), 3); // other, new, gone
+        own.save(&vp).unwrap();
+        let back = Lock::load_over(&mp, &vp).unwrap().unwrap();
+        assert_eq!(back.eboot.as_deref(), Some("bb"));
+        for f in &full {
+            assert!(back.files.contains(f));
+        }
+        assert!(back.files.contains(&e("gone", "-", "-")));
+        assert_eq!(back.files.len(), 4);
+        assert_eq!(Lock::load_over(&mp, &mp).unwrap().unwrap().files, main.files);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn lock_roundtrip() {
