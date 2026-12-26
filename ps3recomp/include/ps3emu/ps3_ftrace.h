@@ -48,6 +48,8 @@ enum ps3_ft_kind {
     PS3_FT_MEM       = 38, /* instant per counted rail frame: a = page faults of the process, b = CPU ms all other processes used */
     PS3_FT_RF_IDLEWAIT = 33, /* the FIFO walker waits for the render thread to finish the previous batch (rf_wait_idle) */
     PS3_FT_CP_WAIT   = 34, /* the FIFO walker waits for the chunk decode workers (cp_wait_all, CHUNK_PAR) */
+    PS3_FT_FRAME_END = 39, /* instant: a batch is handed to the render thread to be presented: who = what ended the frame
+                            * (0 a display clear, 1 a flip note, 2 the ticker), a = records, b = PS3_AB phase         */
 };
 /* Session capture (local, 2026-12-17): with PS3_FTRACE_KINDS leaving out 4 and 18 (per-run/per-job spans), a whole
  * play session fits: lane time is folded into one PS3_FT_LANE record per wid per flip. A full buffer is written out

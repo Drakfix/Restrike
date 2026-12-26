@@ -4560,6 +4560,19 @@ s32 cellGcmMapEaIoAddress(u32 ea, u32 io, u32 size)
     return CELL_OK;
 }
 
+/* local: guest memory of the port's own that the RSX can read (main_cmdbuf.h). Same distance between address and offset as
+ * the game's main memory, and below the 256 MB a PS3 can map: above that the title's jobs never finish. The title keeps the offset tables' addresses, so they are published again. 1 = done */
+int ps3_gcm_host_map(u32 ea, u32 size)
+{
+    const u32 io = ea - s_config.ioAddress;
+    if (!s_config.ioAddress || ea < s_config.ioAddress || io + size > 0x10000000u) return 0;
+    for (u32 i = 0; i < size >> 20; i++)
+        if (s_io_address_table[(ea >> 20) + i] != 0xFFFF || s_ea_address_table[(io >> 20) + i] != 0xFFFF) return 0;
+    if (cellGcmMapEaIoAddress(ea, io, size) != CELL_OK) return 0;
+    gcm_publish_offset_tables();
+    return 1;
+}
+
 /* NID: 0xDB23E867 (disambiguation by context) */
 s32 cellGcmUnmapEaIoAddress(u32 ea)
 {

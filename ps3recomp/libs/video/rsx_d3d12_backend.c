@@ -14338,6 +14338,9 @@ static void render_frame(void)
 {
     cp_records_sync(); cp_compact();   /* stage 1 step 4: workers done, unused range tails out */
     if (s_present_this_frame && ps3_telem_enabled()) thin_check();
+    if (s_present_this_frame && PS3_FT_ON()) { extern volatile int g_ab_phase; const uint64_t t = ps3_ft_now();
+        ps3_ft_span(PS3_FT_FRAME_END, !strcmp(s_rf_why, "a display clear") ? 0u : !strcmp(s_rf_why, "the ticker") ? 2u : 1u,
+                    s_d3d.draw_count + s_split_recs, (uint32_t)g_ab_phase, t, t); }
     if (s_wck_on) wck_batch();
     { extern unsigned cellGcm_flip_request_count(void);   /* v102c frame watchdog bookkeeping */
       framesig_note();

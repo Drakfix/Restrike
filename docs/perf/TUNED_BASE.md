@@ -204,3 +204,41 @@ The user's maximum settings, scripted street run, about 6,000 frames each. "Miss
 - **Fresh installs from `aee0c79` would have failed:** the pool counters in `jobmod_50f371dc382d_e3D90/native.h` add four lines to the generated file, but `hand.patch` and `generated.lock` were not renewed. Both are now. `make-patches` in a clean folder: 184 files identical, 0 patched.
 - `installer/bin` is gone: the launcher and installer now come with a GitHub release (see `installer/README.md`), so the launcher has the "Default Movement" row. Updates follow releases, not the state of `main`.
 - The repository is https://github.com/Drakfix/Restrike now, a fork of dombom645's.
+
+**Step 10, `CMD_BUF_MB=10`: the picture no longer stands still under the bridge (2026-12-26)**
+
+Seen by the user in the USA version at a detail distance of 3x, just after the bridge riot. Turning the detail distance off with F5 brought the picture
+back every time.
+
+- **Cause:** the game writes the drawing commands of a frame into a buffer of 5 MB. A frame that needs more does not wait: `func_00298288` hands out
+  the last block again and again, and `func_001167C4` then throws the whole frame away and draws an empty one, for as long as the view stays that heavy.
+  At 3x a frame under the bridge comes close to 30,000 draw records, and the buffer is full at 27,500 to 30,500.
+- **The same with less:** while a film is ready to start, its pictures take 2.6 MB of one buffer and both end after 2.4 MB (`func_00116570`).
+- **Fix** (`main_cmdbuf.h`): each frame's commands go to an own buffer of 10 MB. The game still starts in its own, where one jump leads to ours, so the
+  film keeps its share. No generated game code changes. `CMD_BUF_MB=0` brings the game's buffers back.
+- RSX offsets of the new memory have to stay below 256 MB. Above that the game's jobs never finish and it does not get past loading.
+
+The user's recording in the mission itself, before the fix: 45 dropouts straight out of a view of more than 27,400 records within four minutes, 70 s with
+no new picture, the longest 32 s (F5 was pressed in between); 22 of them longer than 200 ms. 21 more dropouts are not in this count, some of them loading.
+
+The mission cannot be reached from a save, so before and after were measured under the same bridge in free play. There the view is lighter, so the test
+puts the limit where it is with a film waiting (`CMD_BUF_FILM=1`). The buffers change every 5 s within one run (`PS3_AB=1`, `CMD_BUF_MB_PHASE=1`):
+
+| Under the bridge, 1080p | The game's buffers | 10 MB |
+|---|---|---|
+| USA, 3x, about 40 s each: empty pictures | 3,240 | 4 |
+| World still for more than 200 ms / longest | 11 times / 3.4 s | once, while loading / 0.34 s |
+| World still for more than 20 ms | 22 times | 7 times |
+| USA, default 1.5x, about 40 s each: empty pictures | 272 | 0 |
+| World still for more than 200 ms / longest | 3 times / 0.5 s | never / 0.09 s |
+| World still for more than 20 ms | 14 times | once |
+| European, 3x, 7 s and 10 s: empty pictures | 191 | 2 |
+| World still for more than 20 ms / longest | 5 times / 0.17 s | once / 0.04 s |
+
+- The empty pictures left with 10 MB all come within 6 ms of a change of buffers, so from the test itself.
+- **Without the lowered limit** (USA, 4x, on the roof): one dropout of 8 pictures right after a frame of 27,517 records with the game's buffers. With
+  10 MB, frames of 27,670 (3x), 29,080 (8x) and 51,098 records (6x) were all drawn. That is a single event, not a rate.
+- The most a frame used was 4.5 MB in these runs, where only the drawn frames count.
+- The default 1.5x fills the small share only (2.5 of 2.4 MB). The full 5 MB were never reached there.
+- **Not tested:** the mission itself with the fix, and a film starting out of a heavy view. The logo film at the start and the first cutscene (menu
+  "Watch Movies") were opened with the new buffers and nothing was dropped; whether their pictures are right was not checked.
