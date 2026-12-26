@@ -251,7 +251,8 @@ fn run_one(step: &Step, vars: &Vars, root: &Path) -> Result<()> {
 pub fn before_build(m: &Manifest, root: &Path, vars: &Vars) -> Result<()> {
     for step in m.steps.iter().filter(|s| s.before_build) {
         util::heading(&step.title);
-        run_one(step, vars, root).map_err(|e| util::Error(format!("step '{}' failed: {e}", step.id)))?;
+        run_one(step, vars, root)
+            .map_err(|e| util::Error(format!("step '{}' failed: {e}", step.id)))?;
     }
     Ok(())
 }
@@ -577,8 +578,9 @@ pub fn build_patch_set(
         }
     }
     if m.version_id != MAIN_VERSION {
-        let main = Lock::load(&installer_dir.join(MAIN_LOCK))?
-            .ctx(|| "installer/generated.lock is missing: run make-patches for the main version first")?;
+        let main = Lock::load(&installer_dir.join(MAIN_LOCK))?.ctx(|| {
+            "installer/generated.lock is missing: run make-patches for the main version first"
+        })?;
         lock = lock.difference(&main);
     }
     lock.save(&m.patch_home(installer_dir).join(MAIN_LOCK))?;

@@ -228,8 +228,19 @@ impl Manifest {
                     }
                     for k in t.keys() {
                         if ![
-                            "id", "title", "run", "builtin", "args", "for_each", "cwd", "env",
-                            "mkdirs", "optional", "outputs", "note", "versions",
+                            "id",
+                            "title",
+                            "run",
+                            "builtin",
+                            "args",
+                            "for_each",
+                            "cwd",
+                            "env",
+                            "mkdirs",
+                            "optional",
+                            "outputs",
+                            "note",
+                            "versions",
                             "before_build",
                         ]
                         .contains(&k)
@@ -426,7 +437,10 @@ mod tests {
         assert_eq!(eu.version_id, MAIN_VERSION);
         assert_eq!(eu.patch_home(Path::new("i")), Path::new("i"));
         assert_eq!(var(&eu, "code"), "{root}");
-        assert!(!eu.steps.iter().any(|s| s.id == "region-code" || s.id == "spu-data"));
+        assert!(!eu
+            .steps
+            .iter()
+            .any(|s| s.id == "region-code" || s.id == "spu-data"));
         assert_eq!(eu.eboot_sha256, m.eboot_sha256);
     }
 
@@ -435,13 +449,22 @@ mod tests {
         let m = shipped();
         let us = m.for_title_id("NPUA80480");
         assert_ne!(var(&us, "code"), "{root}");
-        assert!(us.steps.iter().any(|s| s.id == "region-code" && s.before_build));
+        assert!(us
+            .steps
+            .iter()
+            .any(|s| s.id == "region-code" && s.before_build));
         assert_ne!(us.eboot_sha256, m.eboot_sha256);
         assert_eq!(m.for_eboot(&us.eboot_sha256[0]).version_dir, us.version_dir);
         assert_eq!(m.for_eboot("").version_id, MAIN_VERSION);
         // Both versions run the same performance step, each with its own patches.
         for v in [&us, &m.for_title_id("BCES00220")] {
-            assert_eq!(v.steps.iter().filter(|s| s.id.starts_with("performance")).count(), 1);
+            assert_eq!(
+                v.steps
+                    .iter()
+                    .filter(|s| s.id.starts_with("performance"))
+                    .count(),
+                1
+            );
         }
     }
 }

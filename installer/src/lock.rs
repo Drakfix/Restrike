@@ -182,9 +182,17 @@ mod tests {
         let (mp, vp) = (dir.join("generated.lock"), dir.join("generated-X.lock"));
         let main = Lock {
             eboot: Some("aa".into()),
-            files: vec![e("same", "1", "1"), e("other", "2", "3"), e("gone", "4", "4")],
+            files: vec![
+                e("same", "1", "1"),
+                e("other", "2", "3"),
+                e("gone", "4", "4"),
+            ],
         };
-        let full = vec![e("same", "1", "1"), e("other", "5", "6"), e("new", "7", "7")];
+        let full = vec![
+            e("same", "1", "1"),
+            e("other", "5", "6"),
+            e("new", "7", "7"),
+        ];
         main.save(&mp).unwrap();
         let own = Lock {
             eboot: Some("bb".into()),
@@ -200,7 +208,10 @@ mod tests {
         }
         assert!(back.files.contains(&e("gone", "-", "-")));
         assert_eq!(back.files.len(), 4);
-        assert_eq!(Lock::load_over(&mp, &mp).unwrap().unwrap().files, main.files);
+        assert_eq!(
+            Lock::load_over(&mp, &mp).unwrap().unwrap().files,
+            main.files
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
