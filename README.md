@@ -11,8 +11,8 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 | **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
 | **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement ([details](#what-restrike-adds)) |
 
-**You need your own copy of the game** (European disc, `BCES00220`). You build the game on your own PC from that copy. The
-game and its data files are not included here; the patches quote parts of its translated code.
+**You need your own copy of the game**: the European disc (`BCES00220`) or the USA PlayStation Store version (`NPUA80480`).
+You build the game on your own PC from that copy. The game and its data files are not included here; the patches quote parts of its translated code.
 
 > **Work in progress.** Restrike has no ready-made download yet; for now it is installed from this repository
 > ([how](#install)).
@@ -128,7 +128,13 @@ game code and builds what is missing or damaged again. `Update inFamous.cmd` in 
 
 ## Requirements
 
-- Your own inFamous disc dump, European release (`BCES00220`).
+- Your own copy of inFamous, one of these:
+  - European disc (`BCES00220`), as a disc image or a game folder.
+  - USA PlayStation Store version (`NPUA80480`), as a decrypted game folder (the one with `PS3_GAME` in it). **This version is
+    new:** it installs, loads a save and runs through the city as fast as the European one on the test PC. Missions, cutscenes,
+    saving and the start of a new game have not been tried with it yet.
+
+  The installer recognizes which one you have. The USA disc (`BCUS98119`) and other versions do not work.
 - Windows 10 or 11 (64-bit) and a GPU with Direct3D 12 support.
 - A CPU with AVX2: Intel Core since 2013 or any AMD Ryzen. Many Pentium and Celeron models do not have it.
   On a CPU without AVX2 the installer builds a slower version by itself (it still needs SSE4.1). **That version is
