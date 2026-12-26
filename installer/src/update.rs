@@ -1,13 +1,15 @@
-//! `infamous-installer update`: bring an installed copy up to date with the GitHub repository that
-//! holds the port's published tree (the output of `export`).
+//! Updating an installed copy from the project's GitHub releases.
 //!
-//! 1. Ask GitHub for the branch's latest commit and that commit's full file list. GitHub gives
-//!    every file's git blob hash, so comparing it with the hash of the local file
-//!    (`sha1("blob <len>\0" + bytes)`) says exactly which files differ, without downloading them.
-//! 2. Download only those files (raw.githubusercontent.com), or the commit's zip if many changed,
-//!    and verify each one against its blob hash before anything on disk is touched.
-//! 3. Move them into place and delete files that an earlier update installed but the repository
-//!    no longer has. `.installer/update.state` remembers the commit and the file list.
+//! 1. Ask GitHub for the newest release (one request: version, notes, attached files) and compare
+//!    its version with `[product] version` in the local `installer/infamous.toml`.
+//! 2. Get the file list of the release's tag. GitHub gives every file's git blob hash, so comparing
+//!    it with the hash of the local file (`sha1("blob <len>\0" + bytes)`) says exactly which files
+//!    differ, without downloading them. Download only those (or one zip if many changed).
+//! 3. Download the launcher and installer programs attached to the release when they changed, checked
+//!    against the release's SHA256SUMS.txt.
+//! 4. Everything is verified before anything on disk is touched. Then the files are moved into place
+//!    and those the project no longer has are removed. `.installer/update.state` remembers the list.
+//! 5. The game that worked so far is kept in `infamous-recomp/build-previous`, so an update can be undone.
 //!
 //! No extra crates: HTTP goes through `curl.exe` and zips through `tar.exe`, both part of
 //! Windows 10/11 (and of every Linux/macOS). A private repository works with GITHUB_TOKEN set.
@@ -170,6 +172,40 @@ fn get_file(remote: &Remote, url: &str, dest: &Path, trusted_redirect: bool) -> 
         .ctx(|| "could not run curl (it is part of Windows 10 and 11)")?;
     if !out.status.success() {
         return Err(http_err(url, &out.stderr));
+    }
+    Ok(())
+}
+
+/// One file of another public repository at a fixed commit (add-ons). `tell` gets the bytes so far.
+pub fn get_pinned(
+    repo: &str,
+    commit: &str,
+    path: &str,
+    dest: &Path,
+    tell: &mut dyn FnMut(u64),
+) -> Result<()> {
+    let remote = Remote {
+        repo: repo.into(),
+        branch: commit.into(),
+        path: String::new(),
+        token: None, // for the port's own repository only
+    };
+    let url = format!("{}/{repo}/{commit}/{}", raw_base(), url_path(path));
+    util::ensure_parent(dest)?;
+    let mut ch = curl_cmd(&remote, &url, None, false)
+        .arg("-o")
+        .arg(dest)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ctx(|| "could not run curl (it is part of Windows 10 and 11)")?;
+    while ch.try_wait()?.is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        tell(fs::metadata(dest).map(|m| m.len()).unwrap_or(0));
+    }
+    let out = ch.wait_with_output()?;
+    if !out.status.success() {
+        return Err(http_err(&url, &out.stderr));
     }
     Ok(())
 }
@@ -406,6 +442,381 @@ impl Parser<'_> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Releases
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Release {
+    pub tag: String,
+    /// The tag without its leading "v".
+    pub version: String,
+    pub title: String,
+    pub notes: String,
+    /// "2026-12-24"
+    pub date: String,
+    pub assets: Vec<Asset>,
+}
+
+/// "v1.2.3" / "1.2" -> (1, 2, 3); anything after the numbers ("-beta") is ignored.
+pub fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
+    let v = v.trim().trim_start_matches(['v', 'V']);
+    let v = v.split(['-', '+', ' ']).next()?;
+    let mut n = [0u32; 3];
+    let parts: Vec<&str> = v.split('.').collect();
+    if parts.is_empty() || parts.len() > 3 {
+        return None;
+    }
+    for (i, p) in parts.iter().enumerate() {
+        n[i] = p.parse().ok()?;
+    }
+    Some((n[0], n[1], n[2]))
+}
+
+pub fn is_newer(candidate: &str, current: &str) -> bool {
+    match (parse_version(candidate), parse_version(current)) {
+        (Some(a), Some(b)) => a > b,
+        _ => false,
+    }
+}
+
+pub fn parse_release(j: &Json) -> Result<Release> {
+    let text = |k: &str| j.get(k).and_then(Json::str).unwrap_or("").to_string();
+    let tag = text("tag_name");
+    if tag.is_empty() {
+        bail!("unexpected answer from GitHub (a release without a tag)");
+    }
+    let mut assets = Vec::new();
+    if let Some(Json::Arr(a)) = j.get("assets") {
+        for x in a {
+            let get = |k: &str| x.get(k).and_then(Json::str).unwrap_or("").to_string();
+            assets.push(Asset {
+                name: get("name"),
+                url: get("browser_download_url"),
+                size: match x.get("size") {
+                    Some(Json::Num(n)) => *n as u64,
+                    _ => 0,
+                },
+            });
+        }
+    }
+    let title = text("name");
+    Ok(Release {
+        version: tag.trim_start_matches(['v', 'V']).to_string(),
+        title: if title.is_empty() { tag.clone() } else { title },
+        notes: text("body").replace("\r\n", "\n"),
+        date: text("published_at").chars().take(10).collect(),
+        tag,
+        assets,
+    })
+}
+
+/// The newest published release (drafts and pre-releases don't count); `None` if there is none yet.
+pub fn latest_release(r: &Remote) -> Result<Option<Release>> {
+    let url = format!("{}/repos/{}/releases/latest", api_base(), r.repo);
+    match get_bytes(r, &url, Some("application/vnd.github+json")) {
+        Ok(d) => Ok(Some(parse_release(&parse_json(&d)?)?)),
+        Err(e) if e.0.contains("404") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Names of the programs a release carries, and where they go in an installation.
+pub fn programs(m: &Manifest) -> Vec<(String, String)> {
+    vec![
+        (
+            "infamous-installer.exe".into(),
+            "installer/infamous-installer.exe".into(),
+        ),
+        (format!("{}.exe", m.product), format!("{}.exe", m.product)),
+    ]
+}
+
+pub const SUMS: &str = "SHA256SUMS.txt";
+
+/// `<sha256>  <name>` lines (sha256sum's format; a `*` before the name means binary mode).
+pub fn parse_sums(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .filter_map(|l| {
+            let (h, n) = l.trim().split_once(char::is_whitespace)?;
+            let ok = h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit());
+            ok.then(|| {
+                (
+                    n.trim().trim_start_matches('*').to_string(),
+                    h.to_ascii_lowercase(),
+                )
+            })
+        })
+        .collect()
+}
+
+/// Attached files are only taken from the project owner's own releases on GitHub (the owner, not the
+/// exact repository, so that renaming the repository does not strand installed copies).
+fn check_asset_url(r: &Remote, url: &str) -> Result<()> {
+    let own = format!(
+        "https://github.com/{}/",
+        r.repo.split('/').next().unwrap_or("")
+    );
+    let testing = std::env::var("INFAMOUS_UPDATE_API")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let l = url.to_ascii_lowercase();
+    if (l.starts_with(&own.to_ascii_lowercase()) && l.contains("/releases/download/"))
+        || (testing && l.starts_with("http://127.0.0.1"))
+    {
+        return Ok(());
+    }
+    bail!("the release points to a file outside {own} ({url}); not downloading it")
+}
+
+/// Download the release's launcher and installer if they differ from the installed ones. Returns
+/// (verified download, destination) pairs; nothing in the installation is changed yet.
+pub fn fetch_programs(
+    root: &Path,
+    m: &Manifest,
+    r: &Remote,
+    rel: &Release,
+    log: &mut dyn FnMut(String),
+) -> Result<Vec<(PathBuf, PathBuf)>> {
+    if !cfg!(windows) {
+        return Ok(Vec::new());
+    }
+    let find = |n: &str| rel.assets.iter().find(|a| a.name.eq_ignore_ascii_case(n));
+    let sums = find(SUMS).ctx(|| {
+        format!(
+            "release {} has no {SUMS}, so its programs can't be checked; not updating",
+            rel.tag
+        )
+    })?;
+    check_asset_url(r, &sums.url)?;
+    let sums = parse_sums(&String::from_utf8_lossy(&get_bytes(r, &sums.url, None)?));
+    let dir = root.join(".installer").join("update-programs");
+    let _ = fs::remove_dir_all(&dir);
+    let mut out = Vec::new();
+    for (name, dest) in programs(m) {
+        let (Some(a), Some(want)) = (find(&name), sums.get(&name)) else {
+            bail!("release {} is incomplete: {name} is missing", rel.tag);
+        };
+        let dst = util::join_slash(root, &dest);
+        if hash::sha256_file(&dst).map(|h| &h == want).unwrap_or(false) {
+            continue;
+        }
+        check_asset_url(r, &a.url)?;
+        log(format!(
+            "Downloading {name} ({})",
+            util::human_bytes(a.size)
+        ));
+        let p = dir.join(&name);
+        get_file(r, &a.url, &p, false)?;
+        if &hash::sha256_file(&p)? != want {
+            bail!("{name} arrived damaged (its checksum does not match the release); run the update again");
+        }
+        out.push((p, dst));
+    }
+    Ok(out)
+}
+
+/// How much work an update is, told to the player before it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effort {
+    /// Only the launcher, the installer or documents changed.
+    Moments,
+    /// Some of the port's own code changed: those parts are compiled again.
+    Minutes,
+    /// The game code itself is made again from the player's files and compiled.
+    Long,
+}
+
+impl Effort {
+    pub fn text(self) -> &'static str {
+        match self {
+            Effort::Moments => "Quick: nothing has to be compiled.",
+            Effort::Minutes => {
+                "Some parts of the game are compiled again. This usually takes minutes, not an hour."
+            }
+            Effort::Long => {
+                "The game code is made again from your files, about as long as the first installation."
+            }
+        }
+    }
+}
+
+pub fn effort(plan: &Plan) -> Effort {
+    let paths = || {
+        plan.fetch
+            .iter()
+            .map(|e| e.path.as_str())
+            .chain(plan.delete.iter().map(String::as_str))
+    };
+    let long = |p: &str| {
+        p == "installer/generated.lock"
+            || p.starts_with("installer/base-patches/")
+            || p == "installer/hand.patch"
+            || p.starts_with("installer/versions/")
+            || p.starts_with("installer/pgo/")
+    };
+    let source = |p: &str| {
+        let ext = p.rsplit('.').next().unwrap_or("");
+        ["c", "cpp", "cc", "h", "hpp", "inl", "hlsl", "cmake", "lib"].contains(&ext)
+            || p.ends_with("CMakeLists.txt")
+            || p.starts_with("infamous-recomp/tools/region/")
+    };
+    if paths().any(long) {
+        Effort::Long
+    } else if paths().any(source) {
+        Effort::Minutes
+    } else {
+        Effort::Moments
+    }
+}
+
+/// A git working copy is somebody's development folder: an update would overwrite their edits.
+pub fn is_dev_checkout(root: &Path) -> bool {
+    root.join(".git").exists()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The version that is playable now, and the one before it
+// ---------------------------------------------------------------------------------------------
+
+fn built_path(root: &Path) -> PathBuf {
+    root.join(".installer").join("built-version")
+}
+
+/// The version the installed game was built from. While an update is unfinished this is older than
+/// `[product] version`, because the files are already new but the game is not.
+pub fn built_version(root: &Path) -> Option<String> {
+    let v = fs::read_to_string(built_path(root)).ok()?;
+    Some(v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+pub fn set_built_version(root: &Path, v: &str) -> Result<()> {
+    util::write_file(&built_path(root), v.as_bytes())
+}
+
+pub fn pending_path(root: &Path) -> PathBuf {
+    root.join(".installer").join("update.pending")
+}
+
+/// Folder beside the build folder that holds the game before the last update.
+const KEPT_DIR: &str = "build-previous";
+
+/// How to start it (launch.txt) and its version.
+fn previous_dir(root: &Path) -> PathBuf {
+    root.join(".installer").join("previous")
+}
+
+fn launch_path(root: &Path) -> PathBuf {
+    root.join("installer").join("launch.txt")
+}
+
+fn launch_exe(root: &Path, txt: &str) -> Option<PathBuf> {
+    let v = txt.lines().find_map(|l| l.strip_prefix("exe="))?.trim();
+    let p = PathBuf::from(v);
+    Some(if p.is_absolute() {
+        p
+    } else {
+        util::join_slash(root, v)
+    })
+}
+
+/// Keep a copy of the game that works now, before an update builds a new one.
+pub fn keep_previous(root: &Path, version: &str) -> Result<bool> {
+    let Ok(txt) = fs::read_to_string(launch_path(root)) else {
+        return Ok(false);
+    };
+    let dir = previous_dir(root);
+    let Some(exe) = launch_exe(root, &txt).filter(|e| e.is_file()) else {
+        return Ok(false);
+    };
+    let (name, build) = exe
+        .file_name()
+        .zip(exe.parent())
+        .ctx(|| "the game has no file name")?;
+    if build.file_name().is_some_and(|n| n == KEPT_DIR) {
+        return Ok(true); // the player went back to the previous version: it is already kept
+    }
+    // Next to the build folder: the game looks for its assets, SDL3, DLSS and FSR relative to itself.
+    let kept = build.with_file_name(KEPT_DIR).join(name);
+    let part = kept.with_extension("part");
+    util::copy_file(&exe, &part).ctx(|| "keeping a copy of the current game")?;
+    let _ = fs::remove_dir_all(&dir); // no undo while the copy is being exchanged
+    fs::rename(&part, &kept).ctx(|| "keeping a copy of the current game")?;
+    let kept = util::rel_slash(&util::absolute(root), &util::absolute(&kept))
+        .unwrap_or_else(|| util::path_str(&kept));
+    let lines: Vec<String> = txt
+        .lines()
+        .map(|l| {
+            if l.starts_with("exe=") {
+                format!("exe={kept}")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    let tmp = root.join(".installer").join("previous.new");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp)?;
+    fs::write(tmp.join("launch.txt"), lines.join("\n") + "\n")?;
+    fs::write(tmp.join("version"), version)?;
+    fs::rename(&tmp, &dir).ctx(|| "keeping a copy of the current game")?;
+    Ok(true)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Previous {
+    pub version: String,
+    /// The previous version is the one that starts now.
+    pub active: bool,
+}
+
+pub fn previous(root: &Path) -> Option<Previous> {
+    let d = previous_dir(root);
+    let txt = fs::read_to_string(d.join("launch.txt")).ok()?;
+    launch_exe(root, &txt).filter(|e| e.is_file())?;
+    Some(Previous {
+        version: fs::read_to_string(d.join("version"))
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        active: d.join("launch.newer.txt").is_file(),
+    })
+}
+
+/// Switch between the newest build and the one before it. Only `launch.txt` changes; saves and
+/// settings are shared by both.
+pub fn use_previous(root: &Path, on: bool) -> Result<()> {
+    let d = previous_dir(root);
+    let (newer, live) = (d.join("launch.newer.txt"), launch_path(root));
+    match (on, newer.is_file()) {
+        (true, false) => {
+            if previous(root).is_none() {
+                bail!("there is no previous version to go back to");
+            }
+            fs::copy(&live, &newer).ctx(|| "remembering the newer version")?;
+            fs::copy(d.join("launch.txt"), &live).ctx(|| "switching to the previous version")?;
+        }
+        (false, true) => {
+            fs::copy(&newer, &live).ctx(|| "switching to the newer version")?;
+            fs::remove_file(&newer)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// A finished build is the one to start, whatever was chosen before.
+pub fn forget_rollback(root: &Path) {
+    let _ = fs::remove_file(previous_dir(root).join("launch.newer.txt"));
+}
+
+// ---------------------------------------------------------------------------------------------
 // Plan
 // ---------------------------------------------------------------------------------------------
 
@@ -554,10 +965,12 @@ fn protected(m: &Manifest, p: &str) -> bool {
             return true;
         }
     }
-    // The binaries the setup program places next to the tree (not in the repository).
+    // The programs the setup places next to the tree; a release carries them as attached files.
     l == "installer/infamous-installer.exe"
         || l == "installer/infamous-installer"
+        || l == format!("{}.exe", m.product.to_ascii_lowercase())
         || l == format!("{}.exe", m.game_title.to_ascii_lowercase())
+        || l.starts_with("installer/bin/")
         || l.starts_with("installer/target/")
         || m.is_generated(p)
 }
@@ -612,22 +1025,9 @@ pub fn plan(root: &Path, m: &Manifest, r: &Remote) -> Result<Plan> {
         let Some(local) = rp.strip_prefix(prefix.as_str()) else {
             continue;
         };
-        // Prebuilt binaries the repository may carry: they replace the installer and the game's
-        // launcher (which are not source files, so they are otherwise never touched).
-        let local = match local.to_ascii_lowercase().as_str() {
-            "installer/bin/infamous-installer.exe" if cfg!(windows) => {
-                "installer/infamous-installer.exe".to_string()
-            }
-            "installer/bin/infamous-launch.exe" if cfg!(windows) => format!("{}.exe", m.game_title),
-            l if l.starts_with("installer/bin/") => continue,
-            _ => local.to_string(),
-        };
-        let binary = local.eq_ignore_ascii_case("installer/infamous-installer.exe")
-            || local.eq_ignore_ascii_case(&format!("{}.exe", m.game_title));
-        let local = local.as_str();
         if local.is_empty()
             || local.split('/').any(|c| c == ".." || c.is_empty())
-            || (!binary && protected(m, local))
+            || protected(m, local)
         {
             continue;
         }
@@ -725,8 +1125,28 @@ fn find_zip_top(dir: &Path) -> Result<PathBuf> {
     Ok(dirs.remove(0))
 }
 
-/// Download, verify and install the plan's files. `log` gets one line per step.
-pub fn apply(root: &Path, r: &Remote, plan: &Plan, log: &mut dyn FnMut(String)) -> Result<()> {
+/// Clear the way for a new file. A running program (this installer, or the launcher) can't be
+/// deleted on Windows but can be renamed; the old copy is cleaned up by the next update.
+fn make_way(dst: &Path) -> Result<()> {
+    util::ensure_parent(dst)?;
+    if dst.exists() && fs::remove_file(dst).is_err() {
+        let old = dst.with_extension("old");
+        let _ = fs::remove_file(&old);
+        fs::rename(dst, &old)
+            .ctx(|| format!("replacing {} (is the game still running?)", dst.display()))?;
+    }
+    Ok(())
+}
+
+/// Download, verify and install the plan's files. `programs` are the already verified launcher and
+/// installer (from, to). `log` gets one line per step.
+pub fn apply(
+    root: &Path,
+    r: &Remote,
+    plan: &Plan,
+    programs: &[(PathBuf, PathBuf)],
+    log: &mut dyn FnMut(String),
+) -> Result<()> {
     let work = root.join(".installer").join("update");
     let _ = fs::remove_dir_all(&work);
     // Old copies of programs that were running during the previous update (X.old next to X.exe).
@@ -825,21 +1245,18 @@ pub fn apply(root: &Path, r: &Remote, plan: &Plan, log: &mut dyn FnMut(String)) 
     // 2. Into place.
     for (src, e) in &staged {
         let dst = util::join_slash(root, &e.path);
-        util::ensure_parent(&dst)?;
-        if dst.exists() && fs::remove_file(&dst).is_err() {
-            // A running program (this installer, or the game's launcher) can't be deleted on
-            // Windows but can be renamed; the old copy is cleaned up by the next update.
-            let old = dst.with_extension("old");
-            let _ = fs::remove_file(&old);
-            fs::rename(&dst, &old)
-                .ctx(|| format!("replacing {} (is the game still running?)", dst.display()))?;
-        }
+        make_way(&dst)?;
         if wants_crlf(&e.path) {
             let d = fs::read(src)?;
             fs::write(&dst, lf_to_crlf(&d)).ctx(|| format!("writing {}", dst.display()))?;
         } else if fs::rename(src, &dst).is_err() {
             fs::copy(src, &dst).ctx(|| format!("writing {}", dst.display()))?;
         }
+    }
+    for (src, dst) in programs {
+        make_way(dst)?;
+        fs::copy(src, dst).ctx(|| format!("writing {}", dst.display()))?;
+        log(format!("updated {}", dst.display()));
     }
     for f in &plan.delete {
         let p = util::join_slash(root, f);
@@ -880,6 +1297,132 @@ pub fn touched(plan: &Plan) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions() {
+        assert_eq!(parse_version("v1.2.3"), Some((1, 2, 3)));
+        assert_eq!(parse_version("1.10"), Some((1, 10, 0)));
+        assert_eq!(parse_version("nightly"), None);
+        assert!(is_newer("v1.10.0", "1.9.9"));
+        assert!(!is_newer("v1.0.0", "1.0.0"));
+        assert!(!is_newer("v0.9.0", "1.0.0"));
+        assert!(!is_newer("garbage", "1.0.0"));
+    }
+
+    #[test]
+    fn release_and_sums() {
+        let j = parse_json(br#"{"tag_name":"v1.1.0","name":"","body":"a\r\nb","published_at":"2026-12-24T10:00:00Z","assets":[{"name":"Restrike.exe","size":5,"browser_download_url":"https://x"}]}"#).unwrap();
+        let r = parse_release(&j).unwrap();
+        assert_eq!(
+            (r.version.as_str(), r.title.as_str(), r.date.as_str()),
+            ("1.1.0", "v1.1.0", "2026-12-24")
+        );
+        assert_eq!(r.notes, "a\nb");
+        assert_eq!(r.assets[0].size, 5);
+        assert!(parse_release(&parse_json(b"{}").unwrap()).is_err());
+        let h = "A".repeat(64);
+        let s = parse_sums(&format!("{h} *Restrike.exe\n{h}  a b.txt\nshort x\n"));
+        assert_eq!(s.len(), 2);
+        assert_eq!(s["Restrike.exe"], "a".repeat(64));
+        assert!(s.contains_key("a b.txt"));
+    }
+
+    #[test]
+    fn downloads_only_from_the_project() {
+        let r = Remote {
+            repo: "me/port".into(),
+            branch: "main".into(),
+            path: String::new(),
+            token: None,
+        };
+        assert!(
+            check_asset_url(&r, "https://github.com/me/port/releases/download/v1/x.exe").is_ok()
+        );
+        assert!(
+            check_asset_url(&r, "https://github.com/you/port/releases/download/v1/x.exe").is_err()
+        );
+        assert!(check_asset_url(&r, "https://evil.example/x.exe").is_err());
+    }
+
+    #[test]
+    fn update_effort() {
+        let plan = |files: &[&str]| Plan {
+            commit: String::new(),
+            fetch: files
+                .iter()
+                .map(|f| Entry {
+                    path: f.to_string(),
+                    repo_path: f.to_string(),
+                    sha: String::new(),
+                    size: 0,
+                })
+                .collect(),
+            delete: vec![],
+            all: vec![],
+            previous_commit: None,
+        };
+        assert_eq!(effort(&plan(&["README.md"])), Effort::Moments);
+        assert_eq!(
+            effort(&plan(&["README.md", "ps3recomp/libs/a.c"])),
+            Effort::Minutes
+        );
+        assert_eq!(
+            effort(&plan(&["a.c", "installer/generated.lock"])),
+            Effort::Long
+        );
+        assert_eq!(
+            effort(&plan(&["installer/versions/NPUA80480/hand.patch"])),
+            Effort::Long
+        );
+        assert_eq!(
+            effort(&plan(&["infamous-recomp/tools/region/NPUA80480.txt"])),
+            Effort::Minutes
+        );
+    }
+
+    #[test]
+    fn going_back_and_forward() {
+        let root = std::env::temp_dir().join(format!("restrike-prev-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("installer")).unwrap();
+        fs::create_dir_all(root.join("build")).unwrap();
+        let live = root.join("installer").join("launch.txt");
+        let exe = root.join("build").join("game.exe");
+        fs::write(&live, "exe=build/game.exe\ncwd=port\nenv=A=1\n").unwrap();
+        fs::write(&exe, "one").unwrap();
+        assert!(previous(&root).is_none());
+        assert!(use_previous(&root, true).is_err());
+        assert!(keep_previous(&root, "1.0.0").unwrap());
+        // the update builds a new game and writes new launch settings
+        fs::write(&exe, "two").unwrap();
+        fs::write(&live, "exe=build/game.exe\ncwd=port\nenv=A=2\n").unwrap();
+        let started = |root: &Path| {
+            let t = fs::read_to_string(launch_path(root)).unwrap();
+            (
+                fs::read_to_string(launch_exe(root, &t).unwrap()).unwrap(),
+                t.contains("A=1"),
+            )
+        };
+        assert_eq!(started(&root), ("two".into(), false));
+        use_previous(&root, true).unwrap();
+        assert_eq!(started(&root), ("one".into(), true));
+        assert_eq!(
+            previous(&root),
+            Some(Previous {
+                version: "1.0.0".into(),
+                active: true
+            })
+        );
+        // beside the build folder, or the game would not find its assets and SDL3
+        assert!(root.join("build-previous").join("game.exe").is_file());
+        // updating again while on the old version keeps that same old version
+        assert!(keep_previous(&root, "1.1.0").unwrap());
+        assert_eq!(previous(&root).unwrap().version, "1.0.0");
+        use_previous(&root, false).unwrap();
+        assert_eq!(started(&root), ("two".into(), false));
+        assert!(!previous(&root).unwrap().active);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn json_tree() {
@@ -952,15 +1495,8 @@ mod manifest_tests {
         assert_eq!(m.update_repo.as_deref(), Some("Drakfix/Restrike"));
         assert_eq!(m.update_branch, "main");
         assert_eq!(m.update_path, "");
-        for binary in [
-            "installer/bin/infamous-installer.exe",
-            "installer/bin/infamous-launch.exe",
-        ] {
-            assert!(
-                crate::util::any_match(&m.export_keep, binary),
-                "{binary} must be published for self-update"
-            );
-        }
+        assert_eq!(m.product, "Restrike");
+        assert!(crate::update::parse_version(&m.version).is_some());
     }
 
     #[test]

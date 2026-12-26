@@ -1,40 +1,54 @@
 [package]
 name = "infamous-installer"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2021"
-description = "Builds the inFamous (BCES00220) PC recompilation from the user's own game files"
+description = "Restrike: builds and launches the inFamous (BCES00220) PC port from the player's own game files"
 license = "MIT"
 default-run = "infamous-installer"
+build = "build.rs"
 
 [lib]
 name = "infamous_installer"
 path = "src/lib.rs"
 
-# Command-line installer (maintainer tools, and what the setup program runs).
+# Command-line installer (maintainer tools, and what the setup program and the launcher run).
 [[bin]]
 name = "infamous-installer"
 path = "src/main.rs"
 
-# inFamous.exe: installs the game the first time, and is its launcher from then on
-# (`infamous-installer package` appends the port to it for the download).
+# Restrike.exe: the launcher (play, settings, updates, saves).
 [[bin]]
 name = "infamous-launch"
 path = "src/bin/infamous-launch.rs"
 required-features = ["gui"]
 
+# Restrike-Setup.exe: the point-and-click installer (`infamous-installer package` appends the port).
+[[bin]]
+name = "infamous-setup"
+path = "src/bin/infamous-setup.rs"
+required-features = ["gui"]
+
 [features]
 default = ["gui"]
-gui = ["dep:eframe", "dep:rfd"]
-# Tests only: the window writes a picture of itself when the file named by INFAMOUS_UI_SHOT + ".req" appears.
-shots = []
+gui = ["dep:eframe", "dep:rfd", "dep:image"]
+# Development: RESTRIKE_SHOT=<file.png> saves a picture of a window (see ui::shot).
+shots = ["gui"]
 
-# Only the window (eframe) and its file dialogs (rfd) have dependencies. Everything that touches the game files
-# (ISO reading, decryption, patching, hashing) is in this crate with no third-party code.
+# Only the two windows have dependencies. Everything that touches the game files (ISO reading,
+# decryption, patching, hashing) and the updater is in this crate with no third-party code.
 [dependencies]
 eframe = { version = "0.29", optional = true }
 rfd = { version = "0.15", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_XboxController", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = "0.1"
 
 [profile.release]
+trim-paths = "all" # no folder names of the PC that built it
 opt-level = 3
 lto = "thin"
 codegen-units = 4

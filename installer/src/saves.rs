@@ -9,6 +9,32 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// What each version of the game puts in front of its saves' names: it does not see the ones of another version. The
+/// contents are the same: a European save loads in the USA version once it has that version's name.
+const VERSIONS: [(&str, &str, &str); 2] = [
+    ("BCES00220", "BLES00000_", "European"),
+    ("NPUA80480", "BCUS98119_", "USA"),
+];
+
+/// The version of the game a save is from, if it is not the one with this title id.
+pub fn other_version(slot: &str, title_id: Option<&str>) -> Option<&'static str> {
+    let own = VERSIONS.iter().find(|v| Some(v.0) == title_id)?;
+    VERSIONS
+        .iter()
+        .find(|v| v.0 != own.0 && slot.starts_with(v.1))
+        .map(|v| v.2)
+}
+
+/// The name under which the game with this title id finds this save.
+pub fn slot_for(slot: &str, title_id: Option<&str>) -> String {
+    let own = VERSIONS.iter().find(|v| Some(v.0) == title_id);
+    let theirs = VERSIONS.iter().find_map(|v| slot.strip_prefix(v.1));
+    match (own, theirs) {
+        (Some(o), Some(rest)) => format!("{}{rest}", o.1),
+        _ => slot.to_string(),
+    }
+}
+
 const SAVEDATA: &str = "dev_hdd0/home/00000001/savedata";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,11 +62,13 @@ pub struct Backup {
 pub struct Folders {
     pub saves: PathBuf,
     pub backups: PathBuf,
+    /// Of the game that reads them, if known.
+    pub title_id: Option<String>,
 }
 
 impl Folders {
     /// `cwd`: the game's working directory. `root`: SAVEDATA_ROOT, if set.
-    pub fn new(cwd: &Path, root: Option<&str>) -> Self {
+    pub fn new(cwd: &Path, root: Option<&str>, title_id: Option<String>) -> Self {
         let data = cwd.join("gamedata");
         Self {
             saves: match root {
@@ -48,6 +76,7 @@ impl Folders {
                 _ => data.join(SAVEDATA),
             },
             backups: data.join("save-backups"),
+            title_id,
         }
     }
 }
@@ -211,10 +240,27 @@ fn rename(a: &Path, b: &Path) -> Result<(), String> {
     r.map_err(|e| format!("{}: {e}", b.display()))
 }
 
+/// The saves in `from` with the names this game wants. If two versions of the game used the same slot, the save of this
+/// one counts.
+pub fn incoming(f: &Folders, from: &Path) -> Vec<(Save, String)> {
+    let id = f.title_id.as_deref();
+    let (own, other): (Vec<_>, Vec<_>) = list(from)
+        .into_iter()
+        .partition(|s| other_version(&s.slot, id).is_none());
+    let mut v: Vec<(Save, String)> = Vec::new();
+    for s in own.into_iter().chain(other) {
+        let to = slot_for(&s.slot, id);
+        if v.iter().all(|(_, t)| *t != to) {
+            v.push((s, to));
+        }
+    }
+    v
+}
+
 /// Put the saves of `from` in place of the ones of the same slots, after a backup of all current saves. Saves in other
 /// slots stay. Returns how many were put in place.
 pub fn put(f: &Folders, from: &Path) -> Result<usize, String> {
-    let new = list(from);
+    let new = incoming(f, from);
     if new.is_empty() {
         return Err("There are no saves in this folder.".into());
     }
@@ -223,29 +269,26 @@ pub fn put(f: &Folders, from: &Path) -> Result<usize, String> {
     }
     backup(f, true)?;
     // All copies first (the game skips folders with a dot), so that a full disk changes nothing.
-    let tmp = |s: &Save| f.saves.join(format!(".new-{}", s.slot));
+    let tmp = |to: &str| f.saves.join(format!(".new-{to}"));
     let clean = || {
-        for s in &new {
-            let _ = std::fs::remove_dir_all(tmp(s));
+        for (_, to) in &new {
+            let _ = std::fs::remove_dir_all(tmp(to));
         }
     };
     clean();
     if let Err(e) = new
         .iter()
-        .try_for_each(|s| copy(&from.join(&s.slot), &tmp(s)))
+        .try_for_each(|(s, to)| copy(&from.join(&s.slot), &tmp(to)))
     {
         clean();
         return Err(format!("Nothing was changed. {e}"));
     }
-    for s in &new {
-        let (to, old) = (
-            f.saves.join(&s.slot),
-            f.saves.join(format!(".old-{}", s.slot)),
-        );
+    for (s, slot) in &new {
+        let (to, old) = (f.saves.join(slot), f.saves.join(format!(".old-{slot}")));
         let _ = std::fs::remove_dir_all(&old);
         let had = to.exists();
         let r = if had { rename(&to, &old) } else { Ok(()) }.and_then(|()| {
-            rename(&tmp(s), &to).inspect_err(|_| {
+            rename(&tmp(slot), &to).inspect_err(|_| {
                 if had {
                     let _ = rename(&old, &to);
                 }
@@ -383,7 +426,7 @@ mod tests {
     fn backup_restore_and_copy() {
         let r = std::env::temp_dir().join(format!("infamous-saves-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
-        let f = Folders::new(&r.join("mine").join("infamous-recomp"), None);
+        let f = Folders::new(&r.join("mine").join("infamous-recomp"), None, None);
         assert!(list(&f.saves).is_empty() && backups(&f).is_empty());
         assert_eq!(backup(&f, false), Ok(None));
 
@@ -427,7 +470,7 @@ mod tests {
         assert_eq!((left(&f.saves), left(&f.backups)), (0, 0));
 
         // From another install, however deep the player picked.
-        let o = Folders::new(&r.join("other").join("infamous-recomp"), None);
+        let o = Folders::new(&r.join("other").join("infamous-recomp"), None, None);
         put_save(&o.saves, "X_INFAMOUS_0", "9. Far", b"far");
         for p in [
             r.join("other"),
@@ -453,6 +496,45 @@ mod tests {
             .any(|b| b.path.join("X_INFAMOUS_0/STATE").is_file()
                 && state(&b.path, "X_INFAMOUS_0") == b"damaged"));
         assert!(put(&f, &r).is_err());
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn saves_of_the_other_version_get_this_ones_names() {
+        let r = std::env::temp_dir().join(format!("infamous-saves-v-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        let eu = Folders::new(&r.join("eu"), None, Some("BCES00220".into()));
+        let us = Folders::new(&r.join("us"), None, Some("NPUA80480".into()));
+        put_save(&eu.saves, "BLES00000_INFAMOUS_0", "1. Europe", b"eu0");
+        put_save(&eu.saves, "BLES00000_INFAMOUS_1", "1. Europe", b"eu1");
+        put_save(&us.saves, "BCUS98119_INFAMOUS_0", "2. USA", b"us0");
+
+        assert_eq!(put(&us, &eu.saves), Ok(2));
+        assert_eq!(state(&us.saves, "BCUS98119_INFAMOUS_0"), b"eu0");
+        assert_eq!(state(&us.saves, "BCUS98119_INFAMOUS_1"), b"eu1");
+        assert_eq!(list(&us.saves).len(), 2);
+        assert_eq!(state(&eu.saves, "BLES00000_INFAMOUS_0"), b"eu0"); // the originals stay
+        let before = backups(&us).remove(0).path;
+        assert_eq!(state(&before, "BCUS98119_INFAMOUS_0"), b"us0");
+        assert_eq!(put(&eu, &before), Ok(1));
+        assert_eq!(state(&eu.saves, "BLES00000_INFAMOUS_0"), b"us0");
+
+        // Both versions used the slot: this version's save counts.
+        let mix = r.join("mix");
+        put_save(&mix, "BLES00000_INFAMOUS_0", "Europe", b"eu");
+        put_save(&mix, "BCUS98119_INFAMOUS_0", "USA", b"us");
+        assert_eq!(put(&us, &mix), Ok(1));
+        assert_eq!(state(&us.saves, "BCUS98119_INFAMOUS_0"), b"us");
+
+        let id = Some("NPUA80480");
+        assert_eq!(other_version("BLES00000_INFAMOUS_0", id), Some("European"));
+        assert_eq!(other_version("BCUS98119_INFAMOUS_0", id), None);
+        // Unknown game or unknown name: nothing is renamed.
+        assert_eq!(
+            slot_for("BLES00000_INFAMOUS_0", None),
+            "BLES00000_INFAMOUS_0"
+        );
+        assert_eq!(slot_for("X_INFAMOUS_0", id), "X_INFAMOUS_0");
         let _ = std::fs::remove_dir_all(&r);
     }
 

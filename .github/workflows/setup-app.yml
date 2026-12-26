@@ -28,6 +28,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
 
+      - name: Test
+        run: cargo test --release --locked
+
       - name: Build
         run: cargo build --release --locked
 

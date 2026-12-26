@@ -32,6 +32,85 @@ pub struct Step {
     pub before_build: bool,
 }
 
+/// `[[addon]]`: files of another maker the player may add (addons.rs).
+#[derive(Debug, Clone)]
+pub struct Addon {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub maker: String,
+    /// "owner/name" on GitHub, the release and its commit.
+    pub repo: String,
+    pub tag: String,
+    pub commit: String,
+    /// Folder in the checkout the files go to.
+    pub dir: String,
+    /// Which of the files is the license the player accepts.
+    pub license: String,
+    /// Only for graphics cards with this in their name ("" = any).
+    pub card: String,
+    pub files: Vec<AddonFile>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AddonFile {
+    pub path: String,
+    pub sha256: String,
+    pub size: u64,
+}
+
+impl Addon {
+    pub fn bytes(&self) -> u64 {
+        self.files.iter().map(|f| f.size).sum()
+    }
+    pub fn license_url(&self) -> String {
+        format!(
+            "https://github.com/{}/blob/{}/{}",
+            self.repo, self.commit, self.license
+        )
+    }
+}
+
+fn addon(t: &Table, sect: &str) -> Result<Addon> {
+    let plain = |p: &str| {
+        !p.is_empty()
+            && !p.contains(['\\', ':'])
+            && p.split('/').all(|x| !x.is_empty() && x != "." && x != "..")
+    };
+    let mut files = Vec::new();
+    for l in list(t, sect, "files")? {
+        let mut it = l.splitn(3, ' ');
+        let (sha, size, path) = (it.next(), it.next(), it.next());
+        match (sha, size.and_then(|x| x.parse().ok()), path) {
+            (Some(sha), Some(size), Some(path)) if sha.len() == 64 && plain(path) => {
+                files.push(AddonFile {
+                    path: path.into(),
+                    sha256: sha.to_ascii_lowercase(),
+                    size,
+                })
+            }
+            _ => crate::bail!("{sect}: '{l}' is not \"<sha256> <size> <path>\""),
+        }
+    }
+    let dir = s(t, sect, "dir")?;
+    if !plain(&dir) || dir.contains('/') || files.is_empty() {
+        crate::bail!("{sect}: needs `files` and a plain folder name as `dir`");
+    }
+    Ok(Addon {
+        id: s(t, sect, "id")?,
+        name: s(t, sect, "name")?,
+        about: s(t, sect, "about")?,
+        maker: s(t, sect, "maker")?,
+        repo: s(t, sect, "repo")?,
+        tag: s(t, sect, "tag")?,
+        commit: s(t, sect, "commit")?,
+        dir,
+        license: s(t, sect, "license")?,
+        card: opt_s(t, sect, "card")?.unwrap_or_default(),
+        files,
+    })
+}
+
 /// The id of the version described by `[game]` itself.
 pub const MAIN_VERSION: &str = "EU";
 pub const MAIN_LOCK: &str = "generated.lock";
@@ -50,6 +129,11 @@ pub struct Version {
 
 #[derive(Debug, Clone)]
 pub struct Manifest {
+    /// `[product]`: what the port itself is called and which version this tree is. The launcher,
+    /// the setup program, the shortcuts and the updater all read it from here.
+    pub product: String,
+    pub version: String,
+
     pub game_title: String,
     /// Every title id the port accepts, all versions together.
     pub title_ids: Vec<String>,
@@ -108,6 +192,7 @@ pub struct Manifest {
     /// `[update] obsolete`: files an older setup or update left behind that the repository no
     /// longer has; `update` deletes them wherever they still exist.
     pub update_obsolete: Vec<String>,
+    pub addons: Vec<Addon>,
 }
 
 fn table<'a>(t: &'a Table, key: &str) -> Result<&'a Table> {
@@ -201,6 +286,7 @@ impl Manifest {
         let generated = table(&root, "generated")?;
         let build = table(&root, "build")?;
         let launch = table(&root, "launch")?;
+        let product = opt_table(&root, "product")?;
         let export = opt_table(&root, "export")?;
         let update = opt_table(&root, "update")?;
 
@@ -313,10 +399,31 @@ impl Manifest {
             }
         }
 
+        let mut addons = Vec::new();
+        match root.get("addon") {
+            None => {}
+            Some(Value::Arr(a)) => {
+                for (i, v) in a.iter().enumerate() {
+                    let Value::Table(t) = v else {
+                        crate::bail!("[[addon]] #{} is not a table", i + 1)
+                    };
+                    addons.push(addon(t, &format!("addon #{}", i + 1))?);
+                }
+            }
+            Some(_) => crate::bail!("`addon` must be written as [[addon]] tables"),
+        }
+
         let empty = Table::default();
+        let product = product.unwrap_or(&empty);
         let export = export.unwrap_or(&empty);
         let update = update.unwrap_or(&empty);
         Ok(Manifest {
+            addons,
+            product: match opt_s(product, "product", "name")? {
+                Some(n) => n,
+                None => s(game, "game", "title")?,
+            },
+            version: opt_s(product, "product", "version")?.unwrap_or_else(|| "0.0.0".into()),
             game_title: s(game, "game", "title")?,
             title_ids,
             eboot_sha256: lower(list(game, "game", "eboot_sha256")?),

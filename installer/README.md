@@ -1,43 +1,55 @@
-# infamous-installer
+# Setup, launcher and updater
 
-Builds the inFamous (BCES00220) PC port from the player's **own** copy of the game. The game and its
-data files are not in the repository; the patches quote parts of its translated code. The installer regenerates the
-game code from the player's dump, applies the port's patches, runs the performance passes, compiles it and writes a launcher.
+Three programs from one Rust crate:
 
-It's written in Rust. Only the window needs libraries (egui); `--no-default-features` builds the command-line
-installer alone, offline, with a plain Rust toolchain:
+| Program | Shipped as | What it does |
+|---|---|---|
+| `infamous-setup` | `Restrike-Setup.exe` | The window players download. Carries the whole publishable tree inside itself |
+| `infamous-launch` | `Restrike.exe` | The launcher: play, settings, updates, saves, repair |
+| `infamous-installer` | `installer/infamous-installer.exe` | The command line behind both, and the maintainer's tools |
+
+The game and its data files are not in the repository; the patches quote parts of its translated code. The installer
+regenerates the game code from the player's own copy,
+applies the port's patches and performance passes, compiles it and writes the launch files.
 
 ```bat
 cd installer
 cargo build --release
-:: -> installer\target\release\infamous-launch.exe (published as inFamous.exe) and infamous-installer.exe
+cargo test --release
 ```
 
-## For players
+`infamous-installer` has no third-party code (`--no-default-features` builds it alone). The two windows use egui.
 
-You need:
+## The look
 
-* **Your inFamous disc dump**: the folder that contains `PS3_GAME` (European release, BCES00220).
-* **Python 3.10+** from python.org, with "Add python.exe to PATH" ticked.
-* **Visual Studio 2022 Build Tools** with the *Desktop development with C++* workload and the
-  *C++ Clang Compiler for Windows* component.
-* **RPCS3**, if your `PS3_GAME\USRDIR` has only `EBOOT.BIN` and no decrypted `EBOOT.elf`.
-* Roughly 12 GB of free disk space and 16 GB of RAM. The generated C++ files are large.
+- `src/ui.rs` holds everything both windows share: colours, fonts, wordmark, buttons, option rows, controller input.
+- `brand/make_brand.py` draws the wordmark and the icon and writes every file in `brand/`.
+- `src/launch.rs`, `src/mods.rs` and `src/saves.rs` hold what the launcher does, without any drawing. They are dombom645's,
+  with small changes. The settings rows must match the in-game menu (`rsx_ui_overlay.c`, checked by a test) and the mods'
+  names must match `rsx_picmods.h`.
+- The background picture is `PS3_GAME/PIC1.PNG` from the player's own copy. It is never copied or committed. Without
+  it, a skyline is drawn. **Screenshots for this repository must show the skyline.**
+- With `--features shots`, `RESTRIKE_SHOT=<file.png>` saves a picture of a window and quits (`RESTRIKE_PAGE`,
+  `RESTRIKE_TAB`, `RESTRIKE_KARMA`, `RESTRIKE_POSE` and `RESTRIKE_KEYS` choose what it shows).
 
-Use `inFamous.exe` (below), or run the installer from a terminal:
+## The command line
+
+Double-click `infamous-installer.exe`, or run it from a terminal:
 
 ```bat
 infamous-installer --game "D:\Dumps\inFamous" --rpcs3 "C:\RPCS3\rpcs3.exe"
+infamous-installer --game "C:\RPCS3\dev_hdd0\game\NPUA80480" --rpcs3 "C:\RPCS3\rpcs3.exe"
 infamous-installer doctor          :: check the prerequisites only
 ```
 
 The installer runs these steps:
 
-1. It reads `PARAM.SFO` and refuses any game that isn't BCES00220.
+1. It reads `PARAM.SFO`, which tells it the version, and refuses any version that `infamous.toml` doesn't list.
 2. It decrypts `EBOOT.BIN` to `EBOOT.elf` with `rpcs3 --decrypt` if needed. You can also do this
    yourself in RPCS3 with *Utilities → Decrypt PS3 Binaries*.
-3. It checks the SHA-256 of `EBOOT.elf` against the version the port was made from.
-4. It links your dump into the checkout (a directory junction, so nothing is copied).
+3. It checks the SHA-256 of `EBOOT.elf` against the executable that version of the port was made from.
+4. It links your dump into the checkout (a directory junction, so nothing is copied). An installed PlayStation Store
+   game gets a folder with a `PS3_GAME` link in it, so everything finds the layout of a disc.
 5. It creates a private Python environment in `.installer\venv` and installs the toolkit's packages.
 6. It runs the generation pipeline: PPU lift, SPU images, job manager, the 21 WWS job modules, the
    plugin blobs, the SPU post-passes and the UI assets.
@@ -48,58 +60,73 @@ The installer runs these steps:
 8. It runs CMake and Ninja with clang-cl, using the same settings as `build.cmd`. On a CPU without AVX2, FMA or BMI2
    CMake switches to the compatibility build (`PORT_CPU_COMPAT`): plain SSE4.1, with the missing instructions replaced
    by `ps3recomp/runtime/ppu/compat_simd.h`.
-9. It writes `Play inFamous.cmd`, `Update inFamous.cmd` and `inFamous.exe`.
+9. It writes `Play Restrike.cmd`, `Update Restrike.cmd` and `installer/launch.txt`.
 
 Finished steps are skipped when you run the installer again, so an interrupted install continues
 where it stopped. `--regen` starts the pipeline over.
 
-### Updating an installation
+### Game versions
+
+`[game]` in `infamous.toml` describes the European disc version. Every other version has a `[[version]]` section with its title
+ids, the hash of its executable, its folder in `installer/versions/` and the `vars` that differ. A step with `versions = [...]`
+runs only for those. The version's `generated.lock` lists only the files that differ from the main one.
+
+The port's hand-written code names European addresses. `ps3recomp/tools/region_port.py` copies it to `.installer/region/<id>` with
+the addresses from `infamous-recomp/tools/region/<id>.txt` before every build, and CMake builds that copy. **New hand-written code
+that names a game address needs it in this table;** the build stops and says which one is missing. `ps3recomp/tools/pgo_region.py`
+renames the functions in the compiler profile the same way.
+
+Each version is built from its own source folder. If an install changes to another version, the build folder is set up again.
+
+### Add-ons (DLSS, FSR 3)
+
+The repository must never contain NVIDIA's or AMD's files. `[[addon]]` in `infamous.toml` names the maker's repository, a fixed
+commit, and size and SHA-256 of each file the game needs. `install --add dlss` (or `fsr`) downloads them from there to `dlss-sdk` /
+`fsr-sdk`, checks them and builds; `install --remove dlss` takes them away again. The launcher and Setup use the same two options
+and show the maker's license first. CMake turns the feature on when the files are there.
+
+To move to a newer version, change `tag`, `commit` and the file lines, and check which headers the new ones include. Players who
+added it get the new files with their next update. Folders filled by hand (no `.installer/addons/<id>`) are used but never changed.
+
+### Updating
 
 ```bat
-infamous-installer update            :: download what changed on GitHub, rebuild what that needs
-infamous-installer update --check    :: only report whether an update is available
+infamous-installer update            :: install the newest release
+infamous-installer update --check    :: only report whether there is one
 ```
 
-The repository is set in `infamous.toml` (`[update] repo / branch / path`). The updater asks
-GitHub for the branch's latest commit and its file list (two API requests), compares each file's
-git blob hash with the local file (a CRLF copy of an LF file counts as equal), downloads only the
-differing files from raw.githubusercontent.com (or the commit's zip when more than 150 changed),
-verifies every download against its blob hash, then moves them into place. Files an earlier update
-installed that the repository no longer has are removed; `.installer/update.state` records the
-commit and file list. If `generated.lock` no longer matches what is on disk, the game code is
-regenerated from the player's files and re-patched; generated files that come out identical keep
-their timestamps, so only changed translation units recompile. HTTP goes through `curl.exe` and
-zips through `tar.exe` (both part of Windows 10/11); a private repository needs `GITHUB_TOKEN`.
-If the repository carries `installer/bin/infamous-installer.exe` or `installer/bin/infamous-launch.exe`,
-those replace the installer and the game's launcher too (a running copy is renamed to `.old`).
+The launcher's Updates page runs the same command.
 
-## inFamous.exe (what players download)
+1. It asks GitHub for the newest **release** of `[update].repo` and compares it with `[product].version`.
+2. It compares each file's git blob hash at the release's tag with the local file (a CRLF copy of an LF file counts as
+   equal), downloads only what differs and checks every download against its hash. The programs come from the release's
+   attached files and must match `SHA256SUMS.txt`.
+3. It copies the working game to `infamous-recomp/build-previous`, moves the new files into place and hands over to the new
+   installer, which rebuilds what changed. If `generated.lock` changed, the game code is regenerated and patched again.
+4. Until that has worked, the old game stays playable. An interrupted update continues the next time.
 
-One program, `src/bin/infamous-launch.rs`:
+Going back only switches `installer/launch.txt` to the kept copy.
 
-* **No game installed yet:** Welcome → Requirements (Python and the C++ build tools, with **Install** buttons that use
-  winget) → Your game (pick the **.iso** or a game folder; encrypted Redump images work with their `.dkey` next to
-  them) → Install location → progress bar. The download carries the whole publishable tree inside itself, extracts it to
-  the chosen folder, copies the game out of the disc image, runs `infamous-installer install` there, puts itself into
-  the folder as `inFamous.exe` and creates desktop/Start-menu shortcuts.
-* **Installed:** the launcher, with **Play**, **Settings** (`settings.ini`, the same tabs and rows as the in-game menu),
-  **Mods** (`src/mods.rs`: finds, unpacks and switches picture mods; must name them exactly as `rsx_picmods.h` does),
-  **Saves** (`src/saves.rs`: backups, restore, copy from another install) and **Updates** (update, repair, install
-  somewhere else).
+A folder with `.git` in it is never updated unless you pass `--force`. `--branch <name>` follows a branch instead of
+releases, for testing. Downloads use `curl.exe` and `tar.exe`, which are part of Windows.
 
-It finds the installed game in its own folder, or in the folder of the last install
-(`%LOCALAPPDATA%\inFamous PC\location.txt`). It never picks a git checkout by itself, and `update` refuses one, because
-that would overwrite a developer's edits. `--play` starts the game without a window.
+## Releasing
 
-Build it (maintainer, after `make-patches`):
+1. If anything changed that affects generated code (the tools in `ps3recomp/tools` or `infamous-recomp/tools`, `hand.patch`, the steps in
+   `infamous.toml`), run `make-patches` (see below) and commit the result. Otherwise every fresh install stops at
+   "generated file(s) do not match". A development folder doesn't show this, because its files already exist.
+2. Raise `[product].version` in `infamous.toml` and add its section to `CHANGELOG.md`.
+3. Tag the commit `v<version>` and push the tag. `.github/workflows/release.yml` builds everything and makes a **draft**.
+4. Install the game from the draft's Setup into an empty folder, then publish the draft. From then on launchers offer it.
 
-```bat
-installer\release.cmd
-installer\target\release\infamous-installer package --out "dist\inFamous.exe"
-```
+By hand: `infamous-installer package --out dist\Restrike-Setup.exe` puts everything a release needs into `dist`.
 
-`release.cmd` keeps the folder names of your PC out of the programs, and `package` refuses programs that contain them.
-`package` also refreshes `installer/bin/`, which updates use.
+## The setup program
+
+One page: the game (disc image or folder), where to install, and which free tools are missing. **Install** gets the
+tools with winget, unpacks the tree, copies the game out of a disc image and runs `infamous-installer install`.
+On an existing installation it repairs or updates and keeps saves and settings. It refuses a git checkout and an
+installation of another version of this port (one that updates from another repository).
 
 Disc images: `infamous-installer extract-iso --iso game.iso --out DIR [--dkey game.dkey]` is the
 same extractor on the command line. RPCS3 (`rpcs3 --decrypt`) unlocks EBOOT.BIN; the setup finds
@@ -108,7 +135,8 @@ rpcs3.exe in the usual places or asks for it.
 ## For the maintainer
 
 The patch set has to be created once on the development tree, and again whenever the
-maintained generated files change:
+maintained generated files change. Do it for the European version first, then for every other version in a tree whose
+`recompiled` and `assets` folders are that version's:
 
 ```bat
 infamous-installer make-patches --game "D:\Dumps\inFamous"

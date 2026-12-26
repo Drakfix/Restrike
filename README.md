@@ -1,6 +1,13 @@
-# Restrike
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="installer/brand/restrike-dark.svg">
+    <img src="installer/brand/restrike.svg" alt="Restrike" width="420">
+  </picture>
+</p>
 
-**inFamous (PlayStation 3, 2009) as a native Windows program, made for smooth and responsive play.**
+<p align="center"><b>inFamous (PlayStation 3, 2009) as a native Windows program, made for smooth and responsive play.</b></p>
+
+<p align="center"><img src="docs/images/launcher.png" alt="The Restrike launcher" width="820"></p>
 
 Restrike is a fork of [inFAMOUSreborn Tuned](https://github.com/dombom645/inFAMOUSreborn-tuned) by **dombom645**, which
 is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **whompay** and contributors.
@@ -9,13 +16,12 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 |---|---|
 | **whompay** and contributors | The port itself: the game running on a PC, its settings, trainer, keyboard and mouse support |
 | **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
-| **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement ([details](#what-restrike-adds)) |
+| **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement ([details](#what-restrike-adds)), and its own launcher, Setup and updates |
 
 **You need your own copy of the game**: the European disc (`BCES00220`) or the USA PlayStation Store version (`NPUA80480`).
 You build the game on your own PC from that copy. The game and its data files are not included here; the patches quote parts of its translated code.
 
-> **Work in progress.** Restrike has no ready-made download yet; for now it is installed from this repository
-> ([how](#install)).
+> **Work in progress.** The first release is not out yet ([how to install it anyway](#install)).
 >
 > Please report problems [here](https://github.com/Drakfix/Restrike/issues), not to dombom645 or whompay.
 
@@ -42,12 +48,24 @@ You build the game on your own PC from that copy. The game and its data files ar
 - **Hardly any black pictures with VSync off.** With two picture buffers 30% of our screenshots were completely black, with
   three it was 1 of 4,017. *Off by default: `PRESENT_BUFFERS=3`.*
 
+**A second version of the game**
+
+- **The USA PlayStation Store version works too,** besides the European disc. It is new and less tested
+  ([details](#which-copies-work)).
+
+**Launcher, Setup and updates**
+
+- **A launcher for mouse, keyboard and controller,** with the picture from your own copy of the game behind it. Settings,
+  mods and saves work as in Tuned and are based on dombom645's code.
+- **Setup on one page** that installs the free tools it needs.
+- **Updates that tell you what is new** and how long they take, and that you can undo.
+
 **Small fixes**
 
 - Controller dead zones and camera acceleration are kept: they were saved, but not read at the next start.
 - The FPS counter counts only frames that are really shown.
 
-All of this was measured on top of Tuned's commit `e37695a`. How each number was measured, and what did not work, is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
+The numbers above were measured on top of Tuned's commit `e37695a`. How each number was measured, and what did not work, is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 
 ### How it runs
 
@@ -64,7 +82,7 @@ The slowest 1% of the whole session was at 89 fps. The sewers were not part of i
 
 ### Planned
 
-- Our own launcher and Setup, and support for the USA version.
+- Support for the USA disc (`BCUS98119`). This has not been started.
 - SMAA anti-aliasing and an experimental ultrawide mode, both from our earlier version.
 - Later: Linux and Android. This has not been started.
 
@@ -98,43 +116,52 @@ Known problem: Tuned froze once in a long session, and the cause has not been fo
 
 ## Install
 
-Restrike has no release yet. Steps 1 to 3 are how it will work; until then use the way without the window below.
+The first release is not out yet; steps 1 to 3 are how it will work. Until then [build it from source](#building-the-programs).
 dombom645's own version is on [their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
 
-1. Download **inFamous.exe** and start it.
+1. Download **Restrike-Setup.exe** from [Releases](../../releases/latest) and start it.
    Windows may warn about an unknown publisher, because the program is not signed.
-2. Follow the pages: it checks for Python and the C++ build tools (and can install them for you), asks for your own
-   copy of the game (a disc image or a game folder) and where to install.
-3. It builds the game on your PC, which took about 8 minutes on the test PC and takes longer on slower ones. If something interrupts it, start it again and
-   it continues where it stopped.
+2. Choose your game ([which copies work](#which-copies-work)). Setup recognizes the version by itself.
+3. Press **Install**. Your PC then builds the game, which took about 9 minutes on a Ryzen 7 5800X3D and takes longer on slower
+   ones. If something interrupts it, start Setup again and it continues where it stopped.
 
-From then on **inFamous.exe** is the game's launcher: **Play**, **Settings**, **Mods**, **Saves** and
-**Updates**. An installation made with the original version's Setup is separate. Install this version into its own folder.
+<p align="center"><img src="docs/images/setup.png" alt="Restrike Setup" width="820"></p>
 
-Without the window: download this repository (**Code**, then **Download ZIP**), unpack it
-where the game should live and run
+Setup installs Python and Microsoft's C++ Build Tools for you if they are missing. An installation of Tuned or of the
+original version stays separate: Setup refuses its folder. You can copy its saves under **Saves** in the launcher.
 
-```bat
-installer\bin\infamous-installer.exe install --root . --game "D:\Dumps\inFamous"
-```
+### Which copies work
+
+| Version | Title ID | What to choose in Setup |
+|---|---|---|
+| European disc | `BCES00220` | The disc image (`.iso`, encrypted ones with their `.dkey`) or the folder that contains `PS3_GAME` |
+| USA, PlayStation Store | `NPUA80480` | The folder that contains `PS3_GAME`, or the installed game's folder (`dev_hdd0\game\NPUA80480` in RPCS3) |
+
+**The USA version is new.** It installs, loads a save and runs through the city as fast as the European one on the test PC.
+Missions, cutscenes, saving and the start of a new game have not been tried with it yet.
+
+Setup needs the game's program file unlocked (`EBOOT.elf`), or RPCS3 to unlock it. For the USA version this was only tried
+with a game that already had its `EBOOT.elf`. If Setup can't unlock yours, install the game and its license (`.rap`) in RPCS3,
+use **Utilities > Decrypt PS3 Binaries** there on `USRDIR\EBOOT.BIN`, and start Setup again.
+
+A game folder is used where it is and not copied, so keep it there. The USA disc (`BCUS98119`) and all other versions are
+refused, because each has a different program file.
+
+The two versions name their saves differently. **Saves** > **Copy from another install** converts them on the way. A European
+save has been loaded in the USA version; the other direction has not been tried in the game.
 
 ## Updating
 
-**Not tested with Restrike yet.** If an update goes wrong, download this repository again.
+Open **Updates and repair** in the launcher. It shows what the newest release brings, how much it downloads and roughly how
+long it takes. **Update now** downloads only the changed files and builds only what they affect. Until that has worked, the
+game you have stays playable, and afterwards you can go back to it on the same page.
 
-Open **Updates** in the launcher. It compares every file with this repository, downloads only what changed, regenerates
-the game code only if needed and recompiles only the affected parts. **Repair** on the same page checks the
-game code and builds what is missing or damaged again. `Update inFamous.cmd` in the install folder does the same as **Update now** without the window.
+**Repair** checks the game's files and builds what is missing or damaged. `Update Restrike.cmd` in the install folder does
+the same as **Update now** without the window.
 
 ## Requirements
 
-- Your own copy of inFamous, one of these:
-  - European disc (`BCES00220`), as a disc image or a game folder.
-  - USA PlayStation Store version (`NPUA80480`), as a decrypted game folder (the one with `PS3_GAME` in it). **This version is
-    new:** it installs, loads a save and runs through the city as fast as the European one on the test PC. Missions, cutscenes,
-    saving and the start of a new game have not been tried with it yet.
-
-  The installer recognizes which one you have. The USA disc (`BCUS98119`) and other versions do not work.
+- Your own copy of inFamous: the European disc or the USA PlayStation Store version ([which copies work](#which-copies-work)).
 - Windows 10 or 11 (64-bit) and a GPU with Direct3D 12 support.
 - A CPU with AVX2: Intel Core since 2013 or any AMD Ryzen. Many Pentium and Celeron models do not have it.
   On a CPU without AVX2 the installer builds a slower version by itself (it still needs SSE4.1). **That version is
@@ -175,26 +202,27 @@ Please read these as a rough guide, not as a promise:
 With 4 cores and 4 threads the frame rate was uneven, so a frame rate limit may feel better there. With all cores and
 a 60 fps limit the game kept about 4 of the 16 threads busy.
 
-## Building the installer
+## Building the programs
+
+You need [Rust](https://rustup.rs) for this.
 
 ```bat
 cd installer
 cargo build --release
+target\release\infamous-installer package --root .. --out ..\dist\Restrike-Setup.exe
 ```
 
-This makes `infamous-launch.exe` (the launcher, published as `inFamous.exe`) and `infamous-installer.exe` (the command-line
-tool behind it). `infamous-installer doctor` checks the requirements only. Finished steps are
-skipped when you run it again, so an interrupted install continues where it
-stopped. See [installer/README.md](installer/README.md) for every step and the
-maintainer commands.
+`dist\Restrike-Setup.exe` is then the same Setup a release has. Without a window,
+`target\release\infamous-installer --root .. --game "D:\Dumps\inFamous"` builds the game inside this folder.
+See [installer/README.md](installer/README.md) for every step and the maintainer commands.
 
 ## Playing
 
-Start **inFamous.exe** and press **Play**. Its **Settings** open into Video, Graphics, Controls and Game, saved to
-`settings.ini`; the same settings are in the game's pause menu under **Settings**.
+Start **Restrike** from the desktop or the Start menu and press **Play**. **Settings** open into Video, Graphics, Controls
+and Game, saved to `settings.ini`; the same settings are in the game's pause menu under **Settings**.
 **Saves** shows how far each save is, makes backups, restores them and copies saves from another install of this port.
 Saves that are replaced are backed up first. Backups are in `infamous-recomp\gamedata\save-backups`.
-`inFamous.exe --play` or `Play inFamous.cmd` starts the game straight away. The first start prepares the shaders,
+`Restrike.exe --play` or `Play Restrike.cmd` starts the game straight away. The first start prepares the shaders,
 so it takes a little longer. Controllers work as on the console, and keyboard and mouse are supported.
 
 **F10** opens the in-game trainer: God Mode, Infinite Energy, Refill Health,
@@ -213,14 +241,14 @@ of the city disappears after pressing **F4**, press it twice more.
 Mods for the PS3 game that replace pictures work here: other button prompts, a recoloured HUD, new clothes for Cole. You
 can recognise them by a `texture_patches` folder inside. They belong to their authors and are not included.
 
-1. Open **Mods** in the launcher, press **Add a mod...** and choose the file you downloaded.
+1. Open **Mods** in the launcher, press **Add a mod** and choose the file you downloaded, or drop it onto the window.
 2. Switch it on or off there and press **Play**.
 
-You can also unpack a mod yourself, into a folder of its own in `mods` in your inFamous install folder (**Open mods
+You can also unpack a mod yourself, into a folder of its own in `mods` in your Restrike folder (**Open mods
 folder** creates it), and press **Refresh**:
 
 ```
-inFamous\
+Restrike\
   mods\
     Some Mod\
       mod.json
@@ -248,57 +276,23 @@ Good to know:
 
 ## DLSS and FSR (optional)
 
-The game can use NVIDIA DLSS / DLAA or AMD FSR for upscaling, and AMD FSR frame generation.
-They are not included in the download because NVIDIA and AMD distribute their SDKs themselves,
-but both are free and take a few minutes to add. Only FSR 1.0 is built in and needs none of this.
+The game can use NVIDIA DLSS / DLAA or AMD FSR 3 for a better picture, and AMD FSR frame generation. FSR 1.0 is built in.
+The others belong to NVIDIA and AMD, so they are not part of the download. The launcher gets them for you:
 
-These steps come from the original project and have not been tested with this version's launcher yet.
+1. Open **Settings** > **Video** and press **Add** next to **NVIDIA DLSS** or **AMD FSR 3**.
+2. Accept the license. The launcher downloads only the files the game needs (60 or 84 MB) straight from NVIDIA's or AMD's own
+   GitHub page, checks them, and rebuilds the part of the game that uses them. That takes a few minutes.
+3. Choose what you want under **Upscaling**, there or in the game's own menu (pause, **Settings**, **Video**). Upscaling
+   changes right away. **Frame Generation** applies after a restart, and while it is on, so do resolution and upscaling.
 
-- **DLSS** needs an NVIDIA RTX graphics card.
-- **FSR** works on any modern GPU (NVIDIA, AMD or Intel). FSR 4 needs a Radeon RX 9000 card;
-  other cards get FSR 3.1 automatically.
+You can also tick them in Setup, so they are there from the start. **Remove** in the same place takes them out again. Updates
+keep them.
 
-**1. Download the SDK(s) you want.** You need the **source code**, not a Windows or Linux demo.
-On the page, click the green **Code** button, then **Download ZIP**. If you go through the
-Releases page instead, pick **Source code (zip)**, not the files with "demo" or "samples" in the name.
+- **DLSS and DLAA** need an NVIDIA RTX graphics card. The launcher offers them only if it finds one.
+- **FSR 3** works on any modern graphics card (NVIDIA, AMD or Intel). A Radeon RX 9000 card gets FSR 4 automatically.
 
-| For | Download | Rename the extracted folder to |
-|---|---|---|
-| DLSS / DLAA | [github.com/NVIDIA/DLSS](https://github.com/NVIDIA/DLSS) | `dlss-sdk` |
-| FSR and frame generation | [github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) | `fsr-sdk` |
-
-**2. Put the folder(s) in your inFamous install folder**, next to `infamous-recomp` and
-`ps3recomp`:
-
-```
-inFamous\
-  dlss-sdk\        <- contains include\ and lib\
-  fsr-sdk\         <- contains Kits\
-  infamous-recomp\
-  ps3recomp\
-  ...
-```
-
-Make sure you don't end up with a folder inside a folder (`dlss-sdk\DLSS-main\include`).
-`include` (DLSS) or `Kits` (FSR) must be directly inside.
-
-**3. Rebuild the game once.** Open a Command Prompt in the install folder and run:
-
-```bat
-type nul > .installer\update.pending
-"Update inFamous.cmd"
-```
-
-This rebuilds the game with the SDK(s), which takes a while. Any later update also picks them up
-automatically, so you only do this once.
-
-**4. Turn it on in game:** pause, then **Settings**, then the **Video** tab: **Upscaling** (DLAA, DLSS Quality /
-Balanced / Performance, FSR Native AA / Quality / Balanced / Performance) and **Frame
-Generation**. The same options are on the launcher's **Settings** page. Upscaling changes right away; frame
-generation applies after a restart, and while it is on, so do resolution and upscaling.
-
-If **Upscaling** only offers FSR 1.0, the build didn't find the SDK: check the folder names and
-layout from step 2, then repeat step 3.
+If you already put a `dlss-sdk` or `fsr-sdk` folder next to `infamous-recomp` by hand, that keeps working, and the launcher
+leaves that folder alone.
 
 ## How it works
 
@@ -306,7 +300,7 @@ layout from step 2, then repeat step 3.
 |---|---|
 | `ps3recomp` | The recompiler toolkit and runtime: PPU and SPU lifters, HLE system libraries, RSX on Direct3D 12, audio and input |
 | `infamous-recomp` | The inFamous-specific parts: program entry, game stubs and fixes, asset tools |
-| `installer` | The installer: reads the disc, regenerates the code from your game, applies `installer/base-patches`, runs this version's passes, builds |
+| `installer` | Launcher, Setup, updater and installer: reads the disc, regenerates the code from your game, applies `installer/base-patches`, runs this version's passes, builds |
 | `installer/infamous.toml` | Everything about the game and the port: pipeline steps, generated files, build and launch settings |
 | `installer/base-patches` | The original port's patches for the lifted code, and the hashes of its files |
 | `installer/generated.lock` | Hashes of the finished generated files |
@@ -315,7 +309,7 @@ layout from step 2, then repeat step 3.
 ## Credits
 
 - [dombom645](https://github.com/dombom645/inFAMOUSreborn-tuned), who made inFAMOUSreborn Tuned, the version Restrike
-  is built on, and allowed us to use it.
+  is built on (its launcher's settings, mods and saves are used here too), and allowed us to use it.
 - [whompay and the contributors of inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn), who made the port both versions are based on.
 - [ps3recomp](https://github.com/sp00nznet/ps3recomp) by sp00nznet and
   contributors (see [ps3recomp/CONTRIBUTORS.md](ps3recomp/CONTRIBUTORS.md)).

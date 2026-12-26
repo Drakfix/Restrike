@@ -622,8 +622,8 @@ pub fn export_files(m: &Manifest, root: &Path, skip_extra: &[String]) -> Result<
     let files: Vec<String> = files
         .into_iter()
         .filter(|f| {
-            // ".git" is a file in a linked worktree.
-            if f == ".git" || m.is_generated(f) {
+            // In a git worktree or submodule .git is a file, which SKIP_DIRS does not cover.
+            if m.is_generated(f) || f == ".git" || f.ends_with("/.git") {
                 return false;
             }
             util::any_match(&m.export_keep, f) || !util::any_match(&m.export_exclude, f)
@@ -666,4 +666,25 @@ pub fn export_tree(m: &Manifest, root: &Path, out: &Path) -> Result<(usize, u64)
         bytes += fs::metadata(&dst).map(|x| x.len()).unwrap_or(0);
     }
     Ok((files.len(), bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worktrees_git_file_is_never_exported() {
+        let d = std::env::temp_dir().join(format!("restrike-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        std::fs::create_dir_all(d.join(".github")).unwrap();
+        for f in [".git", "sub/.git", ".github/x.yml", ".gitignore", "a.txt"] {
+            std::fs::write(d.join(f), "x").unwrap();
+        }
+        let m = Manifest::parse(include_str!("../infamous.toml")).unwrap();
+        let mut files = export_files(&m, &d, &[]).unwrap();
+        files.sort();
+        assert_eq!(files, [".github/x.yml", ".gitignore", "a.txt"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

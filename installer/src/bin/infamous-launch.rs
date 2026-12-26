@@ -1,1478 +1,1053 @@
-//! `inFamous.exe`: one program for everything. Without an installed game it installs it (Welcome, Requirements,
-//! Your game, Install location, Installing); with one it is the launcher (Play, Settings, Mods, Saves, Updates).
-//! The work itself is in `infamous_installer::setup` and `infamous_installer::launch`.
+//! `Restrike.exe`: the launcher. Play, settings (the same ones as the in-game Settings menu), picture mods,
+//! saves, updates from the project's releases and repair. It starts the game the way `installer/launch.txt`
+//! says, without a console window.
 //!
-//! `inFamous.exe --play` starts the game straight away, without a window.
-//! Dev builds: `infamous-launch.exe --settings-only --cwd <dir> --exe <game exe>` shows the settings, saves
-//! `<dir>/settings.ini` and exits 0 on Play (the script starts the game itself), or 1 when the window is closed.
+//! `Restrike.exe --play` skips the window and starts the game straight away.
+//!
+//! Dev builds (infamous-recomp/play_pgo.cmd): `infamous-launch.exe --settings-only --cwd <dir> --exe <game exe>`
+//! shows only the settings, saves `<dir>/settings.ini` and exits 0 on Play (the script then starts the
+//! game itself), or exits 1 when the window is closed. Defaults come from the calling script's environment.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use eframe::egui::{self, Color32, RichText, Stroke};
-use infamous_installer::{icon as app_icon, launch, mods, saves, setup, util};
-use setup::{Check, GameInfo, GameProblem, GameSource, Installer, UpdateInfo};
+use eframe::egui::{self, pos2, vec2, Color32, Id, Key, Rect, RichText, Ui, ViewportCommand};
+use infamous_installer::launch::{self, Launch, State};
+use infamous_installer::manifest::{Addon, Manifest};
+use infamous_installer::setup::{self, Installer};
+use infamous_installer::ui::{self, Karma, Sign, BAD, MARGIN, MUTED, TEXT};
+use infamous_installer::{addons, mods, saves, update, util};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-// ---- look ------------------------------------------------------------------------------------
+const TUNED: &str = "https://github.com/dombom645/inFAMOUSreborn-tuned";
+const UPSTREAM: &str = "https://github.com/whompay/inFAMOUSreborn";
+const PS3RECOMP: &str = "https://github.com/sp00nznet/ps3recomp";
 
-const BG: Color32 = Color32::from_rgb(0x10, 0x13, 0x19);
-const SIDE: Color32 = Color32::from_rgb(0x0A, 0x0C, 0x10);
-const CARD: Color32 = Color32::from_rgb(0x18, 0x1D, 0x25);
-const CARD_EDGE: Color32 = Color32::from_rgb(0x26, 0x2D, 0x38);
-const TEXT: Color32 = Color32::from_rgb(0xE8, 0xEC, 0xF1);
-const MUTED: Color32 = Color32::from_rgb(0x8B, 0x95, 0xA3);
-const ACCENT: Color32 = Color32::from_rgb(0x3D, 0xA9, 0xFC);
-const ACCENT_HI: Color32 = Color32::from_rgb(0x6C, 0xC0, 0xFF);
-const OK: Color32 = Color32::from_rgb(0x3F, 0xB9, 0x50);
-const WARN: Color32 = Color32::from_rgb(0xE3, 0xA0, 0x08);
-const BAD: Color32 = Color32::from_rgb(0xF8, 0x51, 0x49);
-
-fn style(ctx: &egui::Context) {
-    let mut s = (*ctx.style()).clone();
-    use egui::{FontFamily::Proportional, FontId, TextStyle};
-    s.text_styles = [
-        (TextStyle::Heading, FontId::new(26.0, Proportional)),
-        (TextStyle::Body, FontId::new(15.0, Proportional)),
-        (TextStyle::Button, FontId::new(15.0, Proportional)),
-        (TextStyle::Small, FontId::new(12.5, Proportional)),
-        (
-            TextStyle::Monospace,
-            FontId::new(12.5, egui::FontFamily::Monospace),
-        ),
-    ]
-    .into();
-    s.spacing.item_spacing = egui::vec2(10.0, 10.0);
-    s.spacing.button_padding = egui::vec2(16.0, 8.0);
-    s.spacing.interact_size.y = 32.0;
-    let mut v = egui::Visuals::dark();
-    v.override_text_color = Some(TEXT);
-    v.panel_fill = BG;
-    v.window_fill = BG;
-    v.extreme_bg_color = Color32::from_rgb(0x0C, 0x0F, 0x14);
-    v.faint_bg_color = CARD;
-    v.hyperlink_color = ACCENT_HI;
-    v.selection.bg_fill = ACCENT.linear_multiply(0.6);
-    v.selection.stroke = Stroke::new(1.0_f32, ACCENT_HI);
-    let r = egui::Rounding::same(7.0);
-    for w in [
-        &mut v.widgets.noninteractive,
-        &mut v.widgets.inactive,
-        &mut v.widgets.hovered,
-        &mut v.widgets.active,
-        &mut v.widgets.open,
-    ] {
-        w.rounding = r;
-    }
-    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0x22, 0x28, 0x32);
-    v.widgets.inactive.bg_fill = Color32::from_rgb(0x22, 0x28, 0x32);
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, CARD_EDGE);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x2B, 0x33, 0x40);
-    v.widgets.hovered.bg_fill = Color32::from_rgb(0x2B, 0x33, 0x40);
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT.linear_multiply(0.7));
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x33, 0x3C, 0x4A);
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, CARD_EDGE);
-    v.widgets.active.fg_stroke = Stroke::new(2.0_f32, Color32::WHITE);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
-    s.visuals = v;
-    // Windows in light mode would otherwise swap in egui's light theme.
-    ctx.set_theme(egui::ThemePreference::Dark);
-    ctx.set_style_of(egui::Theme::Dark, s.clone());
-    ctx.set_style_of(egui::Theme::Light, s);
-}
-
-fn primary(text: &str) -> egui::Button<'static> {
-    egui::Button::new(
-        RichText::new(text)
-            .color(Color32::from_rgb(0x05, 0x10, 0x1C))
-            .strong()
-            .size(15.5),
-    )
-    .fill(ACCENT)
-    .min_size(egui::vec2(120.0, 38.0))
-    .rounding(8.0_f32)
-}
-
-fn secondary(text: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text).size(15.0))
-        .min_size(egui::vec2(100.0, 38.0))
-        .rounding(8.0_f32)
-}
-
-fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::none()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0_f32, CARD_EDGE))
-        .rounding(10.0_f32)
-        .inner_margin(egui::Margin::symmetric(18.0, 14.0))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui)
-        })
-        .inner
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Icon {
-    Ok,
-    Bad,
-    Warn,
-    Busy,
-    Dot,
-}
-
-fn icon(ui: &mut egui::Ui, kind: Icon) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-    let c = rect.center();
-    let p = ui.painter();
-    match kind {
-        Icon::Busy => {
-            egui::Spinner::new()
-                .size(18.0)
-                .color(ACCENT)
-                .paint_at(ui, rect.shrink(2.0));
-        }
-        Icon::Ok => {
-            p.circle_filled(c, 10.0, OK);
-            let s = Stroke::new(2.4_f32, Color32::WHITE);
-            p.line_segment([c + egui::vec2(-4.5, 0.5), c + egui::vec2(-1.2, 3.8)], s);
-            p.line_segment([c + egui::vec2(-1.2, 3.8), c + egui::vec2(5.0, -3.5)], s);
-        }
-        Icon::Bad => {
-            p.circle_filled(c, 10.0, BAD);
-            let s = Stroke::new(2.4_f32, Color32::WHITE);
-            p.line_segment([c + egui::vec2(-4.0, -4.0), c + egui::vec2(4.0, 4.0)], s);
-            p.line_segment([c + egui::vec2(4.0, -4.0), c + egui::vec2(-4.0, 4.0)], s);
-        }
-        Icon::Warn => {
-            p.circle_filled(c, 10.0, WARN);
-            let s = Stroke::new(2.6_f32, Color32::from_rgb(0x20, 0x16, 0x00));
-            p.line_segment([c + egui::vec2(0.0, -5.0), c + egui::vec2(0.0, 1.5)], s);
-            p.circle_filled(
-                c + egui::vec2(0.0, 5.0),
-                1.5,
-                Color32::from_rgb(0x20, 0x16, 0x00),
-            );
-        }
-        Icon::Dot => {
-            p.circle_stroke(c, 9.0, Stroke::new(1.5_f32, MUTED));
-        }
-    }
-}
-
-/// An on/off switch; true when it was clicked.
-fn switch(ui: &mut egui::Ui, on: bool, label: &str) -> bool {
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(46.0, 24.0), egui::Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
-    let t = ui.ctx().animate_bool_responsive(r.id, on);
-    let p = ui.painter();
-    let off = Color32::from_rgb(0x33, 0x3C, 0x4A);
-    p.rect_filled(rect, 12.0_f32, if on { ACCENT } else { off });
-    if r.hovered() || r.has_focus() {
-        p.rect_stroke(rect, 12.0_f32, Stroke::new(1.0_f32, ACCENT_HI));
-    }
-    let x = egui::lerp(rect.left() + 12.0..=rect.right() - 12.0, t);
-    p.circle_filled(egui::pos2(x, rect.center().y), 8.5, Color32::WHITE);
-    r.clicked()
-}
-
-/// The zig-zag bolt, in a `size` box at `origin`.
-fn bolt_points(origin: egui::Pos2, size: f32) -> Vec<egui::Pos2> {
-    [(0.64, 0.04), (0.28, 0.52), (0.62, 0.47), (0.34, 0.96)]
-        .iter()
-        .map(|&(x, y)| origin + egui::vec2(x * size, y * size))
-        .collect()
-}
-
-fn window_icon() -> egui::IconData {
-    egui::IconData {
-        rgba: app_icon::bolt_rgba(64),
-        width: 64,
-        height: 64,
-    }
-}
-
-// ---- state -----------------------------------------------------------------------------------
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
-    // the launcher
     Home,
     Settings,
     Mods,
     Saves,
-    Manage,
-    // installing
-    Welcome,
-    Requirements,
-    Game,
-    Location,
-    Installing,
+    Updates,
+    About,
 }
 
-const MENU: [(Page, &str); 5] = [
-    (Page::Home, "Play"),
+const PAGES: [(Page, &str); 6] = [
+    (Page::Home, "Home"),
     (Page::Settings, "Settings"),
     (Page::Mods, "Mods"),
     (Page::Saves, "Saves"),
-    (Page::Manage, "Updates"),
+    (Page::Updates, "Updates and repair"),
+    (Page::About, "About"),
 ];
 
-const PAGES: [(Page, &str); 5] = [
-    (Page::Welcome, "Welcome"),
-    (Page::Requirements, "Requirements"),
-    (Page::Game, "Your game"),
-    (Page::Location, "Install location"),
-    (Page::Installing, "Installing"),
-];
-
-#[derive(Clone)]
-enum GameState {
-    None,
-    Checking,
-    Ok(GameInfo),
-    Problem(GameProblem),
+/// `installer/launcher.ini`: what the launcher itself remembers.
+struct Prefs {
+    path: PathBuf,
+    karma: Karma,
+    check_updates: bool,
 }
 
-#[derive(Clone)]
-enum UpdState {
-    Checking,
-    Done(Result<UpdateInfo, String>),
+impl Prefs {
+    fn load(root: &Path) -> Prefs {
+        let mut p = Prefs {
+            path: root.join("installer").join("launcher.ini"),
+            karma: Karma::default(),
+            check_updates: true,
+        };
+        for l in std::fs::read_to_string(&p.path).unwrap_or_default().lines() {
+            match l.split_once('=') {
+                Some(("karma", v)) => p.karma = Karma::from_key(v),
+                Some(("check_updates", v)) => p.check_updates = v.trim() != "0",
+                _ => {}
+            }
+        }
+        p
+    }
+    fn save(&self) {
+        let _ = std::fs::write(
+            &self.path,
+            format!(
+                "karma={}\ncheck_updates={}\n",
+                self.karma.key(),
+                self.check_updates as u8
+            ),
+        );
+    }
 }
 
-/// Mods being unpacked in the background.
-enum ModsJob {
+#[derive(Clone, Default)]
+enum Upd {
+    #[default]
     Idle,
-    Busy,
-    Done(Result<String, String>),
+    Checking,
+    /// The project has not published a release yet.
+    None,
+    Current,
+    Newer {
+        release: update::Release,
+        /// What it means for this PC, once the file lists were compared.
+        work: Option<(usize, u64, update::Effort)>,
+    },
+    Failed(String),
 }
 
-struct Reqs {
-    python: Check,
-    tools: Check,
-    log: Vec<String>,
+#[derive(Clone, PartialEq, Eq)]
+enum Job {
+    Update,
+    Repair,
+    /// Download an add-on (its id) and build it in, or take it out again.
+    Add(String),
+    Remove(String),
 }
 
-/// What the Saves page shows; looked up when it opens and after every change.
+/// Result of a small action, for `App::note`.
+type Note = (bool, String);
+
+/// What the Saves page shows, read once.
 struct SavesPage {
     saves: Vec<saves::Save>,
     backups: Vec<saves::Backup>,
-    /// Asked once more before saves are replaced: from where, and what this is.
+    /// Asking: put the saves of this folder in place? With its description.
     confirm: Option<(PathBuf, String)>,
 }
 
-struct App {
-    page: Page,
-    /// The open sub-tab of Settings.
-    tab: usize,
-    source: Option<setup::Source>,
-    payload_bytes: u64,
-    load_error: Option<String>,
-    title: String,
-    title_ids: Vec<String>,
-    link_name: String,
-    update_repo: Option<String>,
-    update_branch: String,
-    repaint: Arc<dyn Fn() + Send + Sync>,
-
-    reqs: Arc<Mutex<Reqs>>,
-    show_req_log: bool,
-
-    game: Option<GameSource>,
-    game_state: Arc<Mutex<(u64, GameState)>>,
-    game_gen: u64,
-    rpcs3: Option<PathBuf>,
-    rpcs3_searched: bool,
-
-    location: String,
-    desktop: bool,
-    start_menu: bool,
-
-    installer: Option<Installer>,
-    show_log: bool,
-    confirm_cancel: bool,
-
-    /// An existing installation found at the default location (or picked), offered for updating.
-    existing: Option<PathBuf>,
-    upd: Arc<Mutex<(u64, UpdState)>>,
-    upd_gen: u64,
-    updating: bool,
-    repairing: bool,
-
-    /// The installed game this window starts, and its settings.
-    home: Option<PathBuf>,
-    game_settings: Option<launch::State>,
-    features: Arc<Mutex<Option<launch::Features>>>,
-    home_error: Option<String>,
-    /// What is in the mods folder; looked up when the Mods page opens and by Refresh.
-    mods: Option<mods::Found>,
-    mods_note: Option<Result<String, String>>,
-    mods_job: Arc<Mutex<ModsJob>>,
-    saves: Option<SavesPage>,
-    saves_note: Option<Result<String, String>>,
-    /// The question or the answer is at the top of the page.
-    saves_top: bool,
-    /// Shown under the title once after an install, update or repair.
-    notice: Option<String>,
-    settings_only: bool,
+/// Mods being unpacked on their own thread.
+#[derive(Default)]
+enum ModsJob {
+    #[default]
+    Idle,
+    Busy,
+    Done(Note),
 }
 
-/// What the program was started for.
-enum Start {
-    /// The launcher if a game is installed, else the installer.
-    Normal,
-    /// `--settings-only`
-    Settings(launch::Launch),
+struct App {
+    root: PathBuf,
+    state: State,
+    manifest: Option<Manifest>,
+    /// The version that starts when Play is pressed.
+    version: String,
+    prefs: Prefs,
+    page: Page,
+    tab: usize,
+    art: ui::Art,
+    strike: ui::Strike,
+    pad: ui::Pad,
+    upd: Arc<Mutex<Upd>>,
+    dev: bool,
+    pending: bool,
+    previous: Option<update::Previous>,
+    job: Option<(Job, Installer)>,
+    /// The finished job's result was taken over (launch.txt, version, features).
+    settled: bool,
+    show_log: bool,
+    ask_close: bool,
+    /// Result of the last small action (saved, copied, failed), shown where it happened.
+    note: Option<Note>,
+    mods: Option<mods::Found>,
+    mods_job: Arc<Mutex<ModsJob>>,
+    saves: Option<SavesPage>,
+    features: Arc<Mutex<Option<launch::Features>>>,
+    /// Settings asks: add this (its id)?
+    adding: Option<String>,
+    cards: Vec<String>,
+    /// `--settings-only`: Play was pressed.
+    accepted: Arc<Mutex<bool>>,
+    focus_big: bool,
+    #[cfg(feature = "shots")]
+    frames: u32,
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
-        style(&cc.egui_ctx);
-        let ctx = cc.egui_ctx.clone();
-        let repaint: Arc<dyn Fn() + Send + Sync> = Arc::new(move || ctx.request_repaint());
-        let setup_exe = std::env::current_exe().unwrap_or_default();
+    fn new(cc: &eframe::CreationContext<'_>, state: State, accepted: Arc<Mutex<bool>>) -> App {
+        let ctx = &cc.egui_ctx;
+        ui::install(ctx);
+        let root = state.launch.root.clone();
+        let manifest = Manifest::load(&root.join("installer").join("infamous.toml")).ok();
+        let settings_only = state.launch.settings_only;
+        let mut art = ui::Art::default();
+        if let Some(p) = state.launch.disc_art() {
+            art.load(ctx, move || std::fs::read(p).ok());
+        }
+        let mut strike = ui::Strike::default();
+        strike.fire();
+
         let mut app = App {
-            page: Page::Welcome,
+            prefs: Prefs::load(&root),
+            dev: update::is_dev_checkout(&root),
+            pending: update::pending_path(&root).is_file(),
+            previous: update::previous(&root),
+            version: String::new(),
+            page: if settings_only {
+                Page::Settings
+            } else {
+                Page::Home
+            },
             tab: 0,
-            source: None,
-            payload_bytes: 0,
-            load_error: None,
-            title: "inFamous".into(),
-            title_ids: vec!["BCES00220".into()],
-            link_name: "Infamous (Europe) (Fr,De,Es,It,Nl)".into(),
-            update_repo: None,
-            update_branch: "main".into(),
-            repaint,
-            reqs: Arc::new(Mutex::new(Reqs {
-                python: Check::Unknown,
-                tools: Check::Unknown,
-                log: Vec::new(),
-            })),
-            show_req_log: false,
-            game: None,
-            game_state: Arc::new(Mutex::new((0, GameState::None))),
-            game_gen: 0,
-            rpcs3: None,
-            rpcs3_searched: false,
-            location: String::new(),
-            desktop: true,
-            start_menu: true,
-            installer: None,
+            art,
+            strike,
+            pad: ui::Pad::start(ctx),
+            upd: Default::default(),
+            job: None,
+            settled: true,
             show_log: false,
-            confirm_cancel: false,
-            existing: None,
-            upd: Arc::new(Mutex::new((0, UpdState::Checking))),
-            upd_gen: 0,
-            updating: false,
-            repairing: false,
-            home: None,
-            game_settings: None,
-            features: Arc::new(Mutex::new(None)),
-            home_error: None,
+            ask_close: false,
+            note: None,
             mods: None,
-            mods_note: None,
-            mods_job: Arc::new(Mutex::new(ModsJob::Idle)),
+            mods_job: Default::default(),
             saves: None,
-            saves_note: None,
-            saves_top: false,
-            notice: None,
-            settings_only: false,
+            features: Default::default(),
+            adding: None,
+            cards: addons::graphics_cards(),
+            accepted,
+            focus_big: true,
+            root,
+            state,
+            manifest,
+            #[cfg(feature = "shots")]
+            frames: 0,
         };
-        if let Start::Settings(l) = start {
-            app.settings_only = true;
-            app.set_launch(l);
-            app.page = Page::Settings;
-            return app;
+        if app.state.features.is_none() {
+            app.scan_features(ctx);
         }
-        match setup::find_source(&setup_exe) {
-            Ok(info) => {
-                app.payload_bytes = info.bytes;
-                app.title = info.manifest.game_title.clone();
-                app.title_ids = info.manifest.title_ids.clone();
-                app.update_repo = info.manifest.update_repo.clone();
-                app.update_branch = info.manifest.update_branch.clone();
-                if let Some(l) = info.manifest.link_name.clone() {
-                    app.link_name = l;
-                }
-                app.source = Some(info.source);
-            }
-            Err(e) => app.load_error = Some(e),
+        app.refresh_version();
+        if app.prefs.check_updates && !settings_only {
+            app.check_updates(ctx);
         }
-        app.location = util::path_str(&setup::default_location(
-            &app.title,
-            app.update_repo.as_deref(),
-        ));
-        app.check_reqs();
-        if let Some(dir) = setup::installed_location(&app.title, app.update_repo.as_deref()) {
-            app.open_home(dir);
-        }
-        // For screenshots / testing: open on a given page.
-        if let Ok(pg) = std::env::var("INFAMOUS_SETUP_PAGE") {
-            app.page = match pg.as_str() {
-                "home" => Page::Home,
-                "settings" => Page::Settings,
-                "mods" => Page::Mods,
-                "saves" => Page::Saves,
-                "manage" => Page::Manage,
-                "requirements" => Page::Requirements,
-                "game" => Page::Game,
-                "location" => Page::Location,
-                _ => Page::Welcome,
-            };
-            if let Ok(g) = std::env::var("INFAMOUS_SETUP_GAME") {
-                let p = PathBuf::from(g);
-                app.set_game(if p.is_dir() {
-                    GameSource::Folder(p)
-                } else {
-                    GameSource::Iso { path: p, key: None }
-                });
-            }
-        }
+        #[cfg(feature = "shots")]
+        app.pose();
         app
     }
 
-    /// Show the launcher for the game installed in `dir`.
-    fn open_home(&mut self, dir: PathBuf) {
-        self.location = util::path_str(&dir);
-        self.home_error = None;
-        self.game_settings = None;
-        self.mods = None;
-        self.mods_note = None;
-        self.saves = None;
-        self.saves_note = None;
-        match launch::Launch::load(&dir) {
-            Ok(l) if l.exe.is_file() => self.set_launch(l),
-            Ok(l) => self.home_error = Some(format!("{} is missing.", l.exe.display())),
-            Err(e) => self.home_error = Some(e),
+    /// Pictures of a given page: RESTRIKE_PAGE, RESTRIKE_TAB, RESTRIKE_KARMA, RESTRIKE_UPD.
+    #[cfg(feature = "shots")]
+    fn pose(&mut self) {
+        let v = |k: &str| std::env::var(k).unwrap_or_default();
+        if let Some((p, _)) = PAGES
+            .iter()
+            .find(|(p, _)| format!("{p:?}").eq_ignore_ascii_case(&v("RESTRIKE_PAGE")))
+        {
+            self.page = *p;
         }
-        self.find_existing(dir.clone());
-        self.home = Some(dir);
-        self.updating = false;
-        self.page = Page::Home;
+        self.tab = v("RESTRIKE_TAB").parse().unwrap_or(0);
+        if !v("RESTRIKE_KARMA").is_empty() {
+            self.prefs.karma = Karma::from_key(&v("RESTRIKE_KARMA"));
+        }
+        if v("RESTRIKE_UPD") == "newer" {
+            self.dev = false;
+            self.upd = Arc::new(Mutex::new(Upd::Newer {
+                release: update::Release {
+                    tag: "v9.9.9".into(),
+                    version: "9.9.9".into(),
+                    title: "Sample release (design preview)".into(),
+                    notes: "## Sample notes\n- A first point that explains one change\n- A second point, long enough to need more than a single line in this window, so wrapping can be judged\n- **Bold** and `code` lose their marks\n\nA closing sentence.".into(),
+                    date: "2026-12-24".into(),
+                    assets: vec![],
+                },
+                work: Some((14, 3_400_000, update::Effort::Minutes)),
+            }));
+        }
     }
 
-    fn set_launch(&mut self, l: launch::Launch) {
-        let (exe, cache) = (l.exe.clone(), l.cache_path());
-        let st = launch::State::new(l);
-        *self.features.lock().unwrap() = None;
-        if st.features.is_none() {
-            // Which upscalers this build has is only known after a look through the game's exe.
-            let (out, rp) = (self.features.clone(), self.repaint.clone());
-            std::thread::spawn(move || {
-                let f = launch::scan_features(&exe, &cache);
-                *out.lock().unwrap() = Some(f);
-                rp();
-            });
+    /// Does this build have DLSS / FSR? Reads the whole program file, so on its own thread.
+    fn scan_features(&self, ctx: &egui::Context) {
+        let (exe, cache) = (
+            self.state.launch.exe.clone(),
+            self.state.launch.cache_path(),
+        );
+        if !exe.is_file() {
+            return;
         }
-        self.game_settings = Some(st);
+        let (slot, ctx) = (self.features.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            *slot.lock().unwrap() = Some(launch::scan_features(&exe, &cache));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Another launch.txt: another version, so perhaps other defaults.
+    fn take(&mut self, l: Launch) {
+        let features = self.state.features;
+        self.state = State::new(l);
+        if let (None, Some(f)) = (self.state.features, features) {
+            self.state.set_features(f);
+        }
+    }
+
+    fn product(&self) -> &str {
+        self.manifest
+            .as_ref()
+            .map(|m| m.product.as_str())
+            .unwrap_or("Restrike")
+    }
+
+    fn refresh_version(&mut self) {
+        self.previous = update::previous(&self.root);
+        self.pending = update::pending_path(&self.root).is_file();
+        self.version = match &self.previous {
+            Some(p) if p.active => p.version.clone(),
+            _ => update::built_version(&self.root)
+                .or_else(|| self.manifest.as_ref().map(|m| m.version.clone()))
+                .unwrap_or_default(),
+        };
+    }
+
+    fn busy(&self) -> bool {
+        self.job
+            .as_ref()
+            .is_some_and(|(_, j)| j.progress.lock().unwrap().done.is_none())
+    }
+
+    fn update_waiting(&self) -> bool {
+        self.pending || matches!(&*self.upd.lock().unwrap(), Upd::Newer { .. })
+    }
+
+    fn check_updates(&mut self, ctx: &egui::Context) {
+        let Some(m) = self.manifest.clone().filter(|_| !self.dev) else {
+            return;
+        };
+        *self.upd.lock().unwrap() = Upd::Checking;
+        let (slot, ctx, root) = (self.upd.clone(), ctx.clone(), self.root.clone());
+        std::thread::spawn(move || {
+            let set = |u: Upd| {
+                *slot.lock().unwrap() = u;
+                ctx.request_repaint();
+            };
+            let found = update::Remote::new(&m, None, None)
+                .and_then(|r| Ok((update::latest_release(&r)?, r)));
+            match found {
+                Err(_) => set(Upd::Failed(
+                    "GitHub could not be reached. Check the internet connection and try again."
+                        .into(),
+                )),
+                Ok((None, _)) => set(Upd::None),
+                Ok((Some(rel), _)) if !update::is_newer(&rel.version, &m.version) => {
+                    set(Upd::Current)
+                }
+                Ok((Some(rel), mut remote)) => {
+                    remote.branch = rel.tag.clone();
+                    set(Upd::Newer {
+                        release: rel.clone(),
+                        work: None,
+                    });
+                    if let Ok(p) = update::plan(&root, &m, &remote) {
+                        set(Upd::Newer {
+                            release: rel,
+                            work: Some((p.fetch.len(), p.download_bytes(), update::effort(&p))),
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    fn start_job(&mut self, job: Job, ctx: &egui::Context) {
+        self.go(Page::Updates);
+        if saves::running(&self.state.launch.exe) {
+            self.job = None;
+            self.note = Some((false, "The game is running. Close it first.".into()));
+            return;
+        }
+        let args: &[&str] = match &job {
+            Job::Update => &["update"],
+            Job::Repair => &["install", "-y"],
+            Job::Add(id) => &["install", "-y", "--add", id],
+            Job::Remove(id) => &["install", "-y", "--remove", id],
+        };
+        let args = args.iter().map(|a| a.to_string()).collect();
+        let c = ctx.clone();
+        self.job = Some((
+            job,
+            Installer::start_cli(
+                self.root.clone(),
+                args,
+                Arc::new(move || c.request_repaint()),
+            ),
+        ));
+        self.settled = false;
+        self.show_log = false;
+        self.note = None;
     }
 
     fn play(&mut self, ctx: &egui::Context) {
-        let Some(s) = &mut self.game_settings else {
+        if self.busy() {
             return;
-        };
-        match s.play() {
-            Ok(()) if self.settings_only => std::process::exit(0),
-            Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            Err(e) => self.home_error = Some(e),
         }
-    }
-
-    /// Run the installer over the existing install again: it checks every file and redoes what is missing.
-    fn repair(&mut self) {
-        let (Some(dir), Some(source)) = (self.home.clone(), self.source.clone()) else {
+        // a picture never starts the game
+        #[cfg(feature = "shots")]
+        if std::env::var("RESTRIKE_SHOT").is_ok() {
             return;
-        };
-        let opts = setup::InstallOpts {
-            source,
-            game: GameSource::Folder(dir.join(&self.link_name)),
-            location: dir,
-            rpcs3: setup::find_rpcs3(),
-            desktop_shortcut: false,
-            start_menu: false,
-            game_title: self.title.clone(),
-            link_name: self.link_name.clone(),
-        };
-        self.installer = Some(Installer::start(opts, self.repaint.clone()));
-        self.repairing = true;
-        self.updating = false;
-        self.confirm_cancel = false;
-        self.show_log = false;
-        self.page = Page::Installing;
-    }
-
-    /// Remember `dir` if it holds an installation and ask its installer whether GitHub has an update.
-    fn find_existing(&mut self, dir: PathBuf) -> bool {
-        if !setup::is_installed(&dir) {
-            return false;
         }
-        self.existing = Some(dir.clone());
-        self.upd_gen += 1;
-        let gen = self.upd_gen;
-        *self.upd.lock().unwrap() = (gen, UpdState::Checking);
-        let (st, repaint) = (self.upd.clone(), self.repaint.clone());
-        let update_repo = self.update_repo.clone();
-        let update_branch = self.update_branch.clone();
-        std::thread::spawn(move || {
-            let r = setup::check_update(&dir, update_repo.as_deref(), &update_branch);
-            let mut g = st.lock().unwrap();
-            if g.0 == gen {
-                g.1 = UpdState::Done(r);
+        match self.state.play() {
+            Ok(()) => {
+                *self.accepted.lock().unwrap() = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
             }
-            drop(g);
-            repaint();
-        });
-        true
+            Err(e) => {
+                self.note = Some((false, e.replace("\n\n", " ")));
+                self.page = Page::Home;
+            }
+        }
     }
 
-    fn start_update(&mut self) {
-        let Some(dir) = self.existing.clone() else {
-            return;
-        };
-        let Some(source) = self.source.clone() else {
-            return;
-        };
-        self.location = util::path_str(&dir);
-        self.installer = Some(Installer::start_update(
-            dir,
-            self.title.clone(),
-            source,
-            self.update_repo.clone(),
-            self.update_branch.clone(),
-            self.repaint.clone(),
-        ));
-        self.updating = true;
-        self.repairing = false;
-        self.confirm_cancel = false;
-        self.show_log = false;
-        self.page = Page::Installing;
+    /// After an update: the new launcher takes over.
+    fn restart(&mut self, ctx: &egui::Context) {
+        let exe = self.root.join(format!("{}.exe", self.product()));
+        match std::process::Command::new(&exe)
+            .current_dir(&self.root)
+            .spawn()
+        {
+            Ok(_) => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Err(e) => self.note = Some((false, format!("Could not start {}: {e}", exe.display()))),
+        }
     }
 
-    fn update_card(&mut self, ui: &mut egui::Ui) {
-        let Some(dir) = self.existing.clone() else {
-            return;
-        };
-        let st = self.upd.lock().unwrap().1.clone();
-        let mut do_update = false;
-        let mut recheck = false;
-        card(ui, |ui| {
-            ui.horizontal(|ui| {
-                icon(
-                    ui,
-                    match &st {
-                        UpdState::Checking => Icon::Busy,
-                        UpdState::Done(Ok(i)) if i.available => Icon::Warn,
-                        UpdState::Done(Ok(_)) => Icon::Ok,
-                        UpdState::Done(Err(_)) => Icon::Bad,
-                    },
+    fn go(&mut self, p: Page) {
+        if self.page != p {
+            self.page = p;
+            self.note = None;
+            self.adding = None;
+            // what is on the disk may have changed meanwhile
+            self.mods = None;
+            self.saves = None;
+        }
+    }
+
+    fn show_note(&self, ui: &mut Ui) {
+        if let Some((ok, t)) = &self.note {
+            ui.horizontal_top(|ui| {
+                ui::sign(ui, if *ok { Sign::Good } else { Sign::Bad });
+                ui.add(
+                    egui::Label::new(RichText::new(t).color(if *ok { TEXT } else { BAD }))
+                        .wrap()
+                        .selectable(true),
                 );
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(
-                        RichText::new(format!(
-                            "{} is installed in {}",
-                            self.title,
-                            util::path_str(&dir)
-                        ))
-                        .strong(),
-                    );
-                    let (text, color) = match &st {
-                        UpdState::Checking => {
-                            ("Checking GitHub for a newer version...".to_string(), MUTED)
-                        }
-                        UpdState::Done(Ok(i)) if i.available && i.files > 0 => (
-                            format!(
-                                "An update is available (version {}): {} changed file(s), {}.",
-                                i.version,
-                                i.files,
-                                util::human_bytes(i.bytes)
-                            ),
-                            ACCENT_HI,
-                        ),
-                        UpdState::Done(Ok(i)) if i.available => (
-                            "The last update did not finish; Update finishes it.".to_string(),
-                            ACCENT_HI,
-                        ),
-                        UpdState::Done(Ok(i)) => {
-                            (format!("Up to date (version {}).", i.version), OK)
-                        }
-                        UpdState::Done(Err(e)) => (e.clone(), BAD),
-                    };
-                    ui.label(RichText::new(text).small().color(color));
-                });
             });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let can = !matches!(st, UpdState::Checking);
-                if ui.add_enabled(can, primary("Update now")).on_hover_text("Download only the files that changed on GitHub, then rebuild what they affect.").clicked() {
-                    do_update = true;
-                }
-                if ui.add_enabled(can, secondary("Check again")).clicked() {
-                    recheck = true;
-                }
-            });
-        });
-        if do_update {
-            self.start_update();
-        } else if recheck {
-            self.find_existing(dir);
         }
     }
 
-    fn check_reqs(&self) {
-        {
-            let mut r = self.reqs.lock().unwrap();
-            r.python = Check::Checking;
-            r.tools = Check::Checking;
-        }
-        let (reqs, rp) = (self.reqs.clone(), self.repaint.clone());
-        std::thread::spawn(move || {
-            setup::refresh_path();
-            let py = setup::check_python();
-            reqs.lock().unwrap().python = py;
-            rp();
-            let t = setup::check_build_tools();
-            reqs.lock().unwrap().tools = t;
-            rp();
-        });
-    }
+    // ---- left column ---------------------------------------------------------------------
 
-    fn install_req(&self, python: bool) {
-        {
-            let mut r = self.reqs.lock().unwrap();
-            let msg = if python {
-                "Installing Python..."
-            } else {
-                "Installing the C++ build tools (a few GB; this can take a while)..."
-            };
-            if python {
-                r.python = Check::Installing(msg.into());
-            } else {
-                r.tools = Check::Installing(msg.into());
-            }
-        }
-        let (reqs, rp) = (self.reqs.clone(), self.repaint.clone());
-        std::thread::spawn(move || {
-            let log = {
-                let reqs = reqs.clone();
-                let rp = rp.clone();
-                move |l: String| {
-                    reqs.lock().unwrap().log.push(l);
-                    rp();
-                }
-            };
-            let r = if python {
-                setup::install_python(&log)
-            } else {
-                setup::install_build_tools(&log)
-            };
-            let state = match r {
-                Ok(()) => {
-                    if python {
-                        setup::check_python()
-                    } else {
-                        setup::check_build_tools()
-                    }
-                }
-                Err(e) => Check::Missing(e),
-            };
-            let mut g = reqs.lock().unwrap();
-            if python {
-                g.python = state;
-            } else {
-                g.tools = state;
-            }
-            drop(g);
-            rp();
-        });
-    }
-
-    fn set_game(&mut self, src: GameSource) {
-        self.game = Some(src.clone());
-        self.game_gen += 1;
-        let gen = self.game_gen;
-        *self.game_state.lock().unwrap() = (gen, GameState::Checking);
-        let (st, rp, ids) = (
-            self.game_state.clone(),
-            self.repaint.clone(),
-            self.title_ids.clone(),
+    fn column(&mut self, ui: &mut Ui, r: Rect) {
+        let a = ui::accent(ui.ctx());
+        let x = r.left() + MARGIN;
+        ui::wordmark(ui.painter(), pos2(x, r.top() + 52.0), 36.0, TEXT, a);
+        ui.painter().text(
+            pos2(x, r.top() + 104.0),
+            egui::Align2::LEFT_TOP,
+            "An unofficial PC port of inFAMOUS",
+            ui::body(13.0),
+            MUTED,
         );
-        std::thread::spawn(move || {
-            let r = match setup::check_game(&src, &ids) {
-                Ok(i) => GameState::Ok(i),
-                Err(p) => GameState::Problem(p),
-            };
-            let mut g = st.lock().unwrap();
-            if g.0 == gen {
-                g.1 = r;
+        let mut y = r.top() + 156.0;
+        let settings_only = self.state.launch.settings_only;
+        for (p, name) in PAGES {
+            if settings_only && p != Page::Settings {
+                continue;
             }
-            drop(g);
-            rp();
-        });
-    }
-
-    fn game_info(&self) -> Option<GameInfo> {
-        match &self.game_state.lock().unwrap().1 {
-            GameState::Ok(i) => Some(i.clone()),
-            _ => None,
-        }
-    }
-
-    fn location_problem(&self) -> Option<String> {
-        let dir = Path::new(self.location.trim());
-        setup::location_problem(dir, self.update_repo.as_deref())
-    }
-
-    fn can_continue(&self) -> bool {
-        match self.page {
-            Page::Welcome => self.load_error.is_none(),
-            Page::Requirements => {
-                let r = self.reqs.lock().unwrap();
-                matches!(r.python, Check::Ok(_)) && matches!(r.tools, Check::Ok(_))
+            let nr = Rect::from_min_size(pos2(x, y), vec2(210.0, 34.0));
+            let dot = p == Page::Updates && self.update_waiting() && !self.busy();
+            if ui::nav(ui, nr, name, self.page == p, dot).clicked() {
+                self.go(p);
             }
-            Page::Game => match self.game_info() {
-                Some(i) => {
-                    !i.needs_rpcs3 || self.rpcs3.as_ref().map(|p| p.is_file()).unwrap_or(false)
-                }
-                None => false,
-            },
-            Page::Location => !self.location.trim().is_empty() && self.location_problem().is_none(),
-            _ => false,
+            y += 40.0;
         }
-    }
 
-    fn start_install(&mut self) {
-        let (Some(game), Some(source)) = (self.game.clone(), self.source.clone()) else {
-            return;
+        let br = Rect::from_min_size(pos2(x, r.bottom() - 116.0), vec2(212.0, 54.0));
+        let busy = self.busy();
+        let text = match &self.job {
+            Some((Job::Update, _)) if busy => "Updating",
+            Some((Job::Repair, _)) if busy => "Repairing",
+            Some(_) if busy => "Rebuilding",
+            _ => "Play",
         };
-        let needs = self.game_info().map(|i| i.needs_rpcs3).unwrap_or(true);
-        let opts = setup::InstallOpts {
-            source,
-            location: PathBuf::from(self.location.trim()),
-            game,
-            rpcs3: if needs { self.rpcs3.clone() } else { None },
-            desktop_shortcut: self.desktop,
-            start_menu: self.start_menu,
-            game_title: self.title.clone(),
-            link_name: self.link_name.clone(),
+        let b = ui::big_button(ui, br, text, !busy);
+        if self.focus_big && !busy {
+            b.request_focus();
+            self.focus_big = false;
+        }
+        if b.clicked() {
+            self.play(ui.ctx());
+        }
+        let line = if busy {
+            "Play is available again when this is done.".to_string()
+        } else {
+            self.state.summary()
         };
-        self.installer = Some(Installer::start(opts, self.repaint.clone()));
-        self.repairing = false;
-        self.updating = false;
-        self.confirm_cancel = false;
-        self.page = Page::Installing;
+        ui.painter().text(
+            pos2(x, br.bottom() + 12.0),
+            egui::Align2::LEFT_TOP,
+            line,
+            ui::body(12.5),
+            MUTED,
+        );
     }
 
     // ---- pages ---------------------------------------------------------------------------
 
-    fn heading(ui: &mut egui::Ui, title: &str, sub: &str) {
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            ui.label(RichText::new(title).heading().strong());
-            if !sub.is_empty() {
-                ui.label(RichText::new(sub).color(MUTED));
+    fn home(&mut self, ui: &mut Ui, r: Rect) {
+        // version, bottom right
+        let (text, link) = if self.dev {
+            (
+                format!("Version {}, development folder", self.version),
+                false,
+            )
+        } else if self.pending && !self.busy() {
+            ("The last update is not finished".to_string(), true)
+        } else {
+            match &*self.upd.lock().unwrap() {
+                Upd::Newer { release, .. } => {
+                    (format!("Version {} is available", release.version), true)
+                }
+                Upd::Current => (format!("Version {}, up to date", self.version), false),
+                _ => (format!("Version {}", self.version), false),
             }
-        });
-        ui.add_space(12.0);
+        };
+        let br = r.right_bottom() - vec2(24.0, 24.0);
+        if link {
+            let w = 260.0;
+            let at = Rect::from_min_max(br - vec2(w, 34.0), br);
+            let mut u = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(at)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
+            if ui::action(&mut u, &text).clicked() {
+                self.go(Page::Updates);
+            }
+        } else {
+            chip(ui, br, &text);
+        }
+        if self.note.is_some() {
+            let at = Rect::from_min_size(pos2(r.left() + 340.0, r.top() + 60.0), vec2(440.0, 90.0));
+            ui.painter().rect_filled(at, 0.0, ui::PANEL);
+            let mut u = ui.new_child(egui::UiBuilder::new().max_rect(at.shrink(16.0)));
+            self.show_note(&mut u);
+        }
     }
 
-    fn page_welcome(&mut self, ui: &mut egui::Ui) {
-        Self::heading(
-            ui,
-            &format!("Welcome to {} for PC", self.title),
-            "The game is not installed yet. This program builds the PC version from your own copy of it, and starts it from then on.",
-        );
-        if let Some(e) = &self.load_error {
-            card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    icon(ui, Icon::Bad);
-                    ui.vertical(|ui| ui.label(RichText::new(e).color(BAD)));
-                });
+    /// Three dots: which side the launcher is on.
+    fn karma(&mut self, ui: &mut Ui, r: Rect) {
+        let mut x = r.right() - 24.0 - 26.0 * 3.0;
+        let y = r.top() + 60.0;
+        for k in Karma::ALL {
+            let b = Rect::from_center_size(pos2(x + 13.0, y), vec2(26.0, 28.0));
+            let resp = ui
+                .interact(b, Id::new(("karma", k.key())), egui::Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(format!("{} colours", k.name()));
+            resp.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::RadioButton,
+                    true,
+                    self.prefs.karma == k,
+                    format!("{} colours", k.name()),
+                )
             });
-            return;
-        }
-        card(ui, |ui| {
-            ui.label(RichText::new("You will need").strong());
-            for (t, d) in [
-                ("Your game", format!("A disc image (.iso) or game folder of {}, European release ({}).", self.title, self.title_ids.join(", "))),
-                ("Disk space", format!("About {} free.", util::human_bytes(setup::space_needed(self.payload_bytes, 12 << 30)))),
-                ("Time", "The first build takes roughly 10 to 30 minutes, depending on your PC. It runs on its own.".into()),
-            ] {
-                ui.horizontal(|ui| {
-                    icon(ui, Icon::Dot);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(RichText::new(t).strong());
-                        ui.label(RichText::new(d).color(MUTED));
-                    });
-                });
+            let on = self.prefs.karma == k;
+            let p = ui.painter();
+            p.circle_filled(b.center(), if on { 7.0 } else { 5.0 }, k.accent());
+            if on || resp.has_focus() || resp.hovered() {
+                p.circle_stroke(b.center(), 10.5, egui::Stroke::new(1.5_f32, TEXT));
             }
-        });
+            if resp.clicked() && !on {
+                self.prefs.karma = k;
+                self.prefs.save();
+                self.strike.fire();
+            }
+            x += 26.0;
+        }
+    }
+
+    /// The add-ons to offer on this PC, or (`in_game`) the ones that can be taken out again.
+    fn addons(&self, in_game: bool) -> Vec<Addon> {
+        let (Some(m), Some(f)) = (&self.manifest, self.state.features) else {
+            return Vec::new();
+        };
+        if self.state.launch.settings_only || !setup::is_installed(&self.root) {
+            return Vec::new();
+        }
+        m.addons
+            .iter()
+            .filter(|a| {
+                let built = match a.id.as_str() {
+                    "dlss" => f.dlss,
+                    _ => f.fsr,
+                };
+                let there = built && addons::present(&self.root, a);
+                if in_game {
+                    there && addons::ours(&self.root, a)
+                } else {
+                    !there && addons::suits(a, &self.cards)
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// What adding it means, before anything is downloaded.
+    fn add_page(&mut self, ui: &mut Ui, a: &Addon) {
+        ui::heading(ui, &format!("Add {}", a.name), &a.about);
+        ui.label(format!(
+            "Restrike downloads {} straight from {}'s GitHub page and rebuilds the part of the game that uses it. That takes a few minutes. Saves and settings stay as they are.",
+            util::human_bytes(a.bytes()),
+            a.maker
+        ));
+        ui.label(format!(
+            "These files belong to {0} and are not part of Restrike. By adding them you accept {0}'s license.",
+            a.maker
+        ));
         ui.add_space(6.0);
-        ui.label(RichText::new("No game files are included in this program. Everything is made from your disc on your PC.").small().color(MUTED));
+        ui.horizontal(|ui| {
+            if ui::action(ui, "Accept and add").clicked() {
+                self.start_job(Job::Add(a.id.clone()), ui.ctx());
+            }
+            if ui::button(ui, "Read the license").clicked() {
+                setup::open_url(&a.license_url());
+            }
+            if ui::button(ui, "Cancel").clicked() {
+                self.adding = None;
+            }
+        });
     }
 
-    fn page_requirements(&mut self, ui: &mut egui::Ui) {
-        Self::heading(
-            ui,
-            "Requirements",
-            "The game is compiled on your PC, so it needs these free tools.",
-        );
-        let (python, tools, nlog) = {
-            let r = self.reqs.lock().unwrap();
-            (r.python.clone(), r.tools.clone(), r.log.len())
-        };
-        let busy = matches!(python, Check::Installing(_)) || matches!(tools, Check::Installing(_));
-        let mut install = None;
-        for (i, (name, what, c)) in [
-            (
-                "Python 3",
-                "Runs the tools that rebuild the game code.",
-                &python,
-            ),
-            (
-                "Visual Studio Build Tools + Clang",
-                "The C++ compiler. A free download from Microsoft (several GB).",
-                &tools,
-            ),
-        ]
-        .into_iter()
-        .enumerate()
+    fn settings(&mut self, ui: &mut Ui) {
+        if let Some(a) = self
+            .adding
+            .as_ref()
+            .and_then(|id| self.manifest.as_ref()?.addons.iter().find(|a| a.id == *id))
+            .cloned()
         {
-            card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    icon(
-                        ui,
-                        match c {
-                            Check::Ok(_) => Icon::Ok,
-                            Check::Missing(_) => Icon::Bad,
-                            _ => Icon::Busy,
-                        },
+            return self.add_page(ui, &a);
+        }
+        ui::heading(ui, "Settings", "");
+        let groups = self.state.groups();
+        let names: Vec<&str> = groups.iter().map(|(n, _)| *n).collect();
+        self.tab = self.tab.min(groups.len() - 1);
+        ui.input(|i| {
+            if i.key_pressed(Key::PageDown) {
+                self.tab = (self.tab + 1) % names.len();
+            }
+            if i.key_pressed(Key::PageUp) {
+                self.tab = (self.tab + names.len() - 1) % names.len();
+            }
+        });
+        if let Some(t) = ui::tabs(ui, &names, self.tab) {
+            self.tab = t;
+        }
+        let mut changed = false;
+        let busy = self.busy();
+        let (missing, added) = (self.addons(false), self.addons(true));
+        let mut remove = None;
+        ui::scroll(ui, groups[self.tab].0, 48.0, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for r in &groups[self.tab].1 {
+                let i = self.state.get(r);
+                if let Some(n) = ui::option_row(ui, r.label, r.hint, r.names, i) {
+                    self.state.set(r, n);
+                    changed = true;
+                }
+                if r.key == "UPSCALER" {
+                    for a in &missing {
+                        if ui::action_row(ui, &a.name, &a.about, "Add", !busy) {
+                            self.adding = Some(a.id.clone());
+                        }
+                    }
+                }
+            }
+            if groups[self.tab].0 == "Video" {
+                for a in &added {
+                    let t = format!(
+                        "Added from {}, version {}.",
+                        a.maker,
+                        a.tag.trim_start_matches('v')
                     );
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 3.0;
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(name).strong());
-                            if let Check::Missing(_) = c {
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui.add_enabled(!busy, primary("Install")).clicked() {
-                                            install = Some(i == 0);
-                                        }
-                                    },
-                                );
-                            }
-                        });
-                        let (txt, col) = match c {
-                            Check::Ok(s) => (s.clone(), MUTED),
-                            Check::Missing(s) => (format!("Not found. {}\n{s}", what), WARN),
-                            Check::Installing(s) => (s.clone(), ACCENT_HI),
-                            Check::Checking | Check::Unknown => ("Checking...".into(), MUTED),
-                        };
-                        ui.label(RichText::new(txt).small().color(col));
-                    });
-                });
+                    if ui::action_row(ui, &a.name, &t, "Remove", !busy) {
+                        remove = Some(a.id.clone());
+                    }
+                }
+            }
+        });
+        ui::footer(ui, |ui| {
+            if ui::button(ui, "Restore defaults").clicked() {
+                self.state.restore_defaults(&groups[self.tab].1);
+                changed = true;
+            }
+            match &self.note {
+                Some((false, _)) => self.show_note(ui),
+                _ => {
+                    ui::small(
+                        ui,
+                        if self.state.launch.settings_only {
+                            "Play saves the changes. Closing the window discards them."
+                        } else {
+                            "Saved at once. The same settings are in the game (F12)."
+                        },
+                        MUTED,
+                    );
+                }
+            }
+        });
+        if let Some(id) = remove {
+            self.start_job(Job::Remove(id), ui.ctx());
+        }
+        // --settings-only keeps "close = cancel"
+        if changed && !self.state.launch.settings_only {
+            self.note = self.state.save().err().map(|e| (false, e));
+        }
+    }
+
+    fn updates(&mut self, ui: &mut Ui) {
+        if self.job.is_some() {
+            return self.job_page(ui);
+        }
+        ui::heading(
+            ui,
+            "Updates and repair",
+            &format!("You are playing version {}.", self.version),
+        );
+        ui::scroll(ui, "updates", if self.dev { 0.0 } else { 48.0 }, |ui| {
+            self.updates_body(ui)
+        });
+        if !self.dev && self.job.is_none() {
+            ui::footer(ui, |ui| {
+                if ui::toggle(
+                    ui,
+                    &mut self.prefs.check_updates,
+                    "Look for updates when the launcher starts",
+                )
+                .changed()
+                {
+                    self.prefs.save();
+                }
             });
         }
-        if let Some(py) = install {
-            self.install_req(py);
-        }
-        ui.horizontal(|ui| {
-            if ui.add_enabled(!busy, secondary("Check again")).clicked() {
-                self.check_reqs();
-            }
-            if nlog > 0
-                && ui
-                    .add(secondary(if self.show_req_log {
-                        "Hide details"
-                    } else {
-                        "Show details"
-                    }))
-                    .clicked()
-            {
-                self.show_req_log = !self.show_req_log;
-            }
-        });
-        if self.show_req_log {
-            let log = self.reqs.lock().unwrap().log.join("\n");
-            log_box(ui, &log, 150.0);
-        }
     }
 
-    fn page_game(&mut self, ui: &mut egui::Ui) {
-        Self::heading(
+    fn updates_body(&mut self, ui: &mut Ui) {
+        self.show_note(ui);
+        let upd = self.upd.lock().unwrap().clone();
+        let ctx = ui.ctx().clone();
+        if self.dev {
+            ui.horizontal_top(|ui| {
+                ui::sign(ui, Sign::Todo);
+                ui.add(egui::Label::new("This is a development folder (a git working copy), so the launcher never updates it: that could overwrite your work. Use git here.").wrap());
+            });
+        } else {
+            let mut start = false;
+            let mut check = false;
+            match &upd {
+                Upd::Newer { release, work } => {
+                    ui.label(
+                        RichText::new(if release.title == release.tag {
+                            format!("Version {}", release.version)
+                        } else {
+                            release.title.clone()
+                        })
+                        .font(ui::strong(18.0)),
+                    );
+                    ui::small(
+                        ui,
+                        &format!("Version {}, published {}", release.version, release.date),
+                        MUTED,
+                    );
+                    ui.add_space(4.0);
+                    egui::ScrollArea::vertical()
+                        .max_height(196.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| notes(ui, &release.notes));
+                    ui.add_space(8.0);
+                    match work {
+                        Some((n, bytes, e)) => ui::small(
+                            ui,
+                            &format!(
+                                "{n} changed files, {}. {}",
+                                util::human_bytes(*bytes),
+                                e.text()
+                            ),
+                            TEXT,
+                        ),
+                        None => ui::small(ui, "Comparing files...", MUTED),
+                    };
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        start = ui::action(ui, "Update now").clicked();
+                        ui::small(ui, "Your saves and settings stay as they are.", MUTED);
+                    });
+                }
+                _ if self.pending => {
+                    ui.horizontal(|ui| {
+                        ui::sign(ui, Sign::Todo);
+                        ui.label("The last update stopped before it was finished. You can still play the version you had.");
+                    });
+                    start = ui::action(ui, "Finish the update").clicked();
+                }
+                other => {
+                    let (s, t) = match other {
+                        Upd::Checking => (Sign::Busy, "Looking for a newer version...".to_string()),
+                        Upd::Current => (Sign::Good, "This is the newest version.".into()),
+                        Upd::None => (Sign::Good, "No release has been published yet.".into()),
+                        Upd::Failed(e) => (Sign::Bad, e.clone()),
+                        _ => (Sign::Todo, "Not checked yet.".into()),
+                    };
+                    ui.horizontal(|ui| {
+                        ui::sign(ui, s);
+                        ui.label(t);
+                    });
+                    ui.add_space(4.0);
+                    let can = !matches!(other, Upd::Checking);
+                    check = ui::button_on(ui, "Check now", can, false).clicked();
+                }
+            }
+            if start {
+                self.start_job(Job::Update, &ctx);
+            } else if check {
+                self.check_updates(&ctx);
+            }
+        }
+
+        if let Some(p) = self.previous.clone() {
+            ui::rule(ui);
+            let (title, text, label) = if p.active {
+                (
+                    "You went back to the previous version",
+                    "The newer version is still installed.",
+                    "Use the newer version".to_string(),
+                )
+            } else {
+                (
+                    "Undo the last update",
+                    "The version before it was kept. Switching takes a moment and keeps your saves.",
+                    format!("Go back to {}", p.version),
+                )
+            };
+            ui::section(ui, title);
+            ui::small(ui, text, MUTED);
+            if ui::button(ui, &label).clicked() {
+                match update::use_previous(&self.root, !p.active)
+                    .map_err(|e| e.0)
+                    .and_then(|_| Launch::load(&self.root))
+                {
+                    Ok(l) => {
+                        self.take(l);
+                        self.refresh_version();
+                        self.note = Some((true, format!("Play now starts {}.", self.version)));
+                    }
+                    Err(e) => self.note = Some((false, e)),
+                }
+            }
+        }
+        ui::rule(ui);
+        ui::section(ui, "Something not working?");
+        ui::small(
             ui,
-            "Your game",
-            &format!(
-                "Choose your {} disc image, or a folder with the game's files.",
-                self.title
-            ),
+            "Repair checks the game's files and builds whatever is missing. Saves and settings stay as they are.",
+            MUTED,
         );
         ui.horizontal(|ui| {
-            if ui.add(primary("Choose disc image (.iso)...")).clicked() {
-                if let Some(p) = rfd::FileDialog::new()
-                    .set_title("Choose your disc image")
-                    .add_filter("PS3 disc image", &["iso", "ISO"])
-                    .pick_file()
-                {
-                    self.set_game(GameSource::Iso { path: p, key: None });
-                }
+            let can = setup::is_installed(&self.root);
+            if ui::button_on(ui, "Repair", can, false).clicked() {
+                self.start_job(Job::Repair, &ctx);
             }
-            if ui.add(secondary("Use a game folder...")).clicked() {
-                if let Some(p) = rfd::FileDialog::new()
-                    .set_title("Choose the folder that contains PS3_GAME")
-                    .pick_folder()
-                {
-                    self.set_game(GameSource::Folder(p));
-                }
+            if ui::button(ui, "Open logs folder").clicked() {
+                setup::open_folder(&self.state.launch.cwd);
+            }
+            if ui::button(ui, "Open install folder").clicked() {
+                setup::open_folder(&self.root);
             }
         });
-        ui.add_space(4.0);
-        let state = self.game_state.lock().unwrap().1.clone();
-        let Some(src) = self.game.clone() else {
-            ui.label(RichText::new("Disc images from Redump that come with a .dkey file work too: keep the .dkey next to the .iso.").small().color(MUTED));
+    }
+
+    fn job_page(&mut self, ui: &mut Ui) {
+        let Some((kind, inst)) = &self.job else {
             return;
         };
-        let shown = match &src {
-            GameSource::Iso { path, .. } => path.clone(),
-            GameSource::Folder(p) => p.clone(),
+        let kind = kind.clone();
+        let name = |id: &str| {
+            let m = self.manifest.as_ref();
+            m.and_then(|m| m.addons.iter().find(|a| a.id == *id))
+                .map(|a| a.name.clone())
+                .unwrap_or_default()
         };
-        card(ui, |ui| {
-            ui.horizontal(|ui| {
-                icon(
-                    ui,
-                    match &state {
-                        GameState::Ok(_) => Icon::Ok,
-                        GameState::Checking | GameState::None => Icon::Busy,
-                        GameState::Problem(GameProblem::NeedsKey) => Icon::Warn,
-                        GameState::Problem(_) => Icon::Bad,
-                    },
-                );
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    match &state {
-                        GameState::Ok(i) => {
-                            ui.label(
-                                RichText::new(format!("{}  ·  {}", i.title, i.title_id)).strong(),
-                            );
-                        }
-                        GameState::Checking | GameState::None => {
-                            ui.label(RichText::new("Checking...").strong());
-                        }
-                        GameState::Problem(p) => {
-                            ui.label(RichText::new(p.to_string()).strong().color(
-                                if matches!(p, GameProblem::NeedsKey) {
-                                    WARN
-                                } else {
-                                    BAD
-                                },
-                            ));
-                        }
-                    }
-                    let mut sub = util::path_str(&shown);
-                    if let GameState::Ok(i) = &state {
-                        if i.copy_bytes > 0 {
-                            sub.push_str(&format!(
-                                "\n{} of game files",
-                                util::human_bytes(i.copy_bytes)
-                            ));
-                        }
-                        if i.encrypted {
-                            sub.push_str("  ·  encrypted disc image, disc key OK");
-                        }
-                    }
-                    ui.label(RichText::new(sub).small().color(MUTED));
-                });
-            });
-            if let (
-                GameState::Problem(GameProblem::NeedsKey | GameProblem::BadKey),
-                GameSource::Iso { path, .. },
-            ) = (&state, &src)
-            {
-                ui.add_space(4.0);
-                if ui.add(primary("Choose disc key (.dkey)...")).clicked() {
-                    let mut d = rfd::FileDialog::new()
-                        .set_title("Choose the disc key for this image")
-                        .add_filter("Disc key", &["dkey", "key", "txt"]);
-                    if let Some(dir) = path.parent() {
-                        d = d.set_directory(dir);
-                    }
-                    if let Some(k) = d.pick_file() {
-                        self.set_game(GameSource::Iso {
-                            path: path.clone(),
-                            key: Some(k),
-                        });
-                    }
-                }
-            }
-        });
-
-        if let GameState::Ok(i) = &state {
-            if i.needs_rpcs3 {
-                if !self.rpcs3_searched {
-                    self.rpcs3_searched = true;
-                    if self.rpcs3.is_none() {
-                        self.rpcs3 = setup::find_rpcs3();
-                    }
-                }
-                ui.add_space(4.0);
-                card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let found = self.rpcs3.as_ref().map(|p| p.is_file()).unwrap_or(false);
-                        icon(ui, if found { Icon::Ok } else { Icon::Warn });
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 3.0;
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new("RPCS3").strong());
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if !found && ui.add(secondary("Download RPCS3")).clicked() {
-                                        setup::open_url("https://rpcs3.net/download");
-                                    }
-                                    if ui.add(if found { secondary("Change...") } else { primary("Locate rpcs3.exe...") }).clicked() {
-                                        if let Some(p) = rfd::FileDialog::new().set_title("Find rpcs3.exe").add_filter("RPCS3", &["exe"]).pick_file() {
-                                            self.rpcs3 = Some(p);
-                                        }
-                                    }
-                                });
-                            });
-                            let t = match (&self.rpcs3, found) {
-                                (Some(p), true) => format!("Found: {}\nUsed once to unlock the game's program file (EBOOT.BIN).", p.display()),
-                                _ => "The PS3 emulator RPCS3 is used once to unlock the game's program file (EBOOT.BIN). Install it (free), then locate rpcs3.exe.".into(),
-                            };
-                            ui.label(RichText::new(t).small().color(if found { MUTED } else { WARN }));
-                        });
-                    });
-                });
-            }
-        }
-    }
-
-    fn page_location(&mut self, ui: &mut egui::Ui) {
-        Self::heading(
-            ui,
-            "Install location",
-            "Where should the game be built? Pick a drive with plenty of space.",
-        );
-        card(ui, |ui| {
-            ui.label(RichText::new("Folder").strong());
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.location)
-                        .desired_width(ui.available_width() - 120.0),
-                );
-                if ui.add(secondary("Browse...")).clicked() {
-                    let mut d = rfd::FileDialog::new().set_title("Choose where to install");
-                    if let Some(p) = Path::new(self.location.trim())
-                        .parent()
-                        .filter(|p| p.is_dir())
-                    {
-                        d = d.set_directory(p);
-                    }
-                    if let Some(p) = d.pick_folder() {
-                        // An empty folder or an earlier install is used as is; otherwise a subfolder.
-                        let empty = std::fs::read_dir(&p)
-                            .map(|mut r| r.next().is_none())
-                            .unwrap_or(true);
-                        let ours = p.join("installer").join("infamous.toml").is_file();
-                        self.location = util::path_str(&if empty || ours {
-                            p
-                        } else {
-                            p.join(format!("{} PC", self.title))
-                        });
-                    }
-                }
-            });
-            let game_bytes = self.game_info().map(|i| i.copy_bytes).unwrap_or(0);
-            let need = setup::space_needed(self.payload_bytes, game_bytes);
-            let free = util::free_space(Path::new(self.location.trim()));
-            let (txt, col) = match free {
-                Some(f) if f < need => (
-                    format!(
-                        "Needs about {}, but only {} is free on that drive.",
-                        util::human_bytes(need),
-                        util::human_bytes(f)
-                    ),
-                    BAD,
-                ),
-                Some(f) => (
-                    format!(
-                        "Needs about {}  ·  {} free",
-                        util::human_bytes(need),
-                        util::human_bytes(f)
-                    ),
-                    MUTED,
-                ),
-                None => (format!("Needs about {}", util::human_bytes(need)), MUTED),
-            };
-            ui.label(RichText::new(txt).small().color(col));
-            if let Some(p) = self.location_problem() {
-                ui.label(RichText::new(p).small().color(BAD));
-            }
-            if self.location.contains(['(', ')', '&', '%', '!', '^']) {
-                ui.label(
-                    RichText::new(
-                        "Tip: a path without ( ) & % ! ^ avoids trouble with the build tools.",
-                    )
-                    .small()
-                    .color(WARN),
-                );
-            }
-        });
-        card(ui, |ui| {
-            ui.checkbox(&mut self.desktop, "Create a desktop shortcut");
-            ui.checkbox(&mut self.start_menu, "Add to the Start menu");
-        });
-        ui.label(RichText::new("When you click Install, the game is copied and compiled. It runs by itself; you can leave it alone.").small().color(MUTED));
-    }
-
-    fn page_installing(&mut self, ui: &mut egui::Ui) {
-        let Some(inst) = &self.installer else { return };
-        let (fraction, phase, detail, done, log, secs) = {
+        let (doing, did) = match &kind {
+            Job::Update => ("Updating".to_string(), "Updated".to_string()),
+            Job::Repair => ("Repairing".to_string(), "Repaired".to_string()),
+            Job::Add(id) => (
+                format!("Adding {}", name(id)),
+                format!("{} is in the game", name(id)),
+            ),
+            Job::Remove(id) => (
+                format!("Removing {}", name(id)),
+                format!("{} is removed", name(id)),
+            ),
+        };
+        let (f, phase, detail, done, secs, log) = {
             let p = inst.progress.lock().unwrap();
             (
                 p.fraction,
                 p.phase.clone(),
                 p.detail.clone(),
                 p.done.clone(),
+                p.started.map(|s| s.elapsed().as_secs()).unwrap_or(0),
                 if self.show_log {
                     p.log.join("\n")
                 } else {
                     String::new()
                 },
-                p.started.map(|s| s.elapsed().as_secs()).unwrap_or(0),
             )
         };
+        let ctx = ui.ctx().clone();
+        let mut close = false;
+        let mut retry = false;
+        let mut restart = false;
+        let mut choose = false;
         match &done {
-            Some(Ok(())) => {
-                let dir = PathBuf::from(self.location.trim());
-                setup::remember_location(&self.title, &dir);
-                self.notice = Some(
-                    if self.updating {
-                        "The latest version is installed."
-                    } else if self.repairing {
-                        "Everything was checked and is in order."
-                    } else {
-                        "Installed. Have fun!"
-                    }
-                    .into(),
-                );
-                self.open_home(dir);
-                return;
-            }
-            Some(Err(e)) => {
-                let stopped = e == "cancelled";
-                Self::heading(
-                    ui,
-                    if stopped {
-                        "Stopped"
-                    } else {
-                        "Something went wrong"
-                    },
-                    if self.updating {
-                        "The update stopped. Nothing is lost: run the update again and it continues where it stopped."
-                    } else {
-                        "The installation stopped. Nothing is lost: Try again continues where it stopped."
-                    },
-                );
-                if !stopped {
-                    card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            icon(ui, Icon::Bad);
-                            ui.vertical(|ui| ui.label(RichText::new(e).color(BAD)));
-                        });
+            None => {
+                ui::heading(ui, &doing, "You can use the PC for other things meanwhile.");
+                ui::section(ui, if phase.is_empty() { "Starting" } else { &phase });
+                ui::progress(ui, f);
+                ui.horizontal(|ui| {
+                    ui::small(ui, if detail.is_empty() { " " } else { &detail }, MUTED);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui::small(ui, &format!("{}:{:02}", secs / 60, secs % 60), MUTED);
                     });
+                });
+                ui.ctx().request_repaint_after(Duration::from_millis(500));
+            }
+            Some(Ok(())) => {
+                ui::heading(ui, &did, "Everything is ready to play.");
+                if kind == Job::Update {
+                    ui.label("If something is worse than before, you can go back to the previous version on this page.");
+                    ui.add_space(4.0);
+                    restart = ui::action(ui, "Restart the launcher").clicked();
+                } else if let Job::Add(_) = kind {
+                    ui.label("It is off until you choose it: Settings, Video, Upscaling. The same setting is in the game's own menu.");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        choose = ui::action(ui, "Choose it now").clicked();
+                        close = ui::button(ui, "Later").clicked();
+                    });
+                } else {
+                    close = ui::action(ui, "Done").clicked();
                 }
             }
-            None => {
-                Self::heading(
+            Some(Err(e)) => {
+                ui::heading(
                     ui,
-                    if self.updating {
-                        "Updating"
-                    } else if self.repairing {
-                        "Repairing"
+                    if e == "cancelled" {
+                        "Stopped"
                     } else {
-                        "Installing"
+                        "That didn't work"
                     },
-                    &format!("Elapsed {}:{:02}", secs / 60, secs % 60),
+                    "Nothing is lost. Trying again continues where it stopped.",
                 );
-                card(ui, |ui| {
-                    ui.label(
-                        RichText::new(if phase.is_empty() {
-                            "Starting..."
-                        } else {
-                            &phase
-                        })
-                        .strong()
-                        .size(16.5),
-                    );
-                    ui.add(
-                        egui::ProgressBar::new(fraction)
-                            .fill(ACCENT)
-                            .show_percentage()
-                            .animate(true),
-                    );
-                    ui.label(
-                        RichText::new(if detail.is_empty() { " " } else { &detail })
-                            .small()
-                            .color(MUTED),
-                    );
+                if e != "cancelled" {
+                    ui.horizontal_top(|ui| {
+                        ui::sign(ui, Sign::Bad);
+                        ui.add(
+                            egui::Label::new(RichText::new(e).color(BAD))
+                                .wrap()
+                                .selectable(true),
+                        );
+                    });
+                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    retry = ui::action(ui, "Try again").clicked();
+                    close = ui::button(ui, "Back").clicked();
                 });
             }
         }
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(secondary(if self.show_log {
+            if ui::button(
+                ui,
+                if self.show_log {
                     "Hide details"
                 } else {
                     "Show details"
-                }))
-                .clicked()
+                },
+            )
+            .clicked()
             {
                 self.show_log = !self.show_log;
             }
-            if done.is_some() {
-                if ui.add(secondary("Copy details")).clicked() {
-                    let all = inst.progress.lock().unwrap().log.join("\n");
-                    ui.output_mut(|o| o.copied_text = all);
-                }
-                if ui.add(secondary("Open folder")).clicked() {
-                    setup::open_folder(Path::new(self.location.trim()));
-                }
+            if done.is_some() && ui::button(ui, "Copy details").clicked() {
+                let all = inst.progress.lock().unwrap().log.join("\n");
+                ui.output_mut(|o| o.copied_text = all);
+            }
+            if done.is_none() && ui::button(ui, "Stop").clicked() {
+                inst.stop();
             }
         });
         if self.show_log {
-            log_box(ui, &log, 230.0);
+            ui::log_box(ui, &log, 210.0);
         }
-        if done.is_none() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(500));
+        if done.is_some() && !self.settled {
+            // whatever happened, show what is true now
+            self.settled = true;
+            if let Ok(l) = Launch::load(&self.root) {
+                self.take(l);
+            }
+            self.manifest = Manifest::load(&self.root.join("installer").join("infamous.toml")).ok();
+            self.refresh_version();
+            self.scan_features(&ctx);
+        }
+        if retry {
+            self.start_job(kind, &ctx);
+        } else if restart {
+            self.restart(&ctx);
+        } else if choose {
+            self.job = None;
+            self.go(Page::Settings);
+            self.tab = 0;
+        } else if close {
+            self.job = None;
         }
     }
 
-    // ---- the launcher --------------------------------------------------------------------
-
-    fn error_card(ui: &mut egui::Ui, text: &str) {
-        card(ui, |ui| {
-            ui.horizontal(|ui| {
-                icon(ui, Icon::Bad);
-                ui.vertical(|ui| ui.label(RichText::new(text).color(BAD)));
-            });
-        });
-    }
-
-    fn page_home(&mut self, ui: &mut egui::Ui) {
-        // ---- banner with the Play button ----
-        let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 196.0),
-            egui::Sense::hover(),
-        );
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 12.0_f32, Color32::from_rgb(0x12, 0x1B, 0x28));
-        for (dx, w, c) in [
-            (0.0, 34.0_f32, Color32::from_rgb(0x15, 0x27, 0x3C)),
-            (0.0, 18.0_f32, Color32::from_rgb(0x1B, 0x3C, 0x5E)),
-            (0.0, 6.0_f32, ACCENT_HI),
-        ] {
-            p.add(egui::Shape::line(
-                bolt_points(
-                    egui::pos2(rect.right() - 230.0 + dx, rect.top() - 14.0),
-                    224.0,
-                ),
-                Stroke::new(w, c),
-            ));
-        }
-        p.rect_stroke(rect, 12.0_f32, Stroke::new(1.0_f32, CARD_EDGE));
-        let ready = self.game_settings.is_some();
-        let mut inner =
-            ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(28.0, 26.0))));
-        inner.label(RichText::new(&self.title).size(38.0).strong());
-        inner.label(match &self.notice {
-            Some(n) => RichText::new(n).color(OK),
-            None if ready => RichText::new("Ready to play").color(MUTED),
-            None => RichText::new("The installation is not finished").color(WARN),
-        });
-        inner.add_space(12.0);
-        let text = if ready { "PLAY" } else { "FINISH INSTALLING" };
-        let b = egui::Button::new(
-            RichText::new(text)
-                .color(Color32::from_rgb(0x05, 0x10, 0x1C))
-                .strong()
-                .size(20.0),
-        )
-        .fill(ACCENT)
-        .rounding(10.0_f32);
-        let enter = ready && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let go = inner.add_sized([230.0, 54.0], b).clicked() || enter;
-        if go {
-            if ready {
-                let ctx = ui.ctx().clone();
-                self.play(&ctx);
-            } else {
-                self.repair();
-                return;
-            }
-        }
-        ui.add_space(8.0);
-        if let Some(e) = &self.home_error {
-            if ready {
-                Self::error_card(ui, e);
-            }
-        }
-
-        // ---- a new version ----
-        let st = self.upd.lock().unwrap().1.clone();
-        if let UpdState::Done(Ok(i)) = &st {
-            if i.available {
-                let mut go = false;
-                card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        icon(ui, Icon::Warn);
-                        ui.label(RichText::new("A new version is available").strong());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            go = ui.add(primary("Update now")).clicked();
-                        });
-                    });
-                });
-                if go {
-                    self.start_update();
-                    return;
-                }
-            }
-        }
-
-        // ---- the settings at a glance ----
-        let mut open = false;
-        if let Some(s) = &self.game_settings {
-            card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Settings").strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        open = ui.add(secondary("Change")).clicked();
-                    });
-                });
-                ui.add_space(2.0);
-                egui::Grid::new("glance")
-                    .num_columns(4)
-                    .spacing([22.0, 8.0])
-                    .show(ui, |ui| {
-                        let mut n = 0;
-                        for (_, rows) in s.groups() {
-                            for r in rows {
-                                if ![
-                                    "RES_SCALE",
-                                    "UPSCALER",
-                                    "FULLSCREEN",
-                                    "UI_FPS_CAP",
-                                    "PRESENT_VSYNC",
-                                    "PS3_LANG",
-                                ]
-                                .contains(&r.key)
-                                {
-                                    continue;
-                                }
-                                ui.label(RichText::new(r.label).color(MUTED));
-                                ui.label(r.names[s.get(r)]);
-                                n += 1;
-                                if n % 2 == 0 {
-                                    ui.end_row();
-                                }
-                            }
-                        }
-                    });
-            });
-        }
-        if open {
-            self.page = Page::Settings;
-        }
-    }
-
-    fn page_settings(&mut self, ui: &mut egui::Ui) {
-        let groups = self
-            .game_settings
-            .as_ref()
-            .map(|s| s.groups())
-            .unwrap_or_default();
-        self.tab = self.tab.min(groups.len().saturating_sub(1));
-        let (name, rows) = groups
-            .into_iter()
-            .nth(self.tab)
-            .unwrap_or(("Settings", Vec::new()));
-        Self::heading(
-            ui,
-            name,
-            "Saved right away, used the next time the game starts. The same settings are in the game's pause menu.",
-        );
-        if let Some(e) = &self.home_error {
-            Self::error_card(ui, e);
-        }
-        let Some(s) = &mut self.game_settings else {
-            ui.label(RichText::new("Finish the installation first.").color(MUTED));
+    /// Unpack mods into the mods folder, on their own thread.
+    fn add_mods(&mut self, files: Vec<PathBuf>, ctx: &egui::Context) {
+        let Some(dir) = mods::folder(&self.state.launch.exe) else {
             return;
         };
-        let mut change: Option<(&'static launch::Row, usize)> = None;
-        {
-            card(ui, |ui| {
-                for &r in &rows {
-                    ui.horizontal(|ui| {
-                        let l = ui.label(r.label);
-                        if !r.hint.is_empty() {
-                            l.on_hover_text(r.hint);
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let cur = s.get(r);
-                            let c = egui::ComboBox::from_id_salt(r.key)
-                                .width(240.0)
-                                .height(330.0)
-                                .selected_text(r.names[cur])
-                                .show_ui(ui, |ui| {
-                                    for (i, n) in r.names.iter().enumerate() {
-                                        if ui.selectable_label(i == cur, *n).clicked() && i != cur {
-                                            change = Some((r, i));
-                                        }
-                                    }
-                                });
-                            if !r.hint.is_empty() {
-                                c.response.on_hover_text(r.hint);
-                            }
-                        });
-                    });
-                }
+        if matches!(*self.mods_job.lock().unwrap(), ModsJob::Busy) {
+            return;
+        }
+        *self.mods_job.lock().unwrap() = ModsJob::Busy;
+        self.note = None;
+        let (job, ctx) = (self.mods_job.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let n = files.len();
+            let bad: Vec<String> = files
+                .iter()
+                .filter_map(|a| mods::add(&dir, a).err())
+                .collect();
+            *job.lock().unwrap() = ModsJob::Done(match (bad.is_empty(), n) {
+                (true, 1) => (true, "Added.".into()),
+                (true, _) => (true, format!("{n} mods added.")),
+                _ => (false, bad.join("\n")),
             });
-        }
-        let mut r = Ok(());
-        if let Some((row, i)) = change {
-            r = s.set(row, i);
-        }
-        ui.horizontal(|ui| {
-            if ui.add(secondary("Reset to defaults")).clicked() {
-                s.restore_defaults(&rows);
-                r = s.save();
-            }
+            ctx.request_repaint();
         });
-        if let Err(e) = r {
-            self.home_error = Some(e);
-        }
-        ui.add_space(8.0);
     }
 
-    fn page_mods(&mut self, ui: &mut egui::Ui) {
-        Self::heading(
+    fn mods_page(&mut self, ui: &mut Ui) {
+        ui::heading(
             ui,
             "Mods",
-            "Picture mods made for the PS3 game: other buttons, HUD colours, clothes. Used the next time the game starts.",
+            "Picture mods made for the PS3 game: other button prompts, HUD colours, clothes.",
         );
-        let Some(s) = &mut self.game_settings else {
-            ui.label(RichText::new("Finish the installation first.").color(MUTED));
-            return;
-        };
-        let exe = s.launch.exe.clone();
+        let ctx = ui.ctx().clone();
+        let exe = self.state.launch.exe.clone();
         let Some(dir) = mods::folder(&exe) else {
             return;
         };
         let busy = {
             let mut j = self.mods_job.lock().unwrap();
             if let ModsJob::Done(r) = &*j {
-                self.mods_note = Some(r.clone());
+                self.note = Some(r.clone());
                 self.mods = None;
                 *j = ModsJob::Idle;
             }
@@ -1480,856 +1055,528 @@ impl App {
         };
         let mut add: Vec<PathBuf> = Vec::new();
         ui.horizontal(|ui| {
-            if ui.add_enabled(!busy, primary("Add a mod...")).clicked() {
+            if ui::button_on(ui, "Add a mod", !busy, true).clicked() {
                 add = rfd::FileDialog::new()
                     .set_title("Choose the downloaded mod")
                     .add_filter("Mods", &["zip", "7z", "rar"])
                     .pick_files()
                     .unwrap_or_default();
             }
-            if ui.add(secondary("Open mods folder")).clicked() {
+            if ui::button(ui, "Open mods folder").clicked() {
                 match std::fs::create_dir_all(&dir) {
                     Ok(()) => setup::open_folder(&dir),
                     Err(e) => {
-                        self.mods_note =
-                            Some(Err(format!("Could not create {}: {e}", dir.display())))
+                        self.note =
+                            Some((false, format!("Could not create {}: {e}", dir.display())))
                     }
                 }
             }
-            let r = ui
-                .add_enabled(!busy, secondary("Refresh"))
-                .on_hover_text("Look into the mods folder again");
-            if r.clicked() {
-                let f = mods::find(&exe);
-                let n = f.mods.len();
-                self.mods_note = Some(Ok(match n {
-                    1 => "Refreshed: 1 mod found.".into(),
-                    _ => format!("Refreshed: {n} mods found."),
-                }));
-                self.mods = Some(f);
+            if ui::button_on(ui, "Refresh", !busy, false).clicked() {
+                self.note = None;
+                self.mods = None;
             }
             if busy {
-                icon(ui, Icon::Busy);
-                ui.label(RichText::new("Adding...").color(MUTED));
+                ui::sign(ui, Sign::Busy);
+                ui::small(ui, "Adding...", MUTED);
             }
         });
-        match &self.mods_note {
-            Some(Ok(t)) => {
-                ui.label(RichText::new(t).color(OK));
-            }
-            Some(Err(t)) => Self::error_card(ui, t),
-            None => {}
-        }
-        let f = self.mods.get_or_insert_with(|| mods::find(&exe));
+        self.show_note(ui);
+        ui.add_space(4.0);
+        let found = self.mods.get_or_insert_with(|| mods::find(&exe)).clone();
         let mut change = None;
-        card(ui, |ui| {
-            if f.mods.is_empty() {
-                ui.label(RichText::new("No mods yet").strong());
-                ui.label(
-                    RichText::new("Press Add a mod and choose the file you downloaded. Or unpack it into the mods folder yourself and press Refresh.")
-                        .color(MUTED),
+        ui::scroll(ui, "mods", 8.0, |ui| {
+            if found.mods.is_empty() {
+                ui::section(ui, "No mods yet");
+                ui::small(
+                    ui,
+                    "Press Add a mod, or drop the file you downloaded onto this window.",
+                    MUTED,
                 );
             }
-            for m in &f.mods {
+            for m in &found.mods {
                 ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.set_max_width(ui.available_width() - 70.0);
-                        ui.add(egui::Label::new(RichText::new(&m.name).strong()).truncate());
-                        let n = m.pictures;
-                        let t = if n == 1 {
-                            "1 picture".into()
-                        } else {
-                            format!("{n} pictures")
-                        };
-                        ui.label(RichText::new(t).small().color(MUTED));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let on = s.mod_on(&m.key);
-                        if switch(ui, on, &m.name) {
-                            change = Some((m.key.clone(), !on));
-                        }
-                    });
+                    let mut on = self.state.mod_on(&m.key);
+                    if ui::toggle(ui, &mut on, &m.name).changed() {
+                        change = Some((m.key.clone(), on));
+                    }
+                    let n = m.pictures;
+                    let t = format!("{n} picture{}", if n == 1 { "" } else { "s" });
+                    ui::small(ui, &t, MUTED);
                 });
             }
-        });
-        if !f.packed.is_empty() || !f.unusable.is_empty() {
-            card(ui, |ui| {
-                ui.label(
-                    RichText::new("Also in the mods folder")
-                        .strong()
-                        .color(ACCENT_HI),
-                );
-                for p in &f.packed {
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            ui.set_max_width(ui.available_width() - 130.0);
-                            let n = p.file_name().unwrap_or_default().to_string_lossy();
-                            ui.add(egui::Label::new(RichText::new(n)).truncate());
-                            ui.label(RichText::new("Still packed").small().color(WARN));
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add_enabled(!busy, secondary("Unpack")).clicked() {
-                                add.push(p.clone());
-                            }
-                        });
-                    });
-                }
-                for (n, why) in &f.unusable {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.add(egui::Label::new(RichText::new(n)).truncate());
-                        ui.label(RichText::new(*why).small().color(MUTED));
-                    });
-                }
-            });
-        }
-        ui.label(
-            RichText::new("If two mods change the same picture, the upper one is shown. The switches are also in the game's settings (F12), where you see the change right away. Mods with new models or other game files do not work.")
-                .small()
-                .color(MUTED),
-        );
-        if let Some((key, on)) = change {
-            if let Err(e) = s.set_mod(&key, on) {
-                self.mods_note = Some(Err(e));
+            if !found.packed.is_empty() || !found.unusable.is_empty() {
+                ui::rule(ui);
+                ui::section(ui, "Also in the mods folder");
             }
+            for p in &found.packed {
+                ui.horizontal(|ui| {
+                    if ui::button_on(ui, "Unpack", !busy, false).clicked() {
+                        add.push(p.clone());
+                    }
+                    ui.label(p.file_name().unwrap_or_default().to_string_lossy());
+                });
+            }
+            for (name, why) in &found.unusable {
+                ui.label(name);
+                ui::small(ui, why, MUTED);
+            }
+            ui::rule(ui);
+            ui::small(
+                ui,
+                "If two mods change the same picture, the upper one is shown. You can also switch them while playing (F12). Mods with new models or other game files do not work.",
+                MUTED,
+            );
+        });
+        if let Some((key, on)) = change {
+            self.note = self.state.set_mod(&key, on).err().map(|e| (false, e));
         }
         if !add.is_empty() {
-            *self.mods_job.lock().unwrap() = ModsJob::Busy;
-            self.mods_note = None;
-            let (job, rp) = (self.mods_job.clone(), self.repaint.clone());
-            std::thread::spawn(move || {
-                let n = add.len();
-                let bad: Vec<String> = add
-                    .iter()
-                    .filter_map(|a| mods::add(&dir, a).err())
-                    .collect();
-                *job.lock().unwrap() = ModsJob::Done(match (bad.is_empty(), n) {
-                    (true, 1) => Ok("Added.".into()),
-                    (true, _) => Ok(format!("{n} mods added.")),
-                    _ => Err(bad.join("\n")),
-                });
-                rp();
-            });
+            self.add_mods(add, &ctx);
         }
-        ui.add_space(8.0);
     }
 
-    fn page_saves(&mut self, ui: &mut egui::Ui) {
-        if std::mem::take(&mut self.saves_top) {
-            ui.scroll_to_cursor(Some(egui::Align::TOP));
-        }
-        Self::heading(
+    fn saves_page(&mut self, ui: &mut Ui) {
+        ui::heading(
             ui,
             "Saves",
             "Back up your saves, go back to an earlier one, or copy them from another install.",
         );
-        let Some(s) = &self.game_settings else {
-            ui.label(RichText::new("Finish the installation first.").color(MUTED));
-            return;
-        };
-        let exe = s.launch.exe.clone();
-        let root = s.launch.env_value("SAVEDATA_ROOT");
-        let f = saves::Folders::new(&s.launch.cwd, root.as_deref());
-        let p = self.saves.get_or_insert_with(|| SavesPage {
+        let exe = self.state.launch.exe.clone();
+        let root = self.state.launch.env_value("SAVEDATA_ROOT");
+        let f = saves::Folders::new(
+            &self.state.launch.cwd,
+            root.as_deref(),
+            self.state.launch.title_id(),
+        );
+        let id = f.title_id.as_deref();
+        let mut p = self.saves.take().unwrap_or_else(|| SavesPage {
             saves: saves::list(&f.saves),
             backups: saves::backups(&f),
             confirm: None,
         });
         // What the player asked for; done after drawing.
         let mut result: Option<Result<String, String>> = None;
-        let mut reload = false;
-        const RUNNING: &str = "The game is running. Close it first, otherwise it could write the save at the same moment.";
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!p.saves.is_empty(), primary("Back up now"))
-                .clicked()
-            {
-                result = Some(if saves::running(&exe) {
-                    Err(RUNNING.into())
-                } else {
-                    saves::backup(&f, false).map(|_| "Backed up.".to_string())
-                });
-            }
-            if ui
-                .add(secondary("Copy from another install..."))
-                .on_hover_text("Choose the folder of another install of this port, or a backup")
-                .clicked()
-            {
-                if let Some(d) = rfd::FileDialog::new()
-                    .set_title("Choose the other install's folder")
-                    .pick_folder()
-                {
-                    match saves::look_in(&d) {
-                        Some(from) => {
-                            p.confirm = Some((from, format!("the saves from {}", d.display())));
-                            self.saves_note = None;
-                        }
-                        None => {
-                            result = Some(Err(format!(
-                                "There are no saves of this port in {}.",
-                                d.display()
-                            )))
-                        }
-                    }
-                }
-            }
-            if ui.add(secondary("Open folder")).clicked() {
-                match std::fs::create_dir_all(&f.saves) {
-                    Ok(()) => setup::open_folder(&f.saves),
-                    Err(e) => {
-                        result = Some(Err(format!("Could not open {}: {e}", f.saves.display())))
-                    }
-                }
-            }
-            if ui.add(secondary("Refresh")).clicked() {
-                reload = true;
-                self.saves_note = None;
-            }
-        });
-        match &self.saves_note {
-            Some(Ok(t)) => {
-                ui.label(RichText::new(t).color(OK));
-            }
-            Some(Err(t)) => Self::error_card(ui, t),
-            None => {}
-        }
-        let mut answer = None;
-        if let Some((from, what)) = &p.confirm {
-            let new = saves::list(from);
-            card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    icon(ui, Icon::Warn);
-                    ui.label(RichText::new(format!("Use {what}?")).strong());
-                });
-                for s in &new {
-                    let now = p.saves.iter().find(|c| c.slot == s.slot);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(save_name(s));
-                        let t = match now {
-                            Some(n) => format!("replaces {}", save_name(n)),
-                            None => "replaces nothing, this slot is empty now".into(),
-                        };
-                        ui.label(RichText::new(t).small().color(MUTED));
-                    });
-                }
-                ui.label(
-                    RichText::new("Your current saves are backed up first.")
-                        .small()
-                        .color(MUTED),
-                );
-                ui.horizontal(|ui| {
-                    if ui.add(primary("Yes, use them")).clicked() {
-                        answer = Some(true);
-                    }
-                    if ui.add(secondary("Cancel")).clicked() {
-                        answer = Some(false);
-                    }
-                });
-            });
-        }
-        if let Some(yes) = answer {
-            let (from, _) = p.confirm.take().unwrap_or_default();
-            if yes {
-                result = Some(if saves::running(&exe) {
-                    Err(RUNNING.into())
-                } else {
-                    saves::put(&f, &from).map(|n| match n {
-                        1 => "1 save is in place. The ones from before are in the backups below.".into(),
-                        n => format!("{n} saves are in place. The ones from before are in the backups below."),
-                    })
-                });
-            }
-        }
+        let closed = || match saves::running(&exe) {
+            true => Err(
+                "The game is running. Close it first: it could write a save at the same moment."
+                    .to_string(),
+            ),
+            false => Ok(()),
+        };
 
-        card(ui, |ui| {
-            ui.label(RichText::new("Your saves").strong().color(ACCENT_HI));
-            if p.saves.is_empty() {
-                ui.label(
-                    RichText::new("No saves yet. The game saves by itself while you play.")
-                        .color(MUTED),
-                );
-            }
-            for s in &p.saves {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&s.title).strong());
-                        if s.auto {
-                            ui.label(RichText::new("Autosave").small().color(MUTED));
+        if let Some((from, what)) = p.confirm.take() {
+            ui::section(ui, &format!("Use {what}?"));
+            let mut answer = None;
+            ui::scroll(ui, "confirm", 48.0, |ui| {
+                for (s, slot) in &saves::incoming(&f, &from) {
+                    ui.label(match saves::other_version(&s.slot, id) {
+                        Some(v) => {
+                            format!("{}, converted from the {v} version", save_name(s))
                         }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(s.when.map(saves::date).unwrap_or_default())
-                                    .small()
-                                    .color(MUTED),
+                        None => save_name(s),
+                    });
+                    let t = match p.saves.iter().find(|c| c.slot == *slot) {
+                        Some(n) => format!("replaces {}", save_name(n)),
+                        None => "replaces nothing, this slot is empty now".into(),
+                    };
+                    ui::small(ui, &t, MUTED);
+                }
+            });
+            ui::footer(ui, |ui| {
+                if ui::action(ui, "Yes, use them").clicked() {
+                    answer = Some(true);
+                }
+                if ui::button(ui, "Cancel").clicked() {
+                    answer = Some(false);
+                }
+                ui::small(ui, "Your current saves are backed up first.", MUTED);
+            });
+            match answer {
+                None => p.confirm = Some((from, what)),
+                Some(false) => {}
+                Some(true) => {
+                    result = Some(closed().and_then(|()| saves::put(&f, &from)).map(|n| {
+                        let s = if n == 1 { "save is" } else { "saves are" };
+                        format!("{n} {s} in place. The ones from before are in the backups.")
+                    }))
+                }
+            }
+        } else {
+            let mut refresh = false;
+            ui.horizontal(|ui| {
+                if ui::button_on(ui, "Back up now", !p.saves.is_empty(), true).clicked() {
+                    result = Some(
+                        closed()
+                            .and_then(|()| saves::backup(&f, false))
+                            .map(|_| "Backed up.".to_string()),
+                    );
+                }
+                if ui::button(ui, "Copy from another install").clicked() {
+                    if let Some(d) = rfd::FileDialog::new()
+                        .set_title("Choose the other install's folder, or a backup")
+                        .pick_folder()
+                    {
+                        match saves::look_in(&d) {
+                            Some(from) => {
+                                p.confirm = Some((from, format!("the saves from {}", d.display())));
+                                self.note = None;
+                            }
+                            None => {
+                                result = Some(Err(format!(
+                                    "There are no saves of this port in {}.",
+                                    d.display()
+                                )))
+                            }
+                        }
+                    }
+                }
+                if ui::button(ui, "Open folder").clicked() {
+                    match std::fs::create_dir_all(&f.saves) {
+                        Ok(()) => setup::open_folder(&f.saves),
+                        Err(e) => {
+                            result = Some(Err(format!("Could not open {}: {e}", f.saves.display())))
+                        }
+                    }
+                }
+                refresh = ui::button(ui, "Refresh").clicked();
+            });
+            self.show_note(ui);
+            ui.add_space(4.0);
+            ui::scroll(ui, "saves", 8.0, |ui| {
+                ui::section(ui, "Your saves");
+                if p.saves.is_empty() {
+                    ui::small(
+                        ui,
+                        "No saves yet. The game saves by itself while you play.",
+                        MUTED,
+                    );
+                }
+                for s in &p.saves {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.horizontal(|ui| {
+                            ui.label(save_name(s));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui::small(
+                                        ui,
+                                        &s.when.map(saves::date).unwrap_or_default(),
+                                        MUTED,
+                                    );
+                                },
                             );
                         });
-                    });
-                    ui.label(RichText::new(s.details.join(", ")).small().color(MUTED));
-                });
-            }
-        });
-        card(ui, |ui| {
-            ui.label(RichText::new("Backups").strong().color(ACCENT_HI));
-            if p.backups.is_empty() {
-                ui.label(RichText::new("No backups yet.").color(MUTED));
-            }
-            for b in &p.backups {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.set_max_width(ui.available_width() - 130.0);
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&b.when).strong());
-                            if b.automatic {
-                                ui.label(
-                                    RichText::new("made before saves were replaced")
-                                        .small()
-                                        .color(MUTED),
-                                );
+                        let t = match saves::other_version(&s.slot, id) {
+                            Some(v) => {
+                                let to = saves::slot_for(&s.slot, id);
+                                let how = if p.saves.iter().any(|c| c.slot == to) {
+                                    "Its slot is in use by a save of this version."
+                                } else {
+                                    "To convert it, back up and then restore that backup."
+                                };
+                                format!("From the {v} version: this game can't see it. {how}")
                             }
-                        });
-                        for s in &b.saves {
-                            ui.label(RichText::new(save_name(s)).small().color(MUTED));
-                        }
+                            None => s.details.join(", "),
+                        };
+                        ui::small(ui, &t, MUTED);
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(secondary("Restore")).clicked() {
+                }
+                ui::rule(ui);
+                ui::section(ui, "Backups");
+                if p.backups.is_empty() {
+                    ui::small(ui, "No backups yet.", MUTED);
+                }
+                for b in &p.backups {
+                    ui.horizontal(|ui| {
+                        if ui::button(ui, "Restore").clicked() {
                             p.confirm = Some((b.path.clone(), format!("the backup of {}", b.when)));
-                            self.saves_note = None;
-                            self.saves_top = true;
+                            self.note = None;
                         }
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.label(if b.automatic {
+                                format!("{}, made before saves were replaced", b.when)
+                            } else {
+                                b.when.clone()
+                            });
+                            let names: Vec<String> = b.saves.iter().map(save_name).collect();
+                            ui::small(ui, &names.join(", "), MUTED);
+                        });
                     });
-                });
-            }
-        });
-        if let Some(r) = result {
-            self.saves_note = Some(r);
-            self.saves_top = true;
-            reload = true;
-        }
-        if reload {
-            self.saves = None;
-        }
-        ui.add_space(8.0);
-    }
-
-    fn page_manage(&mut self, ui: &mut egui::Ui) {
-        Self::heading(ui, "Updates", "Keep the game up to date, or repair it.");
-        self.update_card(ui);
-        if self.page != Page::Manage {
-            return; // an update was started
-        }
-        let mut repair = false;
-        card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.set_max_width(ui.available_width() - 130.0);
-                    ui.label(RichText::new("Repair").strong());
-                    ui.label(
-                        RichText::new("Checks the game code and builds what is missing or damaged again. Saves and settings stay.")
-                            .small()
-                            .color(MUTED),
-                    );
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    repair = ui.add(secondary("Repair")).clicked();
-                });
+                }
             });
-        });
-        let mut fresh = false;
+            if refresh {
+                self.note = None;
+                return; // read again
+            }
+        }
+        match result {
+            Some(r) => {
+                self.note = Some(match r {
+                    Ok(t) => (true, t),
+                    Err(t) => (false, t),
+                });
+            }
+            None => self.saves = Some(p),
+        }
+    }
+
+    fn about(&mut self, ui: &mut Ui) {
+        ui::heading(
+            ui,
+            &format!("{} {}", self.product(), self.version),
+            "An unofficial PC port of inFAMOUS (PlayStation 3, 2009).",
+        );
+        let repo = self
+            .manifest
+            .as_ref()
+            .and_then(|m| m.update_repo.clone())
+            .map(|r| format!("https://github.com/{r}"));
+        let mut open = None;
+        ui.add(egui::Label::new("Restrike is built on inFAMOUSreborn Tuned by dombom645, who made most of the speed, many fixes, the picture mods and the save tools, and allowed us to use them. Tuned is based on inFAMOUSreborn by whompay and contributors, the original port.").wrap());
+        ui.add_space(2.0);
+        ui.add(egui::Label::new("All of them are built with ps3recomp by sp00nznet and contributors. RPCS3 unlocks the game's program file during installation.").wrap());
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui.add(secondary("Open install folder")).clicked() {
-                if let Some(d) = &self.home {
-                    setup::open_folder(d);
+            for (t, u) in [
+                ("Restrike", repo.as_deref()),
+                ("inFAMOUSreborn Tuned", Some(TUNED)),
+                ("inFAMOUSreborn", Some(UPSTREAM)),
+                ("ps3recomp", Some(PS3RECOMP)),
+            ] {
+                if let Some(u) = u {
+                    if ui::button(ui, t).on_hover_text(u).clicked() {
+                        open = Some(u.to_string());
+                    }
                 }
-            }
-            if let Some(r) = &self.update_repo {
-                if ui.add(secondary("Project page")).clicked() {
-                    setup::open_url(&format!("https://github.com/{r}"));
-                }
-            }
-            if ui.add(secondary("Install somewhere else...")).clicked() {
-                fresh = true;
             }
         });
-        if repair {
-            self.repair();
-        } else if fresh {
-            self.location = util::path_str(&setup::default_location(
-                &self.title,
-                self.update_repo.as_deref(),
-            ));
-            self.page = Page::Welcome;
+        ui::rule(ui);
+        ui.add(egui::Label::new(RichText::new("Please report problems with Restrike to Restrike, not to dombom645 or whompay.").color(MUTED)).wrap());
+        ui.add_space(2.0);
+        ui.add(egui::Label::new(RichText::new("No game files are included. The game is made on your PC from your own copy, and the picture behind this window comes from it. inFAMOUS belongs to Sony Interactive Entertainment and was made by Sucker Punch Productions. Neither is involved in this project.").color(MUTED)).wrap());
+        if let Some(u) = open {
+            setup::open_url(&u);
         }
     }
 }
 
-/// "13. Nemesis Revealed (autosave), 25 Dec 2026, 03:29"
-fn save_name(s: &saves::Save) -> String {
-    let auto = if s.auto { " (autosave)" } else { "" };
-    let when = s.when.map(saves::date).unwrap_or_default();
-    format!("{}{auto}, {when}", s.title)
+/// Small text on a dark plate, for use on top of the picture. `br` is its bottom right corner.
+fn chip(ui: &Ui, br: egui::Pos2, text: &str) {
+    let g = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), ui::body(12.5), TEXT);
+    let r = Rect::from_min_max(br - g.size() - vec2(20.0, 12.0), br);
+    ui.painter()
+        .rect_filled(r, 0.0, Color32::from_black_alpha(170));
+    ui.painter().galley(r.min + vec2(10.0, 6.0), g, TEXT);
 }
 
-fn log_box(ui: &mut egui::Ui, text: &str, h: f32) {
-    egui::Frame::none()
-        .fill(Color32::from_rgb(0x0B, 0x0D, 0x12))
-        .stroke(Stroke::new(1.0_f32, CARD_EDGE))
-        .rounding(8.0_f32)
-        .inner_margin(10.0_f32)
-        .show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .max_height(h)
-                .stick_to_bottom(true)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.label(
-                        RichText::new(text)
-                            .monospace()
-                            .color(Color32::from_rgb(0xB8, 0xC2, 0xCF)),
-                    );
-                });
-        });
+/// Release notes: headings, bullets and plain paragraphs; Markdown's marks are left out.
+fn notes(ui: &mut Ui, text: &str) {
+    ui.spacing_mut().item_spacing.y = 5.0;
+    if text.trim().is_empty() {
+        ui::small(ui, "This release has no notes.", MUTED);
+    }
+    for l in text.lines().map(str::trim) {
+        let clean = |s: &str| s.replace("**", "").replace('`', "");
+        if let Some(h) = l.strip_prefix('#') {
+            ui.label(RichText::new(clean(h.trim_start_matches('#').trim())).font(ui::strong(15.0)));
+        } else if let Some(b) = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) {
+            ui.horizontal_top(|ui| {
+                ui.label(RichText::new("•").color(ui::accent(ui.ctx())));
+                ui.add(egui::Label::new(clean(b)).wrap());
+            });
+        } else if !l.is_empty() {
+            ui.add(egui::Label::new(clean(l)).wrap());
+        }
+    }
+}
+
+/// "Autosave: ..." or the save's own title.
+fn save_name(s: &saves::Save) -> String {
+    if s.auto {
+        format!("{} (autosave)", s.title)
+    } else {
+        s.title.clone()
+    }
 }
 
 impl eframe::App for App {
-    #[cfg(feature = "shots")]
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        test_click(raw);
+        self.pad.feed(raw);
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        #[cfg(feature = "shots")]
-        test_shot(ctx);
+        ui::set_accent(ctx, self.prefs.karma);
+        ui::track_input(ctx);
         if let Some(f) = self.features.lock().unwrap().take() {
-            if let Some(s) = &mut self.game_settings {
-                s.set_features(f);
-            }
+            self.state.set_features(f);
         }
-
-        // ---- sidebar ----
-        egui::SidePanel::left("side")
-            .exact_width(232.0)
-            .resizable(false)
-            .frame(egui::Frame::none().fill(SIDE).inner_margin(egui::Margin {
-                left: 26.0,
-                right: 18.0,
-                top: 30.0,
-                bottom: 20.0,
-            }))
-            .show(ctx, |ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, 10.0_f32, Color32::from_rgb(0x14, 0x1A, 0x24));
-                ui.painter().add(egui::Shape::line(
-                    bolt_points(rect.min + egui::vec2(6.0, 6.0), 32.0),
-                    Stroke::new(4.5_f32, ACCENT_HI),
-                ));
-                ui.add_space(4.0);
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.label(RichText::new(&self.title).size(28.0).strong());
-                    ui.label(RichText::new("FOR PC").size(12.0).color(ACCENT_HI).strong());
-                });
-                ui.add_space(28.0);
-                let launcher = self.page <= Page::Manage
-                    || (self.page == Page::Installing && (self.updating || self.repairing));
-                if launcher {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    let busy = self.page == Page::Installing;
-                    let on = if busy { Page::Manage } else { self.page };
-                    for (p, name) in MENU {
-                        if self.settings_only && matches!(p, Page::Home | Page::Manage) {
-                            continue;
-                        }
-                        let t = RichText::new(name).size(16.0);
-                        let b =
-                            egui::Button::new(if p == on { t.strong() } else { t.color(MUTED) })
-                                .fill(if p == on { CARD } else { SIDE })
-                                .stroke(Stroke::NONE)
-                                .rounding(8.0_f32)
-                                .min_size(egui::vec2(ui.available_width(), 38.0));
-                        if ui.add_enabled(!busy, b).clicked() {
-                            if p == Page::Mods && self.page != p {
-                                self.mods = None; // look again
-                                self.mods_note = None;
-                            }
-                            if p == Page::Saves && self.page != p {
-                                self.saves = None;
-                                self.saves_note = None;
-                            }
-                            self.page = p;
-                        }
-                        // Settings opens into its groups.
-                        if p == Page::Settings && on == p {
-                            let names: Vec<&str> = match &self.game_settings {
-                                Some(s) => s.groups().iter().map(|g| g.0).collect(),
-                                None => Vec::new(),
-                            };
-                            ui.scope(|ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.spacing_mut().interact_size.y = 26.0;
-                                ui.spacing_mut().button_padding.y = 3.0;
-                                let sub = egui::Frame::none().inner_margin(egui::Margin {
-                                    left: 16.0,
-                                    ..Default::default()
-                                });
-                                for (i, n) in names.into_iter().enumerate() {
-                                    sub.show(ui, |ui| {
-                                        let sel = i == self.tab;
-                                        let t = RichText::new(n).size(14.5);
-                                        let b = egui::Button::new(if sel {
-                                            t.color(ACCENT_HI)
-                                        } else {
-                                            t.color(MUTED)
-                                        })
-                                        .fill(SIDE)
-                                        .stroke(Stroke::NONE)
-                                        .rounding(6.0_f32)
-                                        .min_size(egui::vec2(ui.available_width(), 26.0));
-                                        let r = ui.add(b);
-                                        if sel {
-                                            let l = r.rect.left();
-                                            ui.painter().line_segment(
-                                                [
-                                                    egui::pos2(l, r.rect.top() + 4.0),
-                                                    egui::pos2(l, r.rect.bottom() - 4.0),
-                                                ],
-                                                Stroke::new(2.0_f32, ACCENT),
-                                            );
-                                        }
-                                        if r.clicked() {
-                                            self.tab = i;
-                                        }
-                                    });
-                                }
-                            });
-                        }
-                    }
-                }
-                for (p, name) in PAGES {
-                    if launcher {
-                        break;
-                    }
-                    ui.horizontal(|ui| {
-                        let (r, _) =
-                            ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                        let c = r.center();
-                        let pt = ui.painter();
-                        if p < self.page {
-                            pt.circle_filled(c, 8.0, ACCENT.linear_multiply(0.35));
-                            let s = Stroke::new(2.0_f32, ACCENT_HI);
-                            pt.line_segment(
-                                [c + egui::vec2(-3.5, 0.3), c + egui::vec2(-1.0, 2.8)],
-                                s,
-                            );
-                            pt.line_segment(
-                                [c + egui::vec2(-1.0, 2.8), c + egui::vec2(3.8, -2.6)],
-                                s,
-                            );
-                        } else if p == self.page {
-                            pt.circle_filled(c, 8.0, ACCENT);
-                            pt.circle_filled(c, 3.0, SIDE);
-                        } else {
-                            pt.circle_stroke(
-                                c,
-                                7.0,
-                                Stroke::new(1.5_f32, Color32::from_rgb(0x3A, 0x42, 0x4E)),
-                            );
-                        }
-                        let t = RichText::new(name).size(15.0);
-                        ui.label(if p == self.page {
-                            t.strong().color(TEXT)
-                        } else if p < self.page {
-                            t.color(Color32::from_rgb(0xB6, 0xC0, 0xCC))
-                        } else {
-                            t.color(MUTED)
-                        });
-                    });
-                    ui.add_space(2.0);
-                }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.label(
-                        RichText::new(
-                            "Fan-made PC port. Not affiliated with Sony or Sucker Punch.",
-                        )
-                        .size(11.0)
-                        .color(Color32::from_rgb(0x5C, 0x66, 0x73)),
-                    );
-                });
-            });
-
-        // ---- navigation bar ----
-        egui::TopBottomPanel::bottom("nav")
-            .exact_height(if self.page == Page::Home { 0.0 } else { 70.0 })
-            .frame(
-                egui::Frame::none()
-                    .fill(BG)
-                    .inner_margin(egui::Margin {
-                        left: 30.0,
-                        right: 30.0,
-                        top: 14.0,
-                        bottom: 16.0,
-                    })
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x1C, 0x22, 0x2B))),
-            )
-            .show(ctx, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    match self.page {
-                        Page::Home => {}
-                        Page::Settings | Page::Mods | Page::Saves | Page::Manage => {
-                            if self.game_settings.is_some() && ui.add(primary("Play")).clicked() {
-                                self.play(ctx);
-                            }
-                        }
-                        Page::Welcome | Page::Requirements | Page::Game => {
-                            if ui
-                                .add_enabled(self.can_continue(), primary("Next"))
-                                .clicked()
-                            {
-                                self.page = match self.page {
-                                    Page::Welcome => Page::Requirements,
-                                    Page::Requirements => Page::Game,
-                                    _ => Page::Location,
-                                };
-                            }
-                        }
-                        Page::Location => {
-                            if ui
-                                .add_enabled(self.can_continue(), primary("Install"))
-                                .clicked()
-                            {
-                                self.start_install();
-                            }
-                        }
-                        Page::Installing => {
-                            let done = self
-                                .installer
-                                .as_ref()
-                                .and_then(|i| i.progress.lock().unwrap().done.clone());
-                            match done {
-                                Some(Err(_)) => {
-                                    if ui.add(primary("Try again")).clicked() {
-                                        if self.updating {
-                                            self.start_update();
-                                        } else if self.repairing {
-                                            self.repair();
-                                        } else {
-                                            self.start_install();
-                                        }
-                                    }
-                                    if ui.add(secondary("Back")).clicked() {
-                                        if self.updating || self.repairing {
-                                            if let Some(d) = self.home.clone() {
-                                                self.open_home(d);
-                                            }
-                                        } else {
-                                            self.page = Page::Location;
-                                        }
-                                    }
-                                }
-                                _ => {
-                                    let label = if self.confirm_cancel {
-                                        "Click again to stop"
-                                    } else {
-                                        "Cancel"
-                                    };
-                                    if ui.add(secondary(label)).clicked() {
-                                        if self.confirm_cancel {
-                                            if let Some(i) = &self.installer {
-                                                i.stop();
-                                            }
-                                        } else {
-                                            self.confirm_cancel = true;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if self.page == Page::Welcome
-                        && self.home.is_some()
-                        && ui.add(secondary("Back")).clicked()
-                    {
-                        if let Some(d) = self.home.clone() {
-                            self.open_home(d);
-                        }
-                    }
-                    if matches!(self.page, Page::Requirements | Page::Game | Page::Location)
-                        && ui.add(secondary("Back")).clicked()
-                    {
-                        self.page = match self.page {
-                            Page::Requirements => Page::Welcome,
-                            Page::Game => Page::Requirements,
-                            _ => Page::Game,
-                        };
-                    }
-                });
-            });
-
-        // ---- page ----
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin {
-                left: 34.0,
-                right: 34.0,
-                top: 30.0,
-                bottom: 10.0,
-            }))
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| match self.page {
-                        Page::Home => self.page_home(ui),
-                        Page::Settings => self.page_settings(ui),
-                        Page::Mods => self.page_mods(ui),
-                        Page::Saves => self.page_saves(ui),
-                        Page::Manage => self.page_manage(ui),
-                        Page::Welcome => self.page_welcome(ui),
-                        Page::Requirements => self.page_requirements(ui),
-                        Page::Game => self.page_game(ui),
-                        Page::Location => self.page_location(ui),
-                        Page::Installing => self.page_installing(ui),
-                    });
-            });
-
-        // Keep spinners moving while something runs in the background.
-        let busy = {
-            let r = self.reqs.lock().unwrap();
-            matches!(r.python, Check::Checking | Check::Installing(_))
-                || matches!(r.tools, Check::Checking | Check::Installing(_))
-        } || matches!(self.game_state.lock().unwrap().1, GameState::Checking);
-        if busy {
-            ctx.request_repaint_after(std::time::Duration::from_millis(60));
-        }
-    }
-}
-
-impl Drop for App {
-    fn drop(&mut self) {
-        if let Some(i) = &self.installer {
-            if i.progress.lock().unwrap().done.is_none() {
-                i.stop();
-            }
-        }
-    }
-}
-
-/// See the `shots` feature in Cargo.toml.
-#[cfg(feature = "shots")]
-fn test_shot(ctx: &egui::Context) {
-    let Ok(out) = std::env::var("INFAMOUS_UI_SHOT") else {
-        return;
-    };
-    ctx.request_repaint_after(std::time::Duration::from_millis(50));
-    if std::fs::remove_file(format!("{out}.req")).is_ok() {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
-    }
-    let img = ctx.input(|i| {
-        i.raw.events.iter().find_map(|e| match e {
-            egui::Event::Screenshot { image, .. } => Some(image.clone()),
-            _ => None,
-        })
-    });
-    if let Some(img) = img {
-        let mut d = format!("P6 {} {} 255\n", img.size[0], img.size[1]).into_bytes();
-        d.extend(img.pixels.iter().flat_map(|p| [p.r(), p.g(), p.b()]));
-        let _ = std::fs::write(&out, d);
-    }
-}
-
-/// Tests only: "x y" (in points) in the file named by INFAMOUS_UI_SHOT + ".click" is a click there.
-#[cfg(feature = "shots")]
-fn test_click(raw: &mut egui::RawInput) {
-    let Ok(out) = std::env::var("INFAMOUS_UI_SHOT") else {
-        return;
-    };
-    let file = format!("{out}.click");
-    let Ok(t) = std::fs::read_to_string(&file) else {
-        return;
-    };
-    let mut it = t.split_whitespace().filter_map(|v| v.parse::<f32>().ok());
-    let (Some(x), Some(y)) = (it.next(), it.next()) else {
-        return;
-    };
-    let _ = std::fs::remove_file(&file);
-    let pos = egui::pos2(x, y);
-    raw.events.push(egui::Event::PointerMoved(pos));
-    for pressed in [true, false] {
-        raw.events.push(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            let f = i.raw.dropped_files.iter();
+            f.filter_map(|f| f.path.clone()).collect()
         });
-    }
-}
-
-fn message(text: &str) {
-    #[cfg(windows)]
-    {
-        #[link(name = "user32")]
-        extern "system" {
-            fn MessageBoxW(
-                hwnd: *mut core::ffi::c_void,
-                text: *const u16,
-                caption: *const u16,
-                kind: u32,
-            ) -> i32;
+        if !dropped.is_empty() && !self.state.launch.settings_only {
+            self.go(Page::Mods);
+            self.add_mods(dropped, ctx);
         }
-        let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-        let (t, c) = (w(text), w("inFamous"));
-        // SAFETY: both strings are NUL-terminated UTF-16; MB_OK | MB_ICONERROR.
-        unsafe { MessageBoxW(core::ptr::null_mut(), t.as_ptr(), c.as_ptr(), 0x10) };
+        if ctx.input(|i| i.viewport().close_requested()) && self.busy() && !self.ask_close {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.ask_close = true;
+        }
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            if self.ask_close {
+                self.ask_close = false;
+            } else if !self.state.launch.settings_only {
+                self.go(Page::Home);
+                self.focus_big = true;
+            }
+        }
+        let a = ui::accent(ctx);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none())
+            .show(ctx, |ui| {
+                let r = ui.max_rect();
+                self.art.paint(ctx, ui.painter(), r, a);
+                self.strike.paint(ctx, ui.painter(), r, a);
+                self.column(ui, r);
+                let page = self.page;
+                let t = ctx.animate_bool_with_time(
+                    Id::new("page"),
+                    page != Page::Home,
+                    if ui::motion() { 0.14 } else { 0.0 },
+                );
+                if page == Page::Home {
+                    if t > 0.0 {
+                        ui::page(ui, r, t, |_| {});
+                    }
+                    self.home(ui, r);
+                    self.karma(ui, r);
+                } else {
+                    ui::page(ui, r, t, |ui| match page {
+                        Page::Settings => self.settings(ui),
+                        Page::Updates => self.updates(ui),
+                        Page::Mods => self.mods_page(ui),
+                        Page::Saves => self.saves_page(ui),
+                        Page::About => self.about(ui),
+                        Page::Home => {}
+                    });
+                }
+                ui::window_buttons(ui, r);
+            });
+        if self.ask_close {
+            self.close_question(ctx);
+        }
+        #[cfg(feature = "shots")]
+        if !(self.busy() && std::env::var("RESTRIKE_SHOT_DONE").is_ok()) {
+            ui::shot(ctx, &mut self.frames);
+        }
     }
-    #[cfg(not(windows))]
-    eprintln!("{text}");
 }
 
-fn fail(text: &str) -> ! {
-    message(text);
-    std::process::exit(1);
+impl App {
+    fn close_question(&mut self, ctx: &egui::Context) {
+        egui::Window::new("Stop?")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .frame(egui::Frame::window(&ctx.style()).inner_margin(24.0))
+            .show(ctx, |ui| {
+                ui.set_width(380.0);
+                ui::section(ui, "Stop and close?");
+                ui.add(
+                    egui::Label::new(
+                        "The work is not finished. The next time, it continues where it stopped.",
+                    )
+                    .wrap(),
+                );
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui::action(ui, "Keep going").clicked() {
+                        self.ask_close = false;
+                    }
+                    if ui::button(ui, "Stop and close").clicked() {
+                        if let Some((_, j)) = &self.job {
+                            j.stop();
+                        }
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                });
+            });
+    }
 }
 
-fn main() -> eframe::Result<()> {
+fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let start = if argv.iter().any(|a| a == "--settings-only") {
-        Start::Settings(launch::Launch::from_args(&argv).unwrap_or_else(|e| fail(&e)))
+    let settings_only = argv.iter().any(|a| a == "--settings-only");
+    let loaded = if settings_only {
+        Launch::from_args(&argv)
     } else {
-        Start::Normal
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .ok_or_else(|| "The launcher can't find its own folder.".to_string())
+            .and_then(|root| {
+                // Development: `--root <dir>` shows another installation.
+                let root = argv
+                    .iter()
+                    .position(|a| a == "--root")
+                    .and_then(|i| argv.get(i + 1))
+                    .map(PathBuf::from)
+                    .unwrap_or(root);
+                Launch::load(&root)
+            })
     };
-    if argv.iter().any(|a| a == "--play" || a == "-play") {
-        let r = setup::installed_location("inFamous", None)
-            .ok_or_else(|| "The game is not installed yet.".to_string())
-            .and_then(|d| launch::Launch::load(&d))
-            .and_then(|l| l.start());
-        if let Err(e) = r {
-            fail(&e);
+    let launch = match loaded {
+        Ok(l) => l,
+        Err(e) => {
+            ui::message(&e);
+            std::process::exit(1);
         }
-        return Ok(());
-    }
-    let settings_only = matches!(start, Start::Settings(_));
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 600.0])
-            .with_min_inner_size([820.0, 560.0])
-            .with_title("inFamous")
-            .with_icon(window_icon()),
-        centered: true,
-        ..Default::default()
     };
-    let r = eframe::run_native(
-        "inFamous",
-        options,
-        Box::new(|cc| Ok(Box::new(App::new(cc, start)))),
-    );
-    if settings_only {
-        std::process::exit(1); // closed without Play
+    if !settings_only && argv.iter().any(|a| a == "--play" || a == "-play") {
+        if let Err(e) = launch.start() {
+            ui::message(&e);
+            std::process::exit(1);
+        }
+        return;
     }
-    r
+    let accepted = Arc::new(Mutex::new(false));
+    let acc = accepted.clone();
+    let r = eframe::run_native(
+        "Restrike",
+        ui::options("Restrike"),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, State::new(launch), acc)))),
+    );
+    if let Err(e) = r {
+        ui::message(&format!(
+            "The launcher window could not open ({e}).\n\nUpdate your graphics driver, or start the game with \"Play Restrike.cmd\"."
+        ));
+        std::process::exit(1);
+    }
+    if settings_only && !*accepted.lock().unwrap() {
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preferences_round_trip() {
+        let d = std::env::temp_dir().join(format!("restrike-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("installer")).unwrap();
+        let mut p = Prefs::load(&d);
+        assert!(p.check_updates && p.karma == Karma::Disc);
+        p.karma = Karma::Infamous;
+        p.check_updates = false;
+        p.save();
+        let p = Prefs::load(&d);
+        assert!(!p.check_updates && p.karma == Karma::Infamous);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

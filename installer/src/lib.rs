@@ -1,9 +1,9 @@
 //! Shared by the command-line installer and the launcher (which also installs the game).
 
+pub mod addons;
 pub mod diff;
 pub mod game;
 pub mod hash;
-pub mod icon;
 pub mod iso;
 pub mod launch;
 pub mod lock;
@@ -15,5 +15,7 @@ pub mod saves;
 pub mod setup;
 pub mod toml;
 pub mod toolchain;
+#[cfg(feature = "gui")]
+pub mod ui;
 pub mod update;
 pub mod util;

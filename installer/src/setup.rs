@@ -341,7 +341,10 @@ impl std::fmt::Display for GameProblem {
             GameProblem::BadKey => f.write_str("That disc key doesn't belong to this disc image."),
             GameProblem::WrongGame { title, title_id } => write!(
                 f,
-                "This is {title} [{title_id}], not the game this port is for."
+                "This is {title} [{title_id}{}]. Restrike needs the European disc (BCES00220) or the USA PlayStation Store version (NPUA80480).",
+                game::version_name(title_id)
+                    .map(|n| format!(", {n}"))
+                    .unwrap_or_default()
             ),
             GameProblem::Other(s) => f.write_str(s),
         }
@@ -351,6 +354,15 @@ impl std::fmt::Display for GameProblem {
 pub fn check_game(src: &GameSource, title_ids: &[String]) -> Result<GameInfo, GameProblem> {
     let other = |e: util::Error| GameProblem::Other(e.to_string());
     let (sfo, copy_bytes, encrypted, needs_rpcs3) = match src {
+        GameSource::Iso { path, .. }
+            if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pkg")) =>
+        {
+            return Err(GameProblem::Other(
+                "Install this package and its license (.rap) in RPCS3 first, then choose the installed game's folder.".into(),
+            ));
+        }
         GameSource::Iso { path, key } => {
             let key = match key {
                 Some(k) => Some(iso::read_key_file(k).map_err(other)?),
@@ -476,11 +488,11 @@ pub fn location_problem(dir: &Path, repo: Option<&str>) -> Option<String> {
     })
 }
 
-/// `Games\<title> PC`, or a second name if that folder is taken by something else.
-pub fn default_location(title: &str, repo: Option<&str>) -> PathBuf {
-    let d = games_folder().join(format!("{title} PC"));
+/// `Games\<product>`, or a second name if that folder is taken by something else.
+pub fn default_location(product: &str, repo: Option<&str>) -> PathBuf {
+    let d = games_folder().join(product);
     if location_problem(&d, repo).is_some() {
-        return games_folder().join(format!("{title} Tuned"));
+        return games_folder().join(format!("{product} PC"));
     }
     d
 }
@@ -492,43 +504,29 @@ fn games_folder() -> PathBuf {
     PathBuf::from(home).join("Games")
 }
 
-fn location_file(title: &str) -> Option<PathBuf> {
+fn location_file(product: &str) -> Option<PathBuf> {
     let base = std::env::var(if cfg!(windows) {
         "LOCALAPPDATA"
     } else {
         "HOME"
     })
     .ok()?;
-    Some(
-        PathBuf::from(base)
-            .join(format!("{title} PC"))
-            .join("location.txt"),
-    )
+    Some(PathBuf::from(base).join(product).join("location.txt"))
 }
 
-/// So that a copy of the program outside the install folder (the download) finds the game again.
-pub fn remember_location(title: &str, dir: &Path) {
-    if let Some(p) = location_file(title) {
+/// So that a later Setup finds the game again.
+pub fn remember_location(product: &str, dir: &Path) {
+    if let Some(p) = location_file(product) {
         let _ = util::write_file(&p, util::path_str(dir).as_bytes());
     }
 }
 
-/// The installed game this program belongs to: its own folder, else the last install, else the default folder.
-pub fn installed_location(title: &str, repo: Option<&str>) -> Option<PathBuf> {
-    let own = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(Path::to_path_buf));
-    let last = location_file(title)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|s| PathBuf::from(s.trim()));
-    if let Some(d) = own.filter(|d| is_installed(d)) {
-        return Some(d);
-    }
-    // Never pick a developer's git checkout or another version by itself: an update would overwrite it.
-    [last, Some(default_location(title, repo))]
-        .into_iter()
-        .flatten()
-        .find(|d| is_installed(d) && location_problem(d, repo).is_none())
+/// Where the last install went, if it is still there.
+pub fn last_location(product: &str, repo: Option<&str>) -> Option<PathBuf> {
+    let d = std::fs::read_to_string(location_file(product)?).ok()?;
+    let d = PathBuf::from(d.trim());
+    // Never a developer's git checkout or another version: installing would overwrite it.
+    (is_installed(&d) && location_problem(&d, repo).is_none()).then_some(d)
 }
 
 /// Space the install needs: the port files, the game (if copied) and the generated code + build.
@@ -576,7 +574,7 @@ pub fn find_source(exe: &Path) -> Result<SourceInfo, String> {
         .ancestors()
         .find(|d| d.join("installer").join("infamous.toml").is_file())
         .map(util::absolute)
-        .ok_or("This copy of the program has no port files inside it, and it is not in an install folder.\nDownload it again from the project page.")?;
+        .ok_or("This setup program has no port files inside it, and it is not inside a port checkout.\nUse dist\\Restrike-Setup.exe, or build it with `infamous-installer package`.")?;
     let manifest =
         Manifest::load(&root.join("installer").join("infamous.toml")).map_err(|e| e.to_string())?;
     if lock::Lock::load(&root.join("installer").join("generated.lock"))
@@ -586,7 +584,7 @@ pub fn find_source(exe: &Path) -> Result<SourceInfo, String> {
         return Err("This checkout has no patch set yet (installer/generated.lock). Run `infamous-installer make-patches` first.".into());
     }
     let ext = if cfg!(windows) { ".exe" } else { "" };
-    // Next to this program (cargo's output, installer/bin), or where an install has it.
+    // Next to this program (cargo's output), or where an install has it.
     let cli = [dir.clone(), root.join("installer")]
         .iter()
         .map(|d| d.join(format!("infamous-installer{ext}")))
@@ -602,7 +600,7 @@ pub fn find_source(exe: &Path) -> Result<SourceInfo, String> {
         .sum();
     let extra = vec![
         (format!("installer/infamous-installer{ext}"), cli),
-        (format!("{}{ext}", manifest.game_title), launcher),
+        (format!("{}{ext}", manifest.product), launcher),
     ];
     Ok(SourceInfo {
         source: Source::Checkout { root, files, extra },
@@ -664,8 +662,13 @@ pub struct InstallOpts {
     pub rpcs3: Option<PathBuf>,
     pub desktop_shortcut: bool,
     pub start_menu: bool,
-    pub game_title: String,
+    pub product: String,
     pub link_name: String,
+    /// Install these first, if they are still missing.
+    pub need_python: bool,
+    pub need_tools: bool,
+    /// Ids of the add-ons to download and build in.
+    pub addons: Vec<String>,
 }
 
 #[derive(Default)]
@@ -722,13 +725,10 @@ impl Installer {
         }
     }
 
-    /// Update an existing installation from GitHub (`infamous-installer update`).
-    pub fn start_update(
-        location: PathBuf,
-        game_title: String,
-        source: Source,
-        update_repo: Option<String>,
-        update_branch: String,
+    /// Run the installation's own command-line installer (`update`, or `install -y` to repair).
+    pub fn start_cli(
+        root: PathBuf,
+        args: Vec<String>,
         repaint: Arc<dyn Fn() + Send + Sync>,
     ) -> Installer {
         let progress = Arc::new(Mutex::new(Progress {
@@ -739,17 +739,33 @@ impl Installer {
         let child = Arc::new(Mutex::new(None));
         let (p, c, ch) = (progress.clone(), cancel.clone(), child.clone());
         std::thread::spawn(move || {
-            let r = run_update(
-                &location,
-                &game_title,
-                &source,
-                update_repo.as_deref(),
-                &update_branch,
-                &p,
-                &c,
-                &ch,
-                &*repaint,
-            );
+            let r = {
+                let set = |f: f32, phase: &str, detail: &str| {
+                    let mut g = p.lock().unwrap();
+                    g.fraction = f;
+                    if !phase.is_empty() {
+                        g.phase = phase.to_string();
+                    }
+                    g.detail = detail.to_string();
+                    drop(g);
+                    repaint();
+                };
+                let log = |l: String| {
+                    p.lock().unwrap().push(l);
+                    repaint();
+                };
+                let mut cmd = Command::new(cli_path(&root));
+                cmd.args(&args).arg("--root").arg(&root);
+                run_cli(
+                    cmd,
+                    &root,
+                    &p,
+                    &ch,
+                    &|| c.load(Ordering::SeqCst),
+                    &set,
+                    &log,
+                )
+            };
             let mut g = p.lock().unwrap();
             if let Err(e) = &r {
                 g.push(format!("ERROR: {e}"));
@@ -768,6 +784,28 @@ impl Installer {
         }
     }
 
+    /// A made-up state, for pictures of the window.
+    #[cfg(feature = "shots")]
+    pub fn posed(
+        fraction: f32,
+        phase: &str,
+        detail: &str,
+        done: Option<Result<(), String>>,
+    ) -> Installer {
+        Installer {
+            progress: Arc::new(Mutex::new(Progress {
+                fraction,
+                phase: phase.into(),
+                detail: detail.into(),
+                done,
+                started: Some(std::time::Instant::now()),
+                ..Default::default()
+            })),
+            cancel: Default::default(),
+            child: Default::default(),
+        }
+    }
+
     pub fn stop(&self) {
         self.cancel.store(true, Ordering::SeqCst);
         if let Some(pid) = *self.child.lock().unwrap() {
@@ -776,128 +814,16 @@ impl Installer {
     }
 }
 
+/// The command-line installer inside an installation.
+pub fn cli_path(root: &Path) -> PathBuf {
+    let ext = if cfg!(windows) { ".exe" } else { "" };
+    root.join("installer")
+        .join(format!("infamous-installer{ext}"))
+}
+
 /// A folder holding a finished installation (the setup's files plus the installer's state).
 pub fn is_installed(dir: &Path) -> bool {
-    let ext = if cfg!(windows) { ".exe" } else { "" };
-    dir.join("installer")
-        .join(format!("infamous-installer{ext}"))
-        .is_file()
-        && dir.join(".installer").join("state").is_file()
-}
-
-#[derive(Clone, Debug)]
-pub struct UpdateInfo {
-    pub available: bool,
-    pub files: u64,
-    pub bytes: u64,
-    pub version: String,
-}
-
-/// Ask the installation's own installer whether GitHub has something newer (`update --check`).
-pub fn check_update(
-    dir: &Path,
-    update_repo: Option<&str>,
-    update_branch: &str,
-) -> Result<UpdateInfo, String> {
-    let ext = if cfg!(windows) { ".exe" } else { "" };
-    let cli = dir
-        .join("installer")
-        .join(format!("infamous-installer{ext}"));
-    let mut cmd = Command::new(&cli);
-    cmd.arg("update")
-        .arg("--check")
-        .arg("--root")
-        .arg(dir)
-        .current_dir(dir);
-    // The Setup may be repairing an installation made by a fork or an older package. Always use
-    // the update source embedded in this Setup instead of trusting that installation's manifest.
-    if let Some(repo) = update_repo {
-        cmd.arg("--repo").arg(repo);
-    }
-    cmd.arg("--branch").arg(update_branch);
-    let out = hide(&mut cmd)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("could not start {}: {e}", cli.display()))?;
-    let text =
-        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
-    if let Some(l) = text.lines().find(|l| l.starts_with("UPDATE-CHECK ")) {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        if f.len() >= 5 {
-            return Ok(UpdateInfo {
-                available: f[1] == "available",
-                version: f[2].chars().take(10).collect(),
-                files: f[3].parse().unwrap_or(0),
-                bytes: f[4].parse().unwrap_or(0),
-            });
-        }
-    }
-    if text.contains("unknown argument 'update'") || text.contains("unknown argument") {
-        return Err("This installation is too old to update itself. Install again into the same folder with this setup once; it only redoes what changed.".into());
-    }
-    let err = text
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("ERROR:"))
-        .next()
-        .map(|e| e.trim().to_string());
-    Err(err.unwrap_or_else(|| "could not check for updates".into()))
-}
-
-fn run_update(
-    dir: &Path,
-    game_title: &str,
-    source: &Source,
-    update_repo: Option<&str>,
-    update_branch: &str,
-    p: &Arc<Mutex<Progress>>,
-    cancel: &AtomicBool,
-    child: &Arc<Mutex<Option<u32>>>,
-    repaint: &(dyn Fn() + Send + Sync),
-) -> Result<(), String> {
-    let set = |f: f32, phase: &str, detail: &str| {
-        let mut g = p.lock().unwrap();
-        g.fraction = f;
-        if !phase.is_empty() {
-            g.phase = phase.to_string();
-        }
-        g.detail = detail.to_string();
-        drop(g);
-        repaint();
-    };
-    let log = |l: String| {
-        p.lock().unwrap().push(l);
-        repaint();
-    };
-    let stopped = || cancel.load(Ordering::SeqCst);
-    remove_internal_documents(dir, &log);
-    set(0.005, "Repairing the launcher and updater", "");
-    let placed = place_files(source, dir, &mut |done, total| {
-        set(0.005 + 0.01 * done as f32 / total.max(1) as f32, "", "")
-    })?;
-    if let Err(e) = crate::update::record_installed(dir, &placed) {
-        log(format!("note: could not record the repaired files: {e}"));
-    }
-    let ext = if cfg!(windows) { ".exe" } else { "" };
-    let cli = dir
-        .join("installer")
-        .join(format!("infamous-installer{ext}"));
-    if !cli.is_file() {
-        return Err(format!(
-            "{} is not an installation of {game_title} (no installer inside)",
-            dir.display()
-        ));
-    }
-    set(0.01, "Checking GitHub for a new version", "");
-    let mut cmd = Command::new(&cli);
-    cmd.arg("update").arg("--root").arg(dir);
-    // See check_update: this deliberately migrates fork-configured and stale installations back
-    // to the repository selected by the Setup the player is currently running.
-    if let Some(repo) = update_repo {
-        cmd.arg("--repo").arg(repo);
-    }
-    cmd.arg("--branch").arg(update_branch);
-    run_cli(cmd, dir, p, child, &stopped, &set, &log)?;
-    Ok(())
+    cli_path(dir).is_file() && dir.join(".installer").join("state").is_file()
 }
 
 fn kill_tree(pid: u32) {
@@ -930,6 +856,35 @@ fn install(
     };
     let stopped = || cancel.load(Ordering::SeqCst);
     let estr = |e: util::Error| e.to_string();
+
+    // A development folder's edits must never be overwritten by the packaged files.
+    if crate::update::is_dev_checkout(&o.location) {
+        return Err(format!(
+            "{} is a git working copy; installing there would overwrite the work in it. Choose another folder.",
+            o.location.display()
+        ));
+    }
+
+    // 0. The free tools the build needs. Windows may ask for permission once.
+    refresh_path();
+    if o.need_python && !matches!(check_python(), Check::Ok(_)) {
+        set(0.0, "Installing Python", "A small download from python.org");
+        install_python(&log)?;
+    }
+    if stopped() {
+        return Err("cancelled".into());
+    }
+    if o.need_tools && !matches!(check_build_tools(), Check::Ok(_)) {
+        set(
+            0.0,
+            "Installing the C++ compiler",
+            "A few GB from Microsoft; Windows may ask for permission",
+        );
+        install_build_tools(&log)?;
+    }
+    if stopped() {
+        return Err("cancelled".into());
+    }
 
     // 1. The port's files.
     std::fs::create_dir_all(&o.location)
@@ -1025,20 +980,27 @@ fn install(
     if let Some(r) = &o.rpcs3 {
         cmd.arg("--rpcs3").arg(r);
     }
+    for a in &o.addons {
+        cmd.arg("--add").arg(a);
+    }
     run_cli(cmd, &o.location, p, child, &stopped, &set, &log)?;
+
+    if o.desktop_shortcut || o.start_menu {
+        remember_location(&o.product, &o.location);
+    }
 
     // 4. Shortcuts.
     set(0.995, "Creating shortcuts", "");
-    let launcher = o.location.join(format!("{}{ext}", o.game_title));
+    let launcher = o.location.join(format!("{}{ext}", o.product));
     let mut links = Vec::new();
     if o.desktop_shortcut {
         if let Some(d) = shell_folder("Desktop") {
-            links.push(d.join(format!("{}.lnk", o.game_title)));
+            links.push(d.join(format!("{}.lnk", o.product)));
         }
     }
     if o.start_menu {
         if let Some(d) = shell_folder("Programs") {
-            links.push(d.join(format!("{}.lnk", o.game_title)));
+            links.push(d.join(format!("{}.lnk", o.product)));
         }
     }
     for l in links {
@@ -1102,10 +1064,15 @@ fn run_cli(
     cmd.current_dir(dir)
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONUTF8", "1");
-    hide(&mut cmd)
-        .stdin(Stdio::null())
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // No console, and below-normal priority (its compilers inherit it), so the PC stays usable.
+        cmd.creation_flags(0x0800_0000 | 0x0000_4000);
+    }
     log(format!("> {}", util::show_cmd(&cmd)));
     let mut ch = cmd
         .spawn()
@@ -1139,9 +1106,15 @@ fn run_cli(
             error.push(e.trim().to_string());
         } else if let Some(h) = t.strip_prefix("==> ") {
             if let Some((frac, phase)) = phase_for(h) {
-                base = frac;
-                set(frac, &phase, "");
+                // steps that run after the patches come late in the list's order, not in time
+                base = base.max(frac);
+                set(base, &phase, "");
             }
+        } else if let Some(d) = t
+            .strip_prefix('[')
+            .and_then(|x| x.strip_suffix(" downloaded]"))
+        {
+            set(base, "", d);
         } else if t.starts_with('[') && base < 0.25 {
             let mut g = p.lock().unwrap();
             g.detail = t.chars().take(110).collect();
@@ -1217,6 +1190,7 @@ fn phase_for(h: &str) -> Option<(f32, String)> {
         "Checking for updates" => (0.02, "Checking GitHub for a new version"),
         "Downloading the update" => (0.05, "Downloading the changed files"),
         "Up to date" => (0.99, "Already up to date"),
+        _ if h.starts_with("Downloading ") => return Some((0.24, h.to_string())),
         _ if h.starts_with("Compiling") => (0.58, "Compiling the game (the long part)"),
         _ => return None,
     };
@@ -1347,5 +1321,55 @@ mod tests {
         assert!(root.join("infamous-recomp/README.md").exists());
         assert_eq!(lines.lock().unwrap().len(), 3);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The whole installation, with the engine the window uses. Needs a packed setup and a game:
+    /// `RESTRIKE_SETUP=<exe> RESTRIKE_GAME=<folder> RESTRIKE_TO=<folder> cargo test real_install -- --ignored`
+    #[test]
+    #[ignore]
+    fn real_install() {
+        let v = |k: &str| PathBuf::from(std::env::var(k).expect(k));
+        let info = find_source(&v("RESTRIKE_SETUP")).unwrap();
+        assert!(matches!(info.source, Source::Embedded(_)));
+        let game = GameSource::Folder(v("RESTRIKE_GAME"));
+        check_game(&game, &info.manifest.title_ids).unwrap();
+        let inst = Installer::start(
+            InstallOpts {
+                source: info.source,
+                location: v("RESTRIKE_TO"),
+                game,
+                rpcs3: None,
+                desktop_shortcut: false,
+                start_menu: false,
+                product: info.manifest.product.clone(),
+                link_name: info.manifest.link_name.clone().unwrap(),
+                need_python: false,
+                need_tools: false,
+                addons: Vec::new(),
+            },
+            Arc::new(|| {}),
+        );
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let p = inst.progress.lock().unwrap();
+            let secs = p.started.unwrap().elapsed().as_secs();
+            if p.phase != last || p.done.is_some() {
+                last = p.phase.clone();
+                println!(
+                    "{secs:5} s  {:3.0}%  {last}  {}",
+                    p.fraction * 100.0,
+                    p.detail
+                );
+            }
+            if let Some(r) = &p.done {
+                if r.is_err() {
+                    println!("{}", p.log[p.log.len().saturating_sub(40)..].join("\n"));
+                }
+                r.clone().unwrap();
+                break;
+            }
+        }
+        assert!(is_installed(&v("RESTRIKE_TO")));
     }
 }

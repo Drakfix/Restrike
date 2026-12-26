@@ -29,7 +29,7 @@ dombom645 allowed the use of their code: https://github.com/dombom645/inFAMOUSre
 | Anti-aliasing | FSR 1.0, reworked motion data | SMAA, jitter fix for DLAA | both; check whether the jitter fault exists there |
 | Forward roll | none | `ROLL_SMOOTH` | ours |
 | Map markers | fixed | `fix/map-markers`, off | theirs |
-| Launcher | own rewrite | `feat/restrike` (another session) | ours, needs its own plan |
+| Launcher | own rewrite | Restrike's launcher, Setup and updates | ours, on top of their settings, mods and saves |
 | Benchmarks, replays | own tools | `tools/`, `spu_replay.c` | ours, theirs where useful |
 
 ## Two ways
@@ -47,7 +47,7 @@ dombom645 allowed the use of their code: https://github.com/dombom645/inFAMOUSre
 3. Forward roll.
 4. `SHC_SLIM` and `PSO_PREP_ALL`: slow frames when a new shader appears. Done, see the results. `TEX_VQ` and `PSO_ASYNC` are not needed.
 5. `PORT_PPU_LIVE`/`STACK`, with a new compiler profile.
-6. Launcher, together with the session that works on `feat/restrike`.
+6. Launcher. Done: Restrike's own, with dombom645's settings, mods and saves.
 7. Play test by the user, then the question of `main`.
 
 Found later, also only in ours: `PAD_RUN_DEFAULT` (walk or run by default; moved in step 8), the experimental ultrawide mode `INFAMOUS_ASPECT`, SMAA. To be moved between steps 4 and 6.
@@ -202,5 +202,5 @@ The user's maximum settings, scripted street run, about 6,000 frames each. "Miss
 - **One completely black screenshot of 660** in the merged run at default settings (17 s in, FPS counter missing too), none in the other two runs (1,206). With three buffers that makes 1 of 4,017 in all. Cause unknown; it may be the screenshot itself.
 - `SNAP_FIX`, picture mods and the launcher's new pages were not tested here.
 - **Fresh installs from `aee0c79` would have failed:** the pool counters in `jobmod_50f371dc382d_e3D90/native.h` add four lines to the generated file, but `hand.patch` and `generated.lock` were not renewed. Both are now. `make-patches` in a clean folder: 184 files identical, 0 patched.
-- Not done: `installer/bin` holds dombom645's programs, so the launcher has no "Default Movement" row until it is built again. `[update]` in `infamous.toml` names Restrike's `main` since our version is there; a real update has not been tried.
+- `installer/bin` is gone: the launcher and installer now come with a GitHub release (see `installer/README.md`), so the launcher has the "Default Movement" row. Updates follow releases, not the state of `main`.
 - The repository is https://github.com/Drakfix/Restrike now, a fork of dombom645's.

@@ -33,8 +33,9 @@ impl Launch {
     pub fn load(root: &Path) -> Result<Self, String> {
         let root = root.to_path_buf();
         let cfg = root.join("installer").join("launch.txt");
-        let txt = std::fs::read_to_string(&cfg)
-            .map_err(|_| "The game has not been built yet. Install it first.".to_string())?;
+        let txt = std::fs::read_to_string(&cfg).map_err(|_| {
+            "The game has not been built yet. Run Restrike Setup first.".to_string()
+        })?;
         let (mut exe, mut cwd, mut out, mut err) = (None, None, None, None);
         let mut args = Vec::new();
         let mut env = Vec::new();
@@ -103,6 +104,20 @@ impl Launch {
         })
     }
 
+    /// The picture on the player's own copy of the game: the launcher's background.
+    pub fn disc_art(&self) -> Option<PathBuf> {
+        let elf = self.args.first()?; // .../PS3_GAME/USRDIR/EBOOT.elf
+        let p = elf.parent()?.parent()?.join("PIC1.PNG");
+        p.is_file().then_some(p)
+    }
+
+    /// The title id of the game this install was made from.
+    pub fn title_id(&self) -> Option<String> {
+        let elf = self.args.first()?;
+        let sfo = elf.parent()?.parent()?.join("PARAM.SFO");
+        crate::game::read_sfo(&sfo).ok()?.remove("TITLE_ID")
+    }
+
     /// Where the exe-feature cache goes: the installer folder of an install, else next to the game's settings.
     pub fn cache_path(&self) -> PathBuf {
         if self.settings_only {
@@ -129,7 +144,7 @@ impl Launch {
     pub fn start(&self) -> Result<(), String> {
         if !self.exe.is_file() {
             return Err(format!(
-                "{} is missing. Use Repair to build the game again.",
+                "{} is missing. Use Updates > Repair to build the game again.",
                 self.exe.display()
             ));
         }
@@ -193,7 +208,7 @@ const DISPLAY: &[Row] = &[
     Row {
         key: "RES_SCALE",
         label: "Resolution",
-        hint: "Output size of the picture.",
+        hint: "How sharp the game is drawn. Higher needs a faster graphics card.",
         vals: &["1", "1.5", "2", "2.5", "3"],
         names: &["720p", "1080p", "1440p", "1800p", "2160p (4K)"],
         fallback: 0,
@@ -201,7 +216,7 @@ const DISPLAY: &[Row] = &[
     Row {
         key: "PRESENT_VSYNC",
         label: "V-Sync",
-        hint: "Synchronise frames with the monitor's refresh rate.",
+        hint: "On removes tearing. Off reacts a little faster.",
         vals: &["0", "1"],
         names: &["Off", "On"],
         fallback: 0,
@@ -209,7 +224,7 @@ const DISPLAY: &[Row] = &[
     Row {
         key: "UI_FPS_CAP",
         label: "Frame Rate Limit",
-        hint: "Upper limit for the frame rate.",
+        hint: "A steady limit can feel smoother than a changing rate.",
         vals: &[
             "0", "240", "200", "180", "165", "144", "120", "100", "90", "82", "72", "60", "50",
             "45", "40", "30",
@@ -318,15 +333,27 @@ const UPSCALER_FSR: Row = Row {
 const UPSCALER_FSR1: Row = Row {
     key: "UPSCALER",
     label: "Upscaling",
-    hint: "AMD FSR 1.0 works on any graphics card. DLSS and FSR 3 rows appear in a build made with those SDKs.",
-    vals: &["off","fsr1_ultra","fsr1_quality","fsr1_balanced","fsr1_performance",],
-    names: &["Off","FSR 1.0 Ultra Quality","FSR 1.0 Quality","FSR 1.0 Balanced","FSR 1.0 Performance",],
+    hint: "AMD FSR 1.0 works on any graphics card. Others can be added.",
+    vals: &[
+        "off",
+        "fsr1_ultra",
+        "fsr1_quality",
+        "fsr1_balanced",
+        "fsr1_performance",
+    ],
+    names: &[
+        "Off",
+        "FSR 1.0 Ultra Quality",
+        "FSR 1.0 Quality",
+        "FSR 1.0 Balanced",
+        "FSR 1.0 Performance",
+    ],
     fallback: 0,
 };
 const FRAME_GEN: Row = Row {
     key: "FSR_FG",
     label: "Frame Generation",
-    hint: "AMD FSR frame generation.",
+    hint: "Shows extra frames in between (AMD FSR). Best from a steady 60 FPS.",
     vals: &["0", "1"],
     names: &["Off", "On (FSR)"],
     fallback: 0,
@@ -435,7 +462,7 @@ const CONTROLS: &[Row] = &[
     Row {
         key: "PAD_MOUSE_SPEED",
         label: "Mouse Speed",
-        hint: "",
+        hint: "How fast the camera follows the mouse.",
         vals: &["900", "650", "450", "325", "225"],
         names: &["1 (Slow)", "2", "3", "4", "5 (Fast)"],
         fallback: 2,
@@ -803,10 +830,9 @@ impl State {
         self.groups().into_iter().flat_map(|(_, r)| r).collect()
     }
 
-    /// Choose value `i` of a row and write settings.ini.
-    pub fn set(&mut self, r: &Row, i: usize) -> Result<(), String> {
-        self.cur.insert(r.key, i);
-        self.save()
+    /// Choose value `i` of a row; `save` writes it.
+    pub fn set(&mut self, r: &'static Row, i: usize) {
+        self.cur.insert(r.key, i.min(r.vals.len() - 1));
     }
 
     /// A picture mod's switch (see mods.rs): on unless settings.ini or the launch file says 0, as in the game.
@@ -860,7 +886,7 @@ impl State {
             .min(r.vals.len() - 1)
     }
 
-    fn dirty(&self) -> bool {
+    pub fn dirty(&self) -> bool {
         self.cur
             .iter()
             .any(|(k, v)| self.effective.get(k) != Some(v))
@@ -870,6 +896,11 @@ impl State {
         let rows: Vec<&'static Row> = self.rows();
         let mut vals = self.ini.clone();
         for (k, &i) in &self.cur {
+            // Only what the player chose: a default that is written down would stay as it is when a
+            // later version finds a better one.
+            if !vals.contains_key(*k) && self.effective.get(k) == Some(&i) {
+                continue;
+            }
             if let Some(r) = rows.iter().find(|r| r.key == *k) {
                 vals.insert(k.to_string(), r.vals[i.min(r.vals.len() - 1)].to_string());
             }
@@ -898,8 +929,35 @@ impl State {
     pub fn restore_defaults(&mut self, rows: &[&'static Row]) {
         for r in rows {
             let d = self.default_index(r);
+            self.ini.remove(r.key);
             self.cur.insert(r.key, d);
+            self.effective.insert(r.key, d);
         }
+    }
+
+    /// "1080p, no frame rate limit": the line under the Play button.
+    pub fn summary(&self) -> String {
+        let name = |k: &str| {
+            self.rows()
+                .into_iter()
+                .find(|r| r.key == k)
+                .map(|r| r.names[self.get(r)])
+        };
+        let mut parts = Vec::new();
+        parts.extend(name("RES_SCALE").map(str::to_string));
+        parts.extend(
+            name("UPSCALER")
+                .filter(|n| *n != "Off")
+                .map(|n| n.trim_start_matches("NVIDIA ").to_string()),
+        );
+        parts.extend(name("UI_FPS_CAP").map(|n| {
+            if n == "Off" {
+                "no frame rate limit".to_string()
+            } else {
+                format!("limited to {n}")
+            }
+        }));
+        parts.join(", ")
     }
 
     /// Play: save if needed, then start the game (or, `--settings-only`, just report success).
@@ -918,6 +976,71 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn state(name: &str, ini: &str) -> State {
+        let d = std::env::temp_dir().join(format!("restrike-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("installer")).unwrap();
+        std::fs::create_dir_all(d.join("port")).unwrap();
+        std::fs::write(
+            d.join("installer").join("launch.txt"),
+            "# comment\nexe=port/game.exe\ncwd=port\narg=disc/PS3_GAME/USRDIR/EBOOT.elf\nenv=RES_SCALE=1.5\nenv=PAD_MOUSE_SPEED=450\n",
+        )
+        .unwrap();
+        if !ini.is_empty() {
+            std::fs::write(d.join("port").join("settings.ini"), ini).unwrap();
+        }
+        State::new(Launch::load(&d).unwrap())
+    }
+
+    fn row(s: &State, key: &str) -> &'static Row {
+        s.rows().into_iter().find(|r| r.key == key).unwrap()
+    }
+
+    fn ini(s: &State) -> String {
+        std::fs::read_to_string(s.launch.settings_path()).unwrap_or_default()
+    }
+
+    #[test]
+    fn reads_launch_file_and_defaults() {
+        let s = state("read", "");
+        assert!(s.launch.exe.ends_with("port/game.exe"));
+        let r = row(&s, "RES_SCALE");
+        assert_eq!(r.names[s.get(r)], "1080p"); // from launch.txt, not the built-in 720p
+        assert!(!s.dirty());
+        assert!(s.launch.disc_art().is_none());
+        assert_eq!(s.summary(), "1080p, no frame rate limit");
+        let _ = std::fs::remove_dir_all(&s.launch.root);
+    }
+
+    #[test]
+    fn saves_only_what_was_chosen_and_keeps_unknown_keys() {
+        let mut s = state("save", "; note\nSHADOWS=0\nSOMETHING_ELSE=7\n");
+        let r = row(&s, "RES_SCALE");
+        s.set(r, 4);
+        assert!(s.dirty());
+        s.save().unwrap();
+        assert!(!s.dirty());
+        let t = ini(&s);
+        assert!(t.contains("RES_SCALE=3\n") && t.contains("SHADOWS=0\n"));
+        assert!(t.contains("SOMETHING_ELSE=7\n"));
+        assert!(
+            !t.contains("TEX_ANISO"),
+            "untouched defaults are not pinned: {t}"
+        );
+        // the file is read back the same way
+        let again = State::new(Launch::load(&s.launch.root).unwrap());
+        assert_eq!(again.get(row(&again, "RES_SCALE")), 4);
+        // defaults: the shown settings leave the file, foreign ones stay
+        let rows = s.rows();
+        s.restore_defaults(&rows);
+        s.save().unwrap();
+        let t = ini(&s);
+        assert!(!t.contains("RES_SCALE") && !t.contains("SHADOWS"));
+        assert!(t.contains("SOMETHING_ELSE=7\n"));
+        assert_eq!(s.get(r), 1);
+        let _ = std::fs::remove_dir_all(&s.launch.root);
+    }
 
     /// The launcher and the in-game menu write the same settings.ini: every row must exist on both sides.
     #[test]
@@ -946,6 +1069,7 @@ mod tests {
         for r in &rows {
             assert!(menu.contains(&format!("{{ \"{}\"", r.key)), "{}", r.key);
             assert_eq!(r.vals.len(), r.names.len(), "{}", r.key);
+            assert!(!r.hint.is_empty(), "{}", r.key);
             assert!(r.fallback < r.vals.len(), "{}", r.key);
             assert!(INI_ORDER.contains(&r.key), "{}", r.key);
             for v in r.vals {

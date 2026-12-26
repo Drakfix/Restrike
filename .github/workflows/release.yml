@@ -1,0 +1,55 @@
+# Tag vX.Y.Z -> a draft release with the setup, the programs an update replaces and their checksums.
+# Nobody sees a draft until it is published by hand on GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: windows-latest
+    steps:
+      # Files exactly as they are in git: an update downloads them that way too.
+      - run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-workspaces: installer
+
+      - name: Check the version and take its notes
+        shell: python
+        run: |
+          import os, re, sys, tomllib
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tomllib.load(open("installer/infamous.toml", "rb"))["product"]["version"]
+          if tag != "v" + version:
+              sys.exit(f"The tag is {tag}, but installer/infamous.toml says {version}.")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+          if not m:
+              sys.exit(f"CHANGELOG.md has no section for {version}.")
+          open("notes.md", "w", encoding="utf-8").write(m[1].strip() + "\n")
+
+      - name: Test
+        working-directory: installer
+        run: cargo test --release --locked
+
+      - name: Build
+        working-directory: installer
+        run: cargo build --release --locked
+
+      - name: Package
+        run: installer/target/release/infamous-installer.exe package --root . --out dist/Restrike-Setup.exe
+
+      - name: Draft the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Restrike ${GITHUB_REF_NAME#v}" --notes-file notes.md

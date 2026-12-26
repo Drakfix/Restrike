@@ -19,6 +19,16 @@ pub struct Game {
     pub sfo: BTreeMap<String, String>,
 }
 
+/// What players call a version of the game.
+pub fn version_name(title_id: &str) -> Option<&'static str> {
+    match title_id {
+        "BCES00220" => Some("European disc"),
+        "NPUA80480" => Some("USA PlayStation Store version"),
+        "BCUS98119" => Some("USA disc"),
+        _ => None,
+    }
+}
+
 impl Game {
     pub fn title_id(&self) -> &str {
         self.sfo.get("TITLE_ID").map(|s| s.as_str()).unwrap_or("?")

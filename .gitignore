@@ -3,7 +3,12 @@
 installer/target/
 .installer/
 Play inFamous.cmd
+Play Restrike.cmd
+Update inFamous.cmd
+Update Restrike.cmd
 inFamous.exe
+Restrike.exe
+/save-backups/
 
 # Game data must never be committed
 /Infamous (Europe) (Fr,De,Es,It,Nl)
@@ -86,13 +91,17 @@ infamous-recomp/settings.ini
 *.ilk
 *.obj
 *.exe
-!installer/bin/
-!installer/bin/infamous-installer.exe
-!installer/bin/infamous-launch.exe
 __pycache__/
 *.pyc
 *.pre_*
 *.bak
+
+installer/launch.txt
+installer/launcher-features.txt
+installer/infamous-installer.exe
+installer/launcher.ini
+infamous-recomp/*.hlsl
+*.bak.ini
 
 # Upscaler SDKs of NVIDIA and AMD: never part of this repository
 /dlss-sdk
