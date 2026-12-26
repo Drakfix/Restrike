@@ -19063,9 +19063,12 @@ typedef struct { u32 base, bound; volatile u32 used; } CpRange;
 #define CP_NRANGE 8192u
 static CpRange s_cpr[CP_NRANGE]; static u32 s_cpr_n, s_cpr_marked;
 static void (*s_cp_wait)(void);
-static unsigned long long s_cpr_gap, s_cpr_compacts, s_cpr_ovf;
+static unsigned long long s_cpr_gap, s_cpr_compacts, s_cpr_ovf; static u32 s_cpr_full;   /* s_cpr_full: never reset */
+u32 rsx_cp_full_ranges(void) { return s_cpr_full; }
 void rsx_cp_set_wait(void (*fn)(void)) { s_cp_wait = fn; }
 static u32 frame_split_cap(void);
+/* walker, local REC_TIGHT: would these records fill the second half of the buffer? */
+int rsx_cp_filling(u32 bound) { return s_d3d.draw_count + bound > frame_split_cap() / 2u; }
 /* walker: reserve `bound` records; ~0 = no room (the walker then waits, and decodes the chunk itself) */
 u32 rsx_cp_reserve(u32 bound, u32* idx)
 {
@@ -19116,7 +19119,7 @@ static void cp_compact_move(void)
     for (u32 k = 0; k < s_cpr_n; k++) {
         const CpRange* const r = &s_cpr[k];
         const u32 used = r->used <= r->bound ? r->used : r->bound;
-        if (used == r->bound) s_cpr_ovf++;   /* full: the worker may have dropped records (bound too small) */
+        if (used == r->bound) { s_cpr_ovf++; s_cpr_full++; }   /* full: the worker may have dropped records (bound too small) */
         if (w != r->base && used) memmove(&d[w], &d[r->base], (size_t)used * sizeof *d);
         w += used;
         const u32 s0 = r->base + r->bound, s1 = (k + 1 < s_cpr_n) ? s_cpr[k + 1].base : s_d3d.draw_count;
@@ -19138,7 +19141,7 @@ static void cp_compact_run(void)
             if (k == s_cpr_n) break;
             const CpRange* const r = &s_cpr[k];
             const u32 used = r->used <= r->bound ? r->used : r->bound;
-            if (used == r->bound) s_cpr_ovf++;
+            if (used == r->bound) { s_cpr_ovf++; s_cpr_full++; }
             for (u32 i = 0; i < used; i++) map[w++] = (u16)(r->base + i);
             at = r->base + r->bound;
             s_cpr_gap += r->bound - used;

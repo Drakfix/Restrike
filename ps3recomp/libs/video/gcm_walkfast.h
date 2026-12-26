@@ -88,6 +88,12 @@ static __attribute__((noinline)) u32 wf_sd_room(const u8* p, u32 count)
     for (u32 k = 0; k < n; k++) { const u32 i = gcm_read_be32_direct(p + 4u * (SD_HEAD_WORDS + k)) & ~SD_PULL; if (i < SD_ENTS) r += g_sd_blk[i]; }
     return r;
 }
+/* local REC_TIGHT: records a chunk really takes. A shadow list is one, a picture list one per draw; wf_sd_room is what they take
+ * written out as normal draws, several times as much. The draw words of one BEGIN of triangles go into one record each time
+ * they continue the last one, which is nearly always: 2 + a quarter of them. s_wf_ntight: the chunk's sum, by wf_take. Lists
+ * that had to be written out are counted (wf_tight_now). */
+static volatile LONG s_wf_listold; static u32 s_wf_ntight;
+static __attribute__((noinline)) u32 wf_sd_tight(const u8* p, u32 count) { return wf_sd_n(p, count) ? 1u : wf_pd_n(p, count); }
 static __attribute__((noinline)) void wf_sd(rsx_state* st, const u8* p, u32 count, u32 touched, int* same, u32* nbeg, u32* nvert)
 {
     const u32 m = wf_pd_n(p, count), n = m ? m : wf_sd_n(p, count);
@@ -99,16 +105,16 @@ static __attribute__((noinline)) void wf_sd(rsx_state* st, const u8* p, u32 coun
     st->surface_dirty = st->viewport_dirty = st->blend_dirty = st->depth_dirty = st->stencil_dirty = 0;
     st->color_mask_dirty = st->alpha_dirty = st->shader_dirty = st->vertex_dirty = st->texture_dirty = 0;
     if (m) { if (g_wf_ops.plist && g_wf_ops.plist(st, p + 4, n)) { *nbeg += n; *nvert += 128u * wf_sd_room(p, count); return; }
-        *same = 0; rsx_pd_expand(st, p + 4, n); *same = 0; return; }
+        InterlockedIncrement(&s_wf_listold); *same = 0; rsx_pd_expand(st, p + 4, n); *same = 0; return; }
     if (g_wf_ops.list && g_wf_ops.list(st, p + 4, n)) { *nbeg += n; *nvert += 128u * wf_sd_room(p, count); return; }
-    *same = 0; rsx_sd_expand(st, p + 4, n); *same = 0;
+    InterlockedIncrement(&s_wf_listold); *same = 0; rsx_sd_expand(st, p + 4, n); *same = 0;
 }
 /* needs an empty open segment (after cp_close). -1 = taken: registers are recorded, constants noted (wf_consts); else the CPF_ reason, nothing changed */
 static int wf_take(u32 tgt, u32 put, u32* nwords, u32* ndraw)
 {
     extern uint8_t* vm_base;
     if (__builtin_expect(!s_wf_init, 0)) wf_init();
-    u32 io = tgt, nw = 0, nd = 0, nj = 0, inb = 0, pg = 0xFFFFFFFFu; const u8* pb = NULL; int why;
+    u32 io = tgt, nw = 0, nd = 0, ndl = 0, wb = 0, tri = 0, nj = 0, inb = 0, pg = 0xFFFFFFFFu; const u8* pb = NULL; int why;
     s_wf_np = 0; s_wf_nside = 0;
 #define WF_FAIL(r) do { why = (r); goto fail; } while (0)
     for (;;) {
@@ -172,7 +178,7 @@ static int wf_take(u32 tgt, u32 put, u32* nwords, u32* ndraw)
             for (u32 i = 0; i < count; i++) {
                 const u32 r = type == 0 ? a + i : a, c = s_wf_cls[r], d = gcm_read_be32_direct(p + 4u * i);
                 if (c & WF_BAD) WF_FAIL(CPF_METHOD);
-                if (c & WF_BE) { inb = d != 0; continue; }
+                if (c & WF_BE) { inb = d != 0; if (wb > 2u + wb / 4u) ndl += wb - (2u + wb / 4u); wb = 0; if (d) tri = d == RSX_PRIMITIVE_TRIANGLES; continue; }
                 if (c & WF_DRAW) { dr = 1; continue; }
                 if ((c & WF_IMM) && inb) WF_FAIL(CPF_IMM);
                 if (c & WF_TC) {
@@ -184,10 +190,10 @@ static int wf_take(u32 tgt, u32 put, u32* nwords, u32* ndraw)
                     continue;
                 }
                 if (c & WF_IA) ia = 1;
-                if ((c & WF_SD) && type == 2) { nd += wf_sd_room(p, count); break; }
+                if ((c & WF_SD) && type == 2) { const u32 r0 = wf_sd_room(p, count), r1 = wf_sd_tight(p, count); nd += r0; if (r0 > r1) ndl += r0 - r1; break; }
                 wf_rec(r, d);
             }
-            if (dr) nd += type == 2 ? count : 1u;
+            if (dr) { const u32 k = type == 2 ? count : 1u; nd += k; if (tri) wb += k; }
             if (ia) nd++;
         }
         if (nw > (1u << 21)) WF_FAIL(CPF_LONG);
@@ -195,7 +201,7 @@ static int wf_take(u32 tgt, u32 put, u32* nwords, u32* ndraw)
     }
 #undef WF_FAIL
     if (inb) { why = CPF_OPEN; goto fail; }
-    *nwords = nw; *ndraw = nd; s_cpst_jumps += nj;
+    *nwords = nw; *ndraw = nd; s_wf_ntight = nd - ndl; s_cpst_jumps += nj;
     return -1;
 fail:
     wf_undo();

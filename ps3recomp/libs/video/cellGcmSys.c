@@ -2349,6 +2349,8 @@ static long long cp_qpc(void) { LARGE_INTEGER q; QueryPerformanceCounter(&q); re
  * The walker waits for every worker (cp_wait_all) before anything reads the records or the guest may reuse what
  * a chunk reads: render/present/clear/frame split (the backend calls it), sync methods, the flip, the drain's end. */
 extern u32  rsx_cp_reserve(u32 bound, u32* idx);
+extern int  rsx_cp_filling(u32 bound);
+extern u32  rsx_cp_full_ranges(void);
 extern void rsx_cp_range_begin(u32 base, u32 bound);
 extern void rsx_cp_range_end(u32 idx);
 extern void rsx_cp_records_sync(void);
@@ -2369,7 +2371,7 @@ typedef struct {
 } CpThr;
 static CpThr* s_cp_thr[CP_MAXW];
 static u32 s_cp_rr, s_cp_bar_lend, s_cp_bar_pend;
-static unsigned long long s_cpst_waits, s_cpst_wait_sync, s_cpst_noroom, s_cpst_tresync;
+static unsigned long long s_cpst_waits, s_cpst_wait_sync, s_cpst_noroom, s_cpst_tresync, s_cpst_tight, s_cpst_tightsv;
 static long long s_cpst_t_wait;
 static long long cp_qpc(void);
 /* WALK_LIVE (rsx_walklive.h): the chunk by hand, then by the old code into the second half of its records, compared */
@@ -2613,6 +2615,23 @@ static void cp_too_far(const rsx_state* wst, CpThr* T)
     memcpy(T->W->st, wst, sizeof(rsx_state)); cp_all_dirty(T->W->st);
     T->pos = s_cp_lend; T->ppos = s_cp_pend; s_cpst_tresync++;
 }
+/* local REC_TIGHT=1 (default 0): a chunk reserves the most records it could ever take: one for every 256 indices, its lists
+ * (rsx_statdraw.h, rsx_picdraw.h) as if written out as normal draws. At detail distance 3x that is ~47,000 of the 49,152 for
+ * ~14,000 used; the buffer runs full and the frame is cut in two (FRAME_SPLIT). So once it is half full, a chunk gets what it
+ * really takes (s_wf_ntight). A chunk that needs more would lose draws in that frame: after a list was written out or a range
+ * was filled to its end, the full room is back for 65,536 chunks (~400 frames). =2 (test): always tight. */
+static int wf_tight_now(u32 bound)
+{
+    static int on = -1; static LONG seen; static u32 hold;
+    if (on < 0) { const char* e = getenv("REC_TIGHT"); on = e ? atoi(e) : 0;
+        fprintf(stderr, "[REC_TIGHT] record room of lists once the buffer is half full: %s (REC_TIGHT=%d)%c", on ? "what a list takes" : "as normal draws", on, 10); }
+    if (!on) return 0;
+    const LONG o = s_wf_listold + (LONG)rsx_cp_full_ranges();
+    if (o != seen) { seen = o; hold = s_cp_nchunk + 65536u; }
+    if ((LONG)(hold - (u32)s_cp_nchunk) > 0 && hold) return 0;
+    hold = 0;
+    return on > 1 || rsx_cp_filling(bound);
+}
 /* the whole chunk path by hand (gcm_walkfast.h): one pass, then to the least busy helper. -1 = no room: decode it here */
 static int wf_chunk(rsx_state* wst, u32 tgt, u32 put)
 {
@@ -2623,7 +2642,9 @@ static int wf_chunk(rsx_state* wst, u32 tgt, u32 put)
     const int why = wf_take(tgt, put, &nw, &nd);
     if (why >= 0) { s_cpst_fb[why]++; return 0; }
     extern int rsx_walk_live(void); const int every = rsx_walk_live(), live = __builtin_expect(every > 0, 0) && s_cp_nchunk % (u32)every == 0;
-    const u32 bound = (nd + 2u) << live, base = rsx_cp_reserve(bound, &ridx);
+    u32 bound = (nd + 2u) << live;
+    if (!live && s_wf_ntight < nd && wf_tight_now(bound)) { s_cpst_tight++; s_cpst_tightsv += nd - s_wf_ntight; bound = s_wf_ntight + 2u; }
+    const u32 base = rsx_cp_reserve(bound, &ridx);
     if (base == 0xFFFFFFFFu) { wf_undo(); s_cpst_noroom++; return 0; }
     const long long t1 = cp_qpc(); s_cpst_t_scan += t1 - t0;
     CpThr* const T = wf_pick();
@@ -2772,15 +2793,15 @@ static void cp_flip(int note)
             T->t_dec = T->t_sync = T->t_idle = 0; T->sync_ent = T->jobs = 0;
         }
         fprintf(stderr, "[CHUNK_PAR] workers last %.0f frames: decode %.2f ms/frame total (per worker:%s), sync %.2f ms (%.0f entries/job), idle %.2f ms | "
-                        "walker waits %.1f/frame (%.1f at sync methods) = %.2f ms/frame, no-room %llu, resyncs %llu | record slots unused %.0f/frame, full ranges %llu%c",
+                        "walker waits %.1f/frame (%.1f at sync methods) = %.2f ms/frame, no-room %llu, resyncs %llu | record slots unused %.0f/frame, full ranges %llu | tight chunks %.1f/frame, %.0f slots saved%c",
                 fr, dec * ms, tb, syn * ms, jobs ? (double)ent / jobs : 0.0, idl * ms,
-                s_cpst_waits / fr, s_cpst_wait_sync / fr, s_cpst_t_wait * ms, s_cpst_noroom, s_cpst_tresync, gap / fr, full, 10);
+                s_cpst_waits / fr, s_cpst_wait_sync / fr, s_cpst_t_wait * ms, s_cpst_noroom, s_cpst_tresync, gap / fr, full, s_cpst_tight / fr, s_cpst_tightsv / fr, 10);
         fprintf(stderr, "[CHUNK_PAR] releases queued last %.0f frames: ref %.1f, sem %.1f, label %.1f, report %.1f /frame (max queued %llu) | waits: acquire %.1f, other %.1f /frame%c",
                 fr, s_cpst_def[0] / fr, s_cpst_def[1] / fr, (s_cpst_def[2] + s_cpst_def[3]) / fr, s_cpst_def[4] / fr, s_cpst_defmax,
                 s_cpst_acqw / fr, s_cpst_othw / fr, 10);
         memset(s_cpst_def, 0, sizeof s_cpst_def); s_cpst_acqw = s_cpst_othw = s_cpst_defmax = 0;
         { extern void rsx_wf_report(void); rsx_wf_report(); }
-        s_cpst_waits = s_cpst_wait_sync = s_cpst_noroom = s_cpst_tresync = 0; s_cpst_t_wait = 0;
+        s_cpst_waits = s_cpst_wait_sync = s_cpst_noroom = s_cpst_tresync = s_cpst_tight = s_cpst_tightsv = 0; s_cpst_t_wait = 0;
     }
     if (s_cp_verify)
         fprintf(stderr, "[CHUNK_PAR] VERIFY last %.0f frames: %llu chunks, %llu draws compared | mismatches: entry state %llu, draw state %llu, draw count %llu | verify cost %.2f ms/frame%c",
