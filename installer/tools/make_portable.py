@@ -82,6 +82,9 @@ def main():
         add_python(tree / "python")
         home = os.path.expanduser("~").encode()
         needles = [home.lower(), home.replace(b"\\", b"/").lower(), home.replace(b"\\", b"\\\\").lower()]
+        if Path(os.path.expanduser("~")).name == "runneradmin":
+            # GitHub's build machines, nobody's PC. numpy is built on them too and names that folder itself.
+            needles = []
         files = sorted(f for f in tree.rglob("*") if f.is_file())
         for f in files:
             d = f.read_bytes().lower()
