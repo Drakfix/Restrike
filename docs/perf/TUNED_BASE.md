@@ -221,7 +221,17 @@ back every time.
 The user's recording in the mission itself, before the fix: 45 dropouts straight out of a view of more than 27,400 records within four minutes, 70 s with
 no new picture, the longest 32 s (F5 was pressed in between); 22 of them longer than 200 ms. 21 more dropouts are not in this count, some of them loading.
 
-The mission cannot be reached from a save, so before and after were measured under the same bridge in free play. There the view is lighter, so the test
+**The same mission with the fix**, played by the user at the same settings (3x, USA, 11 minutes):
+
+| The whole recording | The game's buffers | 10 MB |
+|---|---|---|
+| Pictures of 27,400 records and more | 7,592 | 2,178 |
+| Dropouts out of them / time without a new picture | 45 / 70 s | 0 / 0 s |
+| Most a frame used | 5 MB at most | 6.8 MB |
+
+With the fix no picture of more than 20,000 records took longer than 28 ms (12 of 8,144 longer than 20 ms). The user passed the mission and saw no errors.
+
+For a comparison within one run, before and after were also measured under the same bridge in free play. There the view is lighter, so the test
 puts the limit where it is with a film waiting (`CMD_BUF_FILM=1`). The buffers change every 5 s within one run (`PS3_AB=1`, `CMD_BUF_MB_PHASE=1`):
 
 | Under the bridge, 1080p | The game's buffers | 10 MB |
@@ -238,7 +248,6 @@ puts the limit where it is with a film waiting (`CMD_BUF_FILM=1`). The buffers c
 - The empty pictures left with 10 MB all come within 6 ms of a change of buffers, so from the test itself.
 - **Without the lowered limit** (USA, 4x, on the roof): one dropout of 8 pictures right after a frame of 27,517 records with the game's buffers. With
   10 MB, frames of 27,670 (3x), 29,080 (8x) and 51,098 records (6x) were all drawn. That is a single event, not a rate.
-- The most a frame used was 4.5 MB in these runs, where only the drawn frames count.
+- The most a frame used was 4.5 MB in the free-play runs, where only the drawn frames count.
 - The default 1.5x fills the small share only (2.5 of 2.4 MB). The full 5 MB were never reached there.
-- **Not tested:** the mission itself with the fix, and a film starting out of a heavy view. The logo film at the start and the first cutscene (menu
-  "Watch Movies") were opened with the new buffers and nothing was dropped; whether their pictures are right was not checked.
+- **Not tested:** the mission in the European version. There only the free-play test was done.
