@@ -76,7 +76,7 @@ impl App {
             product: "Restrike".into(),
             repo: None,
             version: String::new(),
-            title_ids: vec!["BCES00220".into(), "NPUA80480".into()],
+            title_ids: vec!["BCES00220".into(), "BCUS98119".into(), "NPUA80480".into()],
             link_name: "Infamous (Europe) (Fr,De,Es,It,Nl)".into(),
             addons: Vec::new(),
             repaint,
@@ -478,7 +478,7 @@ impl App {
             GameState::None => {
                 ui::small(
                     ui,
-                    "The European disc (BCES00220) or the USA PlayStation Store version (NPUA80480). Drop a disc image (.iso) or a game folder here, or choose it.",
+                    "The European disc (BCES00220), the USA disc (BCUS98119) or the USA PlayStation Store version (NPUA80480). Drop a disc image (.iso) or a game folder here, or choose it.",
                     MUTED,
                 );
             }

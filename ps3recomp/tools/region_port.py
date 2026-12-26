@@ -24,7 +24,8 @@ SPU_CODE, SPU_LOW = 'ps3recomp/runtime/spu/', 0x900000    # numbers there are pl
 SCOPE = ('infamous-recomp', 'ps3recomp')
 SKIP_DIRS = {'tests', 'docs', 'bench-savedata', 'gamedata', 'shadercache', 'scratch', 'templates', 'wave', 'plug_verify', '__pycache__'}
 SRC = ('.c', '.cpp', '.h', '.inc', '.m', '.mm')
-HOOKS = ('infamous-recomp/tools/zone_hooks.py', 'infamous-recomp/tools/pad_hooks.py', 'infamous-recomp/tools/shadow_hooks.py')
+HOOKS = ('infamous-recomp/tools/zone_hooks.py', 'infamous-recomp/tools/pad_hooks.py', 'infamous-recomp/tools/shadow_hooks.py',
+         'infamous-recomp/tools/pool_hooks.py')
 LISTS = ('infamous-recomp/tools/v300_mem_all.txt',)         # one function name per line: all of them
 LINKED = ('recompiled', 'spu', 'spu-images', 'assets')      # generated for this version already: linked, not copied
 SDKS = ('sdl3', 'dlss-sdk', 'fsr-sdk')                         # beside the two folders; linked if they are there
@@ -117,7 +118,7 @@ def sources(root):
             dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not (rel == 'infamous-recomp' and x in LINKED) and not x.startswith(('build', '.', '_')) and not os.path.islink(os.path.join(d, x)))
             for f in sorted(files):
                 r = rel + '/' + f
-                if f.endswith(SRC): yield r, not f.startswith('stb_') and '/third_party/' not in r
+                if f.endswith(SRC): yield r, not f.startswith('stb_') and '/third_party/' not in r and f != 'region_us_addr.h'   # the USA disc's own table
                 elif r in HOOKS: yield r, True
                 elif top == 'ps3recomp' or f == 'CMakeLists.txt' or '/tools' in rel or f in ('config.toml',): yield r, False
 

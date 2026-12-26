@@ -7,9 +7,9 @@
     {
       "id": "game",
       "role": "game",
-      "label": "Your own copy of inFAMOUS: the European disc (BCES00220) as a decrypted .iso or its folder, or the installed USA PlayStation Store version (the NPUA80480 folder)",
+      "label": "Your own copy of inFAMOUS: the European (BCES00220) or USA disc (BCUS98119) as a decrypted .iso or its folder, or the installed USA PlayStation Store version (the NPUA80480 folder)",
       "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["iso"] }],
-      "check": { "ids": ["BCES00220", "NPUA80480"] }
+      "check": { "ids": ["BCES00220", "NPUA80480", "BCUS98119"] }
     },
     {
       "id": "unlock",
@@ -155,6 +155,17 @@
         { "label": "On", "set": { "PRESENT_VSYNC": "1" } }
       ],
       "defaults": { "PRESENT_VSYNC": "0" }
+    },
+    {
+      "id": "back_buffers",
+      "label": "Buffering",
+      "group": "Video",
+      "help": "Double can be a little more responsive with V-Sync on; triple is usually smoother.",
+      "choices": [
+        { "label": "Triple", "set": { "BACK_BUFFERS": "3" } },
+        { "label": "Double", "set": { "BACK_BUFFERS": "2" } }
+      ],
+      "defaults": { "BACK_BUFFERS": "3" }
     },
     {
       "id": "ui_fps_cap",
@@ -332,6 +343,35 @@
         { "label": "Keyboard & Mouse", "set": { "KBM_GLYPHS": "2" } }
       ],
       "defaults": { "KBM_GLYPHS": "1" }
+    },
+    {
+      "id": "pad_icons",
+      "label": "Controller Icons",
+      "group": "Controls",
+      "help": "The look of the controller buttons. Automatic follows the controller in use. Drawn for this version, not official icons. Button mods are prioritized.",
+      "choices": [
+        { "label": "Automatic", "set": { "PAD_ICONS": "auto" } },
+        { "label": "Original (PS3)", "set": { "PAD_ICONS": "original" } },
+        { "label": "DualShock 3", "set": { "PAD_ICONS": "ds3" } },
+        { "label": "DualShock 4", "set": { "PAD_ICONS": "ds4" } },
+        { "label": "DualSense", "set": { "PAD_ICONS": "ds5" } },
+        { "label": "Xbox 360", "set": { "PAD_ICONS": "x360" } },
+        { "label": "Xbox One", "set": { "PAD_ICONS": "xone" } },
+        { "label": "Xbox Series", "set": { "PAD_ICONS": "xser" } },
+        { "label": "Switch Pro", "set": { "PAD_ICONS": "swpro" } }
+      ],
+      "defaults": { "PAD_ICONS": "auto" }
+    },
+    {
+      "id": "pad_cross",
+      "label": "Black Cross Behind Buttons",
+      "group": "Controls",
+      "help": "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons.",
+      "choices": [
+        { "label": "Hidden", "set": { "PAD_CROSS": "0" } },
+        { "label": "Shown (original)", "set": { "PAD_CROSS": "1" } }
+      ],
+      "defaults": { "PAD_CROSS": "0" }
     },
     {
       "id": "pad_mouse_speed",

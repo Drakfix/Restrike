@@ -32,11 +32,11 @@ text infamous_lang.h | vm_write32(LISTS, 1u); | vm_write32(LISTS + 8u * OWN, 1u)
 # five more built-in names (the scan stops at 0x28B)
 text infamous-recomp/stubs.cpp | SN_N = 0x286u | SN_N = 0x28Bu
 # object ids of the trainer's characters
-text trainer.cpp | "Zeke",    0x152u | "Zeke",    0x154u
-text trainer.cpp | "Trish",   0x150u | "Trish",   0x152u
-text trainer.cpp | "Kessler", 0x153u | "Kessler", 0x155u
-text trainer.cpp | "Alden",   0x147u | "Alden",   0x149u
-text trainer.cpp | "John",    0x154u | "John",    0x156u
+text trainer.cpp | "Zeke",    OID(0x152u) | "Zeke",    OID(0x154u)
+text trainer.cpp | "Trish",   OID(0x150u) | "Trish",   OID(0x152u)
+text trainer.cpp | "Kessler", OID(0x153u) | "Kessler", OID(0x155u)
+text trainer.cpp | "Alden",   OID(0x147u) | "Alden",   OID(0x149u)
+text trainer.cpp | "John",    OID(0x154u) | "John",    OID(0x156u)
 # two places in the game's own tables of constants
 text main_list.h | - 0x7BC4) - 0x7FCC) | - 0x7BC4) - 0x7FD0)
 text zone_load.cpp | - 0x7EDC) - 0x7FC8 | - 0x7EDC) - 0x7FC0

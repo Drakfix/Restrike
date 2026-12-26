@@ -251,3 +251,17 @@ puts the limit where it is with a film waiting (`CMD_BUF_FILM=1`). The buffers c
 - The most a frame used was 4.5 MB in the free-play runs, where only the drawn frames count.
 - The default 1.5x fills the small share only (2.5 of 2.4 MB). The full 5 MB were never reached there.
 - **Not tested:** the mission in the European version. There only the free-play test was done.
+
+**Step 11, dombom645's version of 2026-12-26 merged (`ce15a92`)**
+
+- **Taken:** controller button icons, `BACK_BUFFERS` (replaces `PRESENT_BUFFERS`), `TIGHT_ROOM` (replaces `REC_TIGHT`), `VIS_POOL_KB` (replaces
+  `CULL_POOL`), the DLSS fixes for pedestrians and coast trash, frame limiter and camera fixes, performance profile r18, the USA disc (`BCUS98119`).
+- **Why `VIS_POOL_KB` and not our `CULL_POOL`:** both give the list of visible objects 1.5 MB. Theirs changes generated code, and their hashes for the
+  USA disc were made with it. We have no USA disc to renew them. The memory comes from our `ps3_host_area()`, which `CMD_BUF_MB` uses too.
+- **Switched off:** `OBJ_MV` (object motion for DLSS), until it is tested here.
+- **Kept from Restrike:** launcher, Setup, updates, add-on download, `NPUA80480`, `CMD_BUF_MB`, `FLIP_HAND`, the smooth roll, frame generation as an
+  option (Tuned took it out because its picture is not right).
+- **The USA disc is a `[[version]]` of our manifest,** like the PlayStation Store version. It builds from the same source with `-DPORT_REGION=US`;
+  the lifted code keeps the European names (`region_us.py`). New addresses in our own files go in `PGM()` and into `region_us_addr.h`.
+- **Checked without a USA disc:** its SPU steps give the same files as the European ones on a European program whose SPU part was moved to the place it
+  has on the disc. No USA disc has been built or played with Restrike.

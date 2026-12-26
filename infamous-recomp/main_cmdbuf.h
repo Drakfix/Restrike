@@ -7,6 +7,7 @@
  * share of the old one. Our buffers have the same distance between address and RSX offset as the game's memory, and offsets below 256 MB: the jobs count on both.
  * Display object D: +64/+68 the two buffers, +70 next free place, +854 the command context {begin, end, current, callback, &D+70, limit}.
  * CMD_BUF_FILM=1 (test): the game's buffers always end where they do with a film waiting. */
+#include "ps3emu/region_addr.h"
 extern "C" { int ps3_gcm_host_map(uint32_t ea, uint32_t size); uint32_t ps3_host_area(uint32_t size); extern volatile int g_ab_phase; }   /* cellGcmSys.c, sys_memory.c */
 static void cmd_more(ppu_context* ctx)
 {
@@ -45,4 +46,4 @@ static void cmd_more(ppu_context* ctx)
     }
 }
 extern "C" void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
-extern "C" void cmd_buf_init(void) { ppu_register_function(0x298288, cmd_more); }   /* called through a pointer in the context only */
+extern "C" void cmd_buf_init(void) { ppu_register_function(PGM(0x298288), cmd_more); }   /* called through a pointer in the context only */

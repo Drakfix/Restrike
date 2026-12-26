@@ -43,7 +43,7 @@ static void bump_lock(void)   { pthread_mutex_lock(&s_bump_mtx); }
 static void bump_unlock(void) { pthread_mutex_unlock(&s_bump_mtx); }
 #endif
 
-/* local: guest memory for the port's own use (CULL_POOL in rsx_gfxset.h, CMD_BUF_MB in main_cmdbuf.h); the game's allocations never
+/* local: guest memory for the port's own use (ps3_vis_pool in rsx_gfxset.h, CMD_BUF_MB in main_cmdbuf.h); the game's allocations never
  * reach it. From 1 MB on it starts at a full MB, as mapping it for the RSX needs. 0 = no room */
 uint32_t ps3_host_area(uint32_t size)
 {

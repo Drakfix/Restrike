@@ -50,10 +50,11 @@ def entries(d):
     return [x for x in e if '/assets/' not in x[2]]
 
 
-def run(root, patches, work, version=None):
-    """version = the folder of another version of the game: its base.lock and patches replace the main ones for the files it names"""
+def run(root, patches, work, version=None, main_code=True):
+    """version = the folder of another version of the game: its base.lock and patches replace the main ones for the files it names;
+    main_code=False: the main program's code is done already (region_us.py)"""
     keep = os.path.join(work, 'lifted')
-    lock = entries(patches); own = {}
+    lock = [e for e in entries(patches) if main_code or '/recompiled/' not in e[2]]; own = {}
     if version:
         own = {e[2]: e for e in entries(version)}
         lock = [own.get(e[2], e) for e in lock]

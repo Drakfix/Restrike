@@ -10,13 +10,14 @@ import glob, os, shutil, subprocess, sys
 T = os.path.dirname(os.path.abspath(__file__))
 
 
-def py(tool, *args, cwd=None, out=None):
+def py(tool, *args, cwd=None, out=None, show=False):
     p = tool if os.path.isabs(tool) else os.path.join(T, tool)
     r = subprocess.run([sys.executable, p, *args], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if out is None else None,
                        env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'})
     if r.returncode:
         sys.stdout.write((r.stdout or b'').decode('utf-8', 'replace')[-3000:])
         raise SystemExit('%s failed' % os.path.basename(p))
+    if show: sys.stdout.write(r.stdout.decode('utf-8', 'replace')); sys.stdout.flush()
     if out: open(out, 'wb').write(r.stdout.replace(b'\r\n', b'\n'))
 
 
@@ -26,11 +27,16 @@ def main():
     jobs = sorted(os.path.basename(d) for d in glob.glob(os.path.join(spu, 'jobmod_*')) if os.path.isdir(d))
 
     code, own = (os.path.abspath(sys.argv[6]), os.path.abspath(sys.argv[7])) if len(sys.argv) > 7 else (os.path.dirname(port), None)
+    region = os.environ.get('PORT_REGION_MAP')     # the USA disc: the map of region_map.py
+    rtool = os.path.join(port, 'tools', 'region_us.py')
     lifted = None
     if len(sys.argv) > 5:
         import base_patches
         print('0/6 official patches', flush=True)
-        lifted = base_patches.run(os.path.dirname(port), os.path.abspath(sys.argv[5]), work, own)
+        if region:
+            py(rtool, 'to_eu', port, region, show=True)
+            py(rtool, 'patch', os.path.dirname(port), os.path.abspath(sys.argv[5]), region, show=True)
+        lifted = base_patches.run(os.path.dirname(port), os.path.abspath(sys.argv[5]), work, own, main_code=not region)
 
     print('1/6 merged copies of the job programs', flush=True)
     mg = os.path.join(work, 'mg')
@@ -78,10 +84,14 @@ def main():
     py(os.path.join(code, os.path.basename(port), 'tools', 'pad_hooks.py'), cwd=port)
     py(os.path.join(code, os.path.basename(port), 'tools', 'shadow_hooks.py'), cwd=port)
     if len(sys.argv) > 4:
-        from udiff import apply_file, files
-        mine = os.path.join(own, 'hand.patch') if own else None
-        apply_file(os.path.abspath(sys.argv[4]), os.path.dirname(port), files(mine) if mine else ())
-        if mine: apply_file(mine, os.path.dirname(port))
+        if region: py(rtool, 'hand', os.path.dirname(port), os.path.abspath(sys.argv[4]), show=True)
+        else:
+            from udiff import apply_file, files
+            mine = os.path.join(own, 'hand.patch') if own else None
+            apply_file(os.path.abspath(sys.argv[4]), os.path.dirname(port), files(mine) if mine else ())
+            if mine: apply_file(mine, os.path.dirname(port))
+    py(os.path.join(code, os.path.basename(port), 'tools', 'pool_hooks.py'), cwd=port)      # after the hand edits: it adds a line
+    if region: py(rtool, 'back', port, region, show=True)
     if lifted: shutil.rmtree(lifted, ignore_errors=True)
 
 

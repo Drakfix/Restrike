@@ -11,9 +11,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What each version of the game puts in front of its saves' names: it does not see the ones of another version. The
 /// contents are the same: a European save loads in the USA version once it has that version's name.
-const VERSIONS: [(&str, &str, &str); 2] = [
+const VERSIONS: [(&str, &str, &str); 3] = [
     ("BCES00220", "BLES00000_", "European"),
     ("NPUA80480", "BCUS98119_", "USA"),
+    ("BCUS98119", "BCUS98119_", "USA"),
 ];
 
 /// The version of the game a save is from, if it is not the one with this title id.
@@ -21,7 +22,7 @@ pub fn other_version(slot: &str, title_id: Option<&str>) -> Option<&'static str>
     let own = VERSIONS.iter().find(|v| Some(v.0) == title_id)?;
     VERSIONS
         .iter()
-        .find(|v| v.0 != own.0 && slot.starts_with(v.1))
+        .find(|v| v.1 != own.1 && slot.starts_with(v.1))
         .map(|v| v.2)
 }
 
@@ -529,6 +530,13 @@ mod tests {
         let id = Some("NPUA80480");
         assert_eq!(other_version("BLES00000_INFAMOUS_0", id), Some("European"));
         assert_eq!(other_version("BCUS98119_INFAMOUS_0", id), None);
+        // The disc and the store version share their saves' names.
+        let disc = Some("BCUS98119");
+        assert_eq!(other_version("BCUS98119_INFAMOUS_0", disc), None);
+        assert_eq!(
+            slot_for("BLES00000_INFAMOUS_0", disc),
+            "BCUS98119_INFAMOUS_0"
+        );
         // Unknown game or unknown name: nothing is renamed.
         assert_eq!(
             slot_for("BLES00000_INFAMOUS_0", None),

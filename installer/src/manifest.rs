@@ -563,8 +563,12 @@ mod tests {
         assert_ne!(us.eboot_sha256, m.eboot_sha256);
         assert_eq!(m.for_eboot(&us.eboot_sha256[0]).version_dir, us.version_dir);
         assert_eq!(m.for_eboot("").version_id, MAIN_VERSION);
-        // Both versions run the same performance step, each with its own patches.
-        for v in [&us, &m.for_title_id("BCES00220")] {
+        // Every version runs one performance step, each with its own patches.
+        for v in [
+            &us,
+            &m.for_title_id("BCES00220"),
+            &m.for_title_id("BCUS98119"),
+        ] {
             assert_eq!(
                 v.steps
                     .iter()
@@ -572,6 +576,21 @@ mod tests {
                     .count(),
                 1
             );
+        }
+    }
+
+    #[test]
+    fn usa_disc_builds_from_the_same_source() {
+        let m = shipped();
+        let us = m.for_title_id("BCUS98119");
+        assert_eq!(var(&us, "code"), "{root}");
+        assert_eq!(var(&us, "disc"), "US");
+        assert_eq!(var(&m.for_title_id("BCES00220"), "disc"), "EU");
+        assert_eq!(var(&m.for_title_id("NPUA80480"), "disc"), "EU");
+        for v in ["BCES00220", "NPUA80480", "BCUS98119"] {
+            let v = m.for_title_id(v);
+            let one = |id: &str| v.steps.iter().filter(|s| s.id.starts_with(id)).count();
+            assert_eq!(one("spu-images"), 1);
         }
     }
 }

@@ -18,7 +18,8 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 | **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
 | **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement, support for the USA PlayStation Store version, and its own launcher, Setup and updates ([details](#what-restrike-adds)) |
 
-**You need your own copy of the game**: the European disc (`BCES00220`) or the USA PlayStation Store version (`NPUA80480`).
+**You need your own copy of the game**: the European disc (`BCES00220`), the USA disc (`BCUS98119`) or the USA PlayStation
+Store version (`NPUA80480`).
 You build the game on your own PC from that copy. The game and its data files are not included here; the patches quote parts of its translated code.
 
 > **Work in progress.**
@@ -40,13 +41,10 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **A stable picture at the highest settings**
 
-- **No more blinking objects at a high detail distance.** The game collects everything visible in a list of 360 KB, enough
-  only for its own distances. At 3x it needs up to 629 KB, and whatever did not fit was missing for a frame. The list has
-  1.5 MB now. In our test run, frames with missing objects went from 47-96 to 1 or 2. *On.*
-- **Whole frames at a high detail distance.** The list of draw commands ran full at 3x although only a third of it was used,
-  and frames were cut in two. *On.*
-- **Hardly any black pictures with VSync off.** With two picture buffers 30% of our screenshots were completely black, with
-  three it was 1 of 4,017. *Off by default: `PRESENT_BUFFERS=3`.*
+- **No more frozen picture at a high detail distance.** The game throws a frame away when its drawing commands do not fit into
+  5 MB. The commands have more room now. *On.*
+- We also found and fixed objects blinking and frames cut in two at a high detail distance. dombom645 fixed both in Tuned as
+  well, and Restrike now uses their versions.
 
 **A second version of the game**
 
@@ -85,7 +83,6 @@ The slowest 1% of the whole session was at 89 fps. The sewers were not part of i
 
 ### Planned
 
-- Support for the USA disc (`BCUS98119`). This has not been started.
 - SMAA anti-aliasing and an experimental ultrawide mode, both from our earlier version.
 - Later: Linux and Android. This has not been started.
 
@@ -93,6 +90,14 @@ The slowest 1% of the whole session was at 89 fps. The sewers were not part of i
 
 This part is dombom645's work and mostly their own description. The numbers come from their test PC.
 
+- **Button icons for your controller** in high resolution: DualShock 3 and 4, DualSense, Xbox 360, One and Series, and Switch
+  Pro. The game picks the set by itself, or you choose one under **Settings** > **Controls**. Button mods come first. They
+  are not official icons: dombom645 drew them in the style of the game.
+- **A better picture with DLSS and DLAA:** pedestrians are no longer transparent at a distance, and trash on the water at the
+  coast no longer flashes black.
+- **Triple buffering**, with double as an option (**Settings** > **Video** > **Buffering**). With VSync off, two buffers gave
+  us completely black screenshots.
+- **The USA disc** (`BCUS98119`).
 - **Much higher frame rates.** On the test PC (8-core CPU, mid-range RTX card, 1080p) the busy plaza at the
   start went from 38.5 fps in the original to about 155 fps. Other PCs will see other numbers.
   The heaviest parts of the game's code are rewritten by hand, unmoving scenery and its shadows are no
@@ -156,19 +161,23 @@ An installation made with Setup is separate and stays as it is.
 | Version | Title ID | What to choose in Setup |
 |---|---|---|
 | European disc | `BCES00220` | The disc image (`.iso`, encrypted ones with their `.dkey`) or the folder that contains `PS3_GAME` |
+| USA disc | `BCUS98119` | Like the European disc |
 | USA, PlayStation Store | `NPUA80480` | The folder that contains `PS3_GAME`, or the installed game's folder (`dev_hdd0\game\NPUA80480` in RPCS3) |
 
-**The USA version is new.** It installs, loads a save and runs through the city as fast as the European one on the test PC.
+**The USA disc has never been tried with Restrike.** dombom645 added it to Tuned and played it there for a short time (disc
+versions 1.00 and 2.00). We have no USA disc, so please report whether it works.
+
+**The USA PlayStation Store version is new.** It installs, loads a save and runs through the city as fast as the European one on the test PC.
 Missions, cutscenes, saving and playing a new game from the start have not been tried with it yet.
 
-Setup needs the game's program file unlocked (`EBOOT.elf`), or RPCS3 to unlock it. For the USA version this was only tried
+Setup needs the game's program file unlocked (`EBOOT.elf`), or RPCS3 to unlock it. For the PlayStation Store version this was only tried
 with a game that already had its `EBOOT.elf`. If Setup can't unlock yours, install the game and its license (`.rap`) in RPCS3,
 use **Utilities > Decrypt PS3 Binaries** there on `USRDIR\EBOOT.BIN`, and start Setup again.
 
-A game folder is used where it is and not copied, so keep it there. The USA disc (`BCUS98119`) and all other versions are
-refused, because each has a different program file.
+A game folder is used where it is and not copied, so keep it there. All other versions are refused,
+because each has a different program file.
 
-The two versions name their saves differently. **Saves** > **Copy from another install** converts them on the way. A European
+The European and the USA versions name their saves differently. **Saves** > **Copy from another install** converts them on the way. A European
 save has been loaded in the USA version; the other direction has not been tried in the game.
 
 ## Updating
@@ -182,7 +191,7 @@ the same as **Update now** without the window.
 
 ## Requirements
 
-- Your own copy of inFamous: the European disc or the USA PlayStation Store version ([which copies work](#which-copies-work)).
+- Your own copy of inFamous: the European disc, the USA disc or the USA PlayStation Store version ([which copies work](#which-copies-work)).
 - Windows 10 or 11 (64-bit) and a GPU with Direct3D 12 support.
 - A CPU with AVX2: Intel Core since 2013 or any AMD Ryzen. Many Pentium and Celeron models do not have it.
   On a CPU without AVX2 the installer builds a slower version by itself (it still needs SSE4.1). **That version is
@@ -338,4 +347,6 @@ leaves that folder alone.
 - [RPCS3](https://rpcs3.net), used to decrypt the game executable.
 - Sucker Punch Productions, for the game.
 - [Lorenzo Aiello](https://github.com/aiellolorenzo23) and [ibrahimpuri](https://github.com/ibrahimpuri), who supported the original project.
+- The controller icons use the font [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) (SIL Open Font License,
+  [text](infamous-recomp/tools/fonts/OFL.txt)).
 - [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and AMD for FSR 1.0 (MIT). Their notices are in the files.

@@ -32,6 +32,7 @@
  *
  * Env: ROLL_SMOOTH=0 = the original roll. Default on. Settings menu: "Forward Roll" (live). */
 #pragma once
+#include "ps3emu/region_addr.h"
 #include <atomic>
 #include "roll_pose.h"
 #include "anim_par.h"   /* func_004015D8_par */
@@ -42,14 +43,14 @@ extern PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);     /* lifted code */
 }
 extern "C" volatile int g_set_roll_smooth;   /* rsx_ui_overlay.c: -1 not set (env), 0, 1 */
 namespace roll_smooth {
-constexpr uint32_t kFnUpdate = 0x001491F0u, kFnSetRate = 0x0001B2A0u;
+constexpr uint32_t kFnUpdate = PGM(0x001491F0u), kFnSetRate = 0x0001B2A0u;
 constexpr uint32_t kSigUpdate = 0xF821FF41u /* stdu r1,-0xC0(r1) */, kSigSetRate = 0x8003008Cu /* lwz r0,0x8C(r3) */;
-constexpr uint32_t kVtStepHero = 0x00727E40u, kVtAction = 0x0072CB68u, kVtSequence = 0x00721E48u;
-constexpr uint32_t kFnFinish = 0x0027FDF0u, kFnFinishThunk = 0x004BBFA8u, kFnJobDone = 0x004015D8u;
+constexpr uint32_t kVtStepHero = PGM(0x00727E40u), kVtAction = PGM(0x0072CB68u), kVtSequence = PGM(0x00721E48u);
+constexpr uint32_t kFnFinish = PGM(0x0027FDF0u), kFnFinishThunk = PGM(0x004BBFA8u), kFnJobDone = PGM(0x004015D8u);
 constexpr uint32_t kSigFinish = 0xF821FF61u /* stdu r1,-0xA0(r1) */, kSigThunk = 0x3863FF60u /* addi r3,r3,-0xA0 */, kSigJobDone = 0xF821FF81u /* stdu r1,-0x80(r1) */;
-constexpr uint32_t kVtCole = 0x00727A28u;
+constexpr uint32_t kVtCole = PGM(0x00727A28u);
 constexpr float kArmFrom = 0.50f, kArmTo = 0.82f;   /* share of the second clip over which the right arm comes down */
-constexpr uint32_t kStateDodge = 5u, kTraitForward = 129u, kToc = 0x0078BFC0u;
+constexpr uint32_t kStateDodge = 5u, kTraitForward = 129u, kToc = PGM(0x0078BFC0u);
 constexpr float kEaseFrom = 0.525f;   /* share of the clip played at the game's rate */
 constexpr float kEaseTo   = 0.35f;    /* share of the game's rate at the end of the clip */
 
