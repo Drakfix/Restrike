@@ -188,7 +188,19 @@ The user's maximum settings, scripted street run, about 6,000 frames each. "Miss
 
 **Step 9, dombom645's newest version merged (`127668c`, 2026-12-25)**
 
-- Only `.gitignore` conflicted. The hooked game code matches their lock file; built with their profile r16. **Not run in the game yet.**
+- Only `.gitignore` conflicted. The hooked game code matches their lock file; built with their profile r16. Game test below.
+- Game test, scripted street run (1080p, DLAA, no limit), one run each, FPS after the first 30 s:
+
+| | Before the merge | Merged |
+|---|---|---|
+| Default settings: mean / slowest 300-frame window / median 1% low | 158 / 127 / 103 | 173 / 138 / 113 |
+| Maximum settings: the same | 128 / 108 / 102 (run of an hour earlier) | 135 / 114 / 83 |
+| Lists dropped (`[CULLPOOL]`) | 0 | 0 |
+| Frames with objects missing (`[DIP]`) | 3 of 7,000 (default) | 1 of 8,000 (default), 1 of 6,000 (maximum) |
+
+  One run each does not settle how large the gain is; dombom645 names 2-5%. The lower 1% low at maximum settings is one run as well and not explained.
+- **One completely black screenshot of 660** in the merged run at default settings (17 s in, FPS counter missing too), none in the other two runs (1,206). With three buffers that makes 1 of 4,017 in all. Cause unknown; it may be the screenshot itself.
+- `SNAP_FIX`, picture mods and the launcher's new pages were not tested here.
 - **Fresh installs from `aee0c79` would have failed:** the pool counters in `jobmod_50f371dc382d_e3D90/native.h` add four lines to the generated file, but `hand.patch` and `generated.lock` were not renewed. Both are now. `make-patches` in a clean folder: 184 files identical, 0 patched.
 - Not done: `installer/bin` holds dombom645's programs, so the launcher has no "Default Movement" row until it is built again. `[update]` in `infamous.toml` still names the earlier repository (`main`), so "Update now" must not be used before the first release.
 - The repository is https://github.com/Drakfix/Restrike now, a fork of dombom645's.

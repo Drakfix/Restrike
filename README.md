@@ -39,8 +39,8 @@ game and its data files are not included here; the patches quote parts of its tr
   1.5 MB now. In our test run, frames with missing objects went from 47-96 to 1 or 2. *On.*
 - **Whole frames at a high detail distance.** The list of draw commands ran full at 3x although only a third of it was used,
   and frames were cut in two. *On.*
-- **No black pictures with VSync off.** With two picture buffers 30% of our screenshots were completely black, with three
-  none of 2,151. *Off by default: `PRESENT_BUFFERS=3`.*
+- **Hardly any black pictures with VSync off.** With two picture buffers 30% of our screenshots were completely black, with
+  three it was 1 of 4,017. *Off by default: `PRESENT_BUFFERS=3`.*
 
 **Small fixes**
 
