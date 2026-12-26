@@ -115,6 +115,12 @@ pub fn python_install_dirs() -> Vec<PathBuf> {
     out
 }
 
+/// The Python that comes with the RecompLauncher download, packages included.
+pub fn bundled_python(root: &Path) -> Option<PathBuf> {
+    let p = root.join("python").join("python.exe");
+    p.is_file().then_some(p)
+}
+
 /// Create (once) `<dir>` as a venv and install the port's Python requirements into it.
 pub fn prepare_venv(
     base: &Py,

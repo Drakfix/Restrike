@@ -855,7 +855,6 @@ fn install(
         repaint();
     };
     let stopped = || cancel.load(Ordering::SeqCst);
-    let estr = |e: util::Error| e.to_string();
 
     // A development folder's edits must never be overwritten by the packaged files.
     if crate::update::is_dev_checkout(&o.location) {
@@ -912,51 +911,9 @@ fn install(
         GameSource::Folder(f) => f.clone(),
         GameSource::Iso { path, key } => {
             let dest = o.location.join(&o.link_name);
-            let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
-            let stamp = format!("{}|{}", path.display(), meta.len());
-            let marker = dest.join(".copied-from-disc-image");
-            if std::fs::read_to_string(&marker)
-                .map(|s| s == stamp)
-                .unwrap_or(false)
-            {
-                log("The game files were already copied from this disc image.".into());
-            } else {
-                set(0.03, "Copying the game from your disc image", "");
-                let key = match key {
-                    Some(k) => Some(iso::read_key_file(k).map_err(estr)?),
-                    None => None,
-                };
-                let mut img = iso::open_ready(path, key).map_err(estr)?;
-                img.files
-                    .retain(|e| !e.path.to_ascii_uppercase().starts_with("PS3_UPDATE/"));
-                let mut last = 0f32;
-                let mut err = None;
-                img.extract(&dest, &mut |d, t, file| {
-                    let f = d as f32 / t.max(1) as f32;
-                    if f - last > 0.002 || d == t {
-                        last = f;
-                        set(
-                            0.03 + 0.22 * f,
-                            "",
-                            &format!(
-                                "{} of {}  ·  {}",
-                                util::human_bytes(d),
-                                util::human_bytes(t),
-                                file
-                            ),
-                        );
-                    }
-                    if stopped() && err.is_none() {
-                        err = Some(());
-                    }
-                })
-                .map_err(estr)?;
-                if err.is_some() {
-                    return Err("cancelled".into());
-                }
-                std::fs::write(&marker, stamp).map_err(|e| e.to_string())?;
-                log(format!("Game files copied to {}", dest.display()));
-            }
+            set(0.03, "Copying the game from your disc image", "");
+            let copied = |f: f32, d: &str| set(0.03 + 0.22 * f, "", d);
+            copy_disc(path, key.as_deref(), &dest, &copied, &stopped, &log)?;
             dest
         }
     };
@@ -1012,6 +969,77 @@ fn install(
     Ok(())
 }
 
+/// Copy the game's files out of a disc image to `dest`, unless that was done before. `set` gets how much is done
+/// (0 to 1) and what is being copied.
+pub(crate) fn copy_disc(
+    path: &Path,
+    key: Option<&Path>,
+    dest: &Path,
+    set: &dyn Fn(f32, &str),
+    stopped: &dyn Fn() -> bool,
+    log: &dyn Fn(String),
+) -> Result<(), String> {
+    let estr = |e: util::Error| e.to_string();
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    let stamp = format!("{}|{}", path.display(), meta.len());
+    let marker = dest.join(COPIED);
+    if std::fs::read_to_string(&marker).is_ok_and(|s| s == stamp) {
+        log("The game files were already copied from this disc image.".into());
+        return Ok(());
+    }
+    let key = match key {
+        Some(k) => Some(iso::read_key_file(k).map_err(estr)?),
+        None => None,
+    };
+    let mut img = iso::open_ready(path, key).map_err(estr)?;
+    img.files
+        .retain(|e| !e.path.to_ascii_uppercase().starts_with("PS3_UPDATE/"));
+    // An earlier install from a folder left a link to it here.
+    crate::pipeline::unlink_if_linked(dest).map_err(estr)?;
+    // Says that this folder is a copy made here, also if it never gets finished.
+    util::write_file(&dest.join(COPYING), stamp.as_bytes()).map_err(estr)?;
+    let mut last = 0f32;
+    let mut cancelled = false;
+    img.extract(dest, &mut |d, t, file| {
+        let f = d as f32 / t.max(1) as f32;
+        if f - last > 0.002 || d == t {
+            last = f;
+            set(
+                f,
+                &format!(
+                    "{} of {}  ·  {}",
+                    util::human_bytes(d),
+                    util::human_bytes(t),
+                    file
+                ),
+            );
+        }
+        cancelled |= stopped();
+    })
+    .map_err(estr)?;
+    if cancelled {
+        return Err("cancelled".into());
+    }
+    std::fs::write(&marker, stamp).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(dest.join(COPYING));
+    log(format!("Game files copied to {}", dest.display()));
+    Ok(())
+}
+
+const COPIED: &str = ".copied-from-disc-image";
+const COPYING: &str = ".copying-from-disc-image";
+
+/// Delete a copy `copy_disc` made, for RecompLauncher installs only: nobody else keeps files there. Anything else at
+/// `dest`, such as the link to a player's own folder, stays.
+pub(crate) fn forget_copied_disc(dest: &Path) -> Result<(), String> {
+    let real = std::fs::symlink_metadata(dest).is_ok_and(|m| m.file_type().is_dir());
+    if real && (dest.join(COPIED).is_file() || dest.join(COPYING).is_file()) {
+        std::fs::remove_dir_all(dest)
+            .map_err(|e| format!("can't remove the earlier copy in {}: {e}", dest.display()))?;
+    }
+    Ok(())
+}
+
 /// Remove maintainer-only coordination documents left by older packages. These are never player
 /// files and must not survive a repair/update just because an old setup placed them first.
 fn remove_internal_documents(root: &Path, log: &dyn Fn(String)) {
@@ -1052,7 +1080,7 @@ fn remove_internal_documents(root: &Path, log: &dyn Fn(String)) {
 }
 
 /// Run the command-line installer, mapping its output to the progress bar and log.
-fn run_cli(
+pub(crate) fn run_cli(
     mut cmd: Command,
     dir: &Path,
     p: &Arc<Mutex<Progress>>,

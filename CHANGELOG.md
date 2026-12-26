@@ -2,6 +2,17 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.1.0
+
+- **Works with RecompLauncher:** install, set up, update and play Restrike from [RecompLauncher](https://recomplauncher.com).
+  Every release now has a zip for it. It brings its own Python, shows all settings on the game's page and keeps saves,
+  settings and logs in one folder.
+- **Setup no longer writes into your game folder.** If you had installed from a folder and then chose a disc image, the
+  image was unpacked into that folder.
+- **Repair brings back damaged or missing game code.** It stopped with an error before.
+
+Nothing changes in the game itself.
+
 ## 1.0.0
 
 The first release. Built on inFAMOUSreborn Tuned by dombom645, which is based on inFAMOUSreborn by whompay.

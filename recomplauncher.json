@@ -1,0 +1,508 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Restrike",
+  "repo": "Drakfix/Restrike",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your own copy of inFAMOUS: the European disc (BCES00220) as a decrypted .iso or its folder, or the installed USA PlayStation Store version (the NPUA80480 folder)",
+      "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["iso"] }],
+      "check": { "ids": ["BCES00220", "NPUA80480"] }
+    },
+    {
+      "id": "unlock",
+      "role": "other",
+      "optional": true,
+      "label": "RPCS3 (rpcs3.exe) or your decrypted EBOOT.elf",
+      "help": "Only for a copy that is still locked: its USRDIR folder has an EBOOT.BIN but no EBOOT.elf. An RPCS3 in the usual places is found without this.",
+      "formats": [{ "type": "file", "extensions": ["exe", "elf"] }]
+    }
+  ],
+  "prepare": {
+    "program": ["Restrike.exe"],
+    "args": ["--prepare", "--game={input:game}", "--unlock={input:unlock}"],
+    "label": "Building the game from your copy",
+    "done": ["{data}/restrike-build.txt"],
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "vs_build_tools",
+        "label": "Microsoft Visual Studio Build Tools",
+        "note": "Needed to build the game on your PC: installed if this PC doesn't have them. A few GB; Windows may ask for permission.",
+        "os": ["windows"],
+        "required": true,
+        "args": ["--accept-vs-license"],
+        "license": { "name": "Microsoft Visual Studio license terms", "url": "https://visualstudio.microsoft.com/license-terms/" }
+      },
+      {
+        "id": "dlss", "label": "NVIDIA DLSS",
+        "note": "DLSS and DLAA: a sharper, steadier picture on GeForce RTX graphics cards. Downloads 63 MB from NVIDIA.",
+        "os": ["windows"],
+        "gpu": "nvidia",
+        "args": ["--dlss", "--accept-nvidia-license"],
+        "license": { "name": "NVIDIA RTX SDKs license", "url": "https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt" }
+      },
+      {
+        "id": "fsr", "label": "AMD FSR 3",
+        "note": "Better upscaling than the built-in FSR 1.0, and frame generation, on any modern graphics card. Downloads 88 MB from AMD.",
+        "os": ["windows"],
+        "args": ["--fsr", "--accept-amd-license"],
+        "license": { "name": "AMD FidelityFX SDK license", "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/docs/license.md" }
+      }
+    ]
+  },
+  "start": {
+    "program": ["Restrike.exe"],
+    "args": ["--play"],
+    "opens": "game"
+  },
+  "saves": ["{data}/gamedata/dev_hdd0/home/00000001/savedata", "{data}/gamedata/trophies", "{data}/settings.ini"],
+  "folders": {
+    "game": [{ "path": "{install}/Infamous (Europe) (Fr,De,Es,It,Nl)" }],
+    "mods": [{ "path": "{install}/mods" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" }
+  ],
+  "exit_codes": {
+    "20": "Your copy of the game isn't where it was. Put it back, or choose it again with Set Up Again.",
+    "21": "The game isn't built yet, or its build is missing. Press Set Up Again."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d12": "12_0" } },
+    "minimum": {
+      "os": "Windows 10 or 11, 64-bit",
+      "cpu": "Intel Core since 2013 or any AMD Ryzen, with AVX2",
+      "cpu_features": ["avx2"],
+      "gpu": "A graphics card with Direct3D 12",
+      "ram": "16 GB",
+      "storage": "About 12 GB"
+    },
+    "notes": "The game is built on your PC from your own copy, which took about 9 minutes on a Ryzen 7 5800X3D and takes longer on slower ones. A processor without AVX2 gets a slower version."
+  },
+  "config": [
+    { "id": "main", "format": "ini", "file": [{ "path": "{data}/settings.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Display Mode",
+      "group": "Video",
+      "help": "Also switchable in game with F11.",
+      "choices": [
+        { "label": "Windowed", "set": { "FULLSCREEN": "0" } },
+        { "label": "Fullscreen", "set": { "FULLSCREEN": "1" } }
+      ],
+      "defaults": { "FULLSCREEN": "1" }
+    },
+    {
+      "id": "res_scale",
+      "label": "Resolution",
+      "group": "Video",
+      "help": "How sharp the game is drawn. Higher needs a faster graphics card.",
+      "choices": [
+        { "label": "720p", "set": { "RES_SCALE": "1" } },
+        { "label": "1080p", "set": { "RES_SCALE": "1.5" } },
+        { "label": "1440p", "set": { "RES_SCALE": "2" } },
+        { "label": "1800p", "set": { "RES_SCALE": "2.5" } },
+        { "label": "2160p (4K)", "set": { "RES_SCALE": "3" } }
+      ],
+      "defaults": { "RES_SCALE": "1.5" }
+    },
+    {
+      "id": "upscaler",
+      "label": "Upscaling",
+      "group": "Video",
+      "help": "DLSS and DLAA need an NVIDIA RTX card. They and FSR 3 only work if you ticked them in the setup. FSR 1.0 is always there.",
+      "choices": [
+        { "label": "Off", "set": { "UPSCALER": "off" } },
+        { "label": "NVIDIA DLAA", "set": { "UPSCALER": "dlaa" } },
+        { "label": "DLSS Quality", "set": { "UPSCALER": "dlss_quality" } },
+        { "label": "DLSS Balanced", "set": { "UPSCALER": "dlss_balanced" } },
+        { "label": "DLSS Performance", "set": { "UPSCALER": "dlss_performance" } },
+        { "label": "FSR 3 Native AA", "set": { "UPSCALER": "fsr_native" } },
+        { "label": "FSR 3 Quality", "set": { "UPSCALER": "fsr_quality" } },
+        { "label": "FSR 3 Balanced", "set": { "UPSCALER": "fsr_balanced" } },
+        { "label": "FSR 3 Performance", "set": { "UPSCALER": "fsr_performance" } },
+        { "label": "FSR 1.0 Ultra Quality", "set": { "UPSCALER": "fsr1_ultra" } },
+        { "label": "FSR 1.0 Quality", "set": { "UPSCALER": "fsr1_quality" } },
+        { "label": "FSR 1.0 Balanced", "set": { "UPSCALER": "fsr1_balanced" } },
+        { "label": "FSR 1.0 Performance", "set": { "UPSCALER": "fsr1_performance" } }
+      ],
+      "defaults": { "UPSCALER": "off" }
+    },
+    {
+      "id": "fsr_fg",
+      "label": "Frame Generation",
+      "group": "Video",
+      "help": "Shows extra frames in between. Needs AMD FSR 3, ticked in the setup. Best from a steady 60 FPS.",
+      "choices": [
+        { "label": "Off", "set": { "FSR_FG": "0" } },
+        { "label": "On (FSR)", "set": { "FSR_FG": "1" } }
+      ],
+      "defaults": { "FSR_FG": "0" }
+    },
+    {
+      "id": "present_vsync",
+      "label": "V-Sync",
+      "group": "Video",
+      "help": "On removes tearing. Off reacts a little faster.",
+      "choices": [
+        { "label": "Off", "set": { "PRESENT_VSYNC": "0" } },
+        { "label": "On", "set": { "PRESENT_VSYNC": "1" } }
+      ],
+      "defaults": { "PRESENT_VSYNC": "0" }
+    },
+    {
+      "id": "ui_fps_cap",
+      "label": "Frame Rate Limit",
+      "group": "Video",
+      "help": "A steady limit can feel smoother than a changing rate.",
+      "choices": [
+        { "label": "Off", "set": { "UI_FPS_CAP": "0" } },
+        { "label": "240 FPS", "set": { "UI_FPS_CAP": "240" } },
+        { "label": "200 FPS", "set": { "UI_FPS_CAP": "200" } },
+        { "label": "180 FPS", "set": { "UI_FPS_CAP": "180" } },
+        { "label": "165 FPS", "set": { "UI_FPS_CAP": "165" } },
+        { "label": "144 FPS", "set": { "UI_FPS_CAP": "144" } },
+        { "label": "120 FPS", "set": { "UI_FPS_CAP": "120" } },
+        { "label": "100 FPS", "set": { "UI_FPS_CAP": "100" } },
+        { "label": "90 FPS", "set": { "UI_FPS_CAP": "90" } },
+        { "label": "82 FPS", "set": { "UI_FPS_CAP": "82" } },
+        { "label": "72 FPS", "set": { "UI_FPS_CAP": "72" } },
+        { "label": "60 FPS", "set": { "UI_FPS_CAP": "60" } },
+        { "label": "50 FPS", "set": { "UI_FPS_CAP": "50" } },
+        { "label": "45 FPS", "set": { "UI_FPS_CAP": "45" } },
+        { "label": "40 FPS", "set": { "UI_FPS_CAP": "40" } },
+        { "label": "30 FPS", "set": { "UI_FPS_CAP": "30" } }
+      ],
+      "defaults": { "UI_FPS_CAP": "0" }
+    },
+    {
+      "id": "shadows",
+      "label": "Shadows",
+      "group": "Graphics",
+      "advanced": true,
+      "help": "Off puts everything in full light. Only for comparing or very weak graphics cards.",
+      "choices": [
+        { "label": "On", "set": { "SHADOWS": "1" } },
+        { "label": "Off", "set": { "SHADOWS": "0" } }
+      ],
+      "defaults": { "SHADOWS": "1" }
+    },
+    {
+      "id": "shadow_res",
+      "label": "Shadow Quality",
+      "group": "Graphics",
+      "help": "Finer shadows: thin things like power lines keep theirs. Costs graphics card time.",
+      "choices": [
+        { "label": "Original", "set": { "SHADOW_RES": "1024" } },
+        { "label": "High", "set": { "SHADOW_RES": "2048" } },
+        { "label": "Very High", "set": { "SHADOW_RES": "4096" } }
+      ],
+      "defaults": { "SHADOW_RES": "1024" }
+    },
+    {
+      "id": "shadow_dist",
+      "label": "Shadow Distance",
+      "group": "Graphics",
+      "help": "Sharper shadows reach further out. The nearer ones get coarser by the same factor, so raise Shadow Quality too. Costs CPU time.",
+      "choices": [
+        { "label": "Original", "set": { "SHADOW_DIST": "1" } },
+        { "label": "1.5x", "set": { "SHADOW_DIST": "1.5" } },
+        { "label": "2x", "set": { "SHADOW_DIST": "2" } },
+        { "label": "3x", "set": { "SHADOW_DIST": "3" } }
+      ],
+      "defaults": { "SHADOW_DIST": "1" }
+    },
+    {
+      "id": "dist_blur",
+      "label": "Distance Blur",
+      "group": "Graphics",
+      "help": "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too.",
+      "choices": [
+        { "label": "Original", "set": { "DIST_BLUR": "game" } },
+        { "label": "No Haze", "set": { "DIST_BLUR": "nohaze" } },
+        { "label": "Off", "set": { "DIST_BLUR": "off" } }
+      ],
+      "defaults": { "DIST_BLUR": "game" }
+    },
+    {
+      "id": "tex_aniso",
+      "label": "Texture Filter",
+      "group": "Graphics",
+      "help": "Sharper ground and walls seen at a flat angle.",
+      "choices": [
+        { "label": "Game Default", "set": { "TEX_ANISO": "-1" } },
+        { "label": "Bilinear", "set": { "TEX_ANISO": "0" } },
+        { "label": "Anisotropic 4x", "set": { "TEX_ANISO": "4" } },
+        { "label": "Anisotropic 8x", "set": { "TEX_ANISO": "8" } },
+        { "label": "Anisotropic 16x", "set": { "TEX_ANISO": "16" } }
+      ],
+      "defaults": { "TEX_ANISO": "-1" }
+    },
+    {
+      "id": "tex_mips",
+      "label": "Mipmaps",
+      "group": "Graphics",
+      "advanced": true,
+      "help": "Off = distant surfaces shimmer. Only for comparing.",
+      "choices": [
+        { "label": "On", "set": { "TEX_MIPS": "1" } },
+        { "label": "Off", "set": { "TEX_MIPS": "0" } }
+      ],
+      "defaults": { "TEX_MIPS": "1" }
+    },
+    {
+      "id": "lod_class_scale",
+      "label": "Detail Distance",
+      "group": "Graphics",
+      "help": "How far away buildings, cars and people keep their full detail. Costs CPU time.",
+      "choices": [
+        { "label": "Original", "set": { "LOD_CLASS_SCALE": "1" } },
+        { "label": "1.25x", "set": { "LOD_CLASS_SCALE": "1.25" } },
+        { "label": "1.5x (default)", "set": { "LOD_CLASS_SCALE": "1.5" } },
+        { "label": "2x", "set": { "LOD_CLASS_SCALE": "2" } },
+        { "label": "2.5x", "set": { "LOD_CLASS_SCALE": "2.5" } },
+        { "label": "3x", "set": { "LOD_CLASS_SCALE": "3" } }
+      ],
+      "defaults": { "LOD_CLASS_SCALE": "1.5" }
+    },
+    {
+      "id": "lod_shadow_orig",
+      "label": "Detail Distance in Shadows",
+      "group": "Graphics",
+      "advanced": true,
+      "help": "Same as Picture: shadows are cast by the detailed models as far out as you see them. Costs CPU time.",
+      "choices": [
+        { "label": "Original", "set": { "LOD_SHADOW_ORIG": "1" } },
+        { "label": "Same as Picture", "set": { "LOD_SHADOW_ORIG": "0" } }
+      ],
+      "defaults": { "LOD_SHADOW_ORIG": "1" }
+    },
+    {
+      "id": "car_park_scale",
+      "label": "Parked Car Distance",
+      "group": "Graphics",
+      "advanced": true,
+      "help": "How far away parked cars appear and vanish.",
+      "choices": [
+        { "label": "Original", "set": { "CAR_PARK_SCALE": "1" } },
+        { "label": "1.5x", "set": { "CAR_PARK_SCALE": "1.5" } },
+        { "label": "2x", "set": { "CAR_PARK_SCALE": "2" } },
+        { "label": "3x", "set": { "CAR_PARK_SCALE": "3" } }
+      ],
+      "defaults": { "CAR_PARK_SCALE": "1" }
+    },
+    {
+      "id": "anim_lod",
+      "label": "Crowd Animation",
+      "group": "Graphics",
+      "advanced": true,
+      "help": "Every 2nd Frame: simple characters move at half the frame rate. Saves CPU time.",
+      "choices": [
+        { "label": "Every Frame", "set": { "ANIM_LOD": "0" } },
+        { "label": "Every 2nd Frame", "set": { "ANIM_LOD": "1" } }
+      ],
+      "defaults": { "ANIM_LOD": "0" }
+    },
+    {
+      "id": "adapt_lod",
+      "label": "Dynamic Detail",
+      "group": "Graphics",
+      "advanced": true,
+      "help": "Brings the detail distance down towards the original while the game runs below 60 FPS.",
+      "choices": [
+        { "label": "Off", "set": { "ADAPT_LOD": "0" } },
+        { "label": "Below 60 FPS", "set": { "ADAPT_LOD": "1" } }
+      ],
+      "defaults": { "ADAPT_LOD": "0" }
+    },
+    {
+      "id": "kbm_glyphs",
+      "label": "Button Prompts",
+      "group": "Controls",
+      "help": "Automatic follows whichever device you used last.",
+      "choices": [
+        { "label": "Automatic", "set": { "KBM_GLYPHS": "1" } },
+        { "label": "Controller", "set": { "KBM_GLYPHS": "0" } },
+        { "label": "Keyboard & Mouse", "set": { "KBM_GLYPHS": "2" } }
+      ],
+      "defaults": { "KBM_GLYPHS": "1" }
+    },
+    {
+      "id": "pad_mouse_speed",
+      "label": "Mouse Speed",
+      "group": "Controls",
+      "help": "How fast the camera follows the mouse.",
+      "choices": [
+        { "label": "1 (Slow)", "set": { "PAD_MOUSE_SPEED": "900" } },
+        { "label": "2", "set": { "PAD_MOUSE_SPEED": "650" } },
+        { "label": "3", "set": { "PAD_MOUSE_SPEED": "450" } },
+        { "label": "4", "set": { "PAD_MOUSE_SPEED": "325" } },
+        { "label": "5 (Fast)", "set": { "PAD_MOUSE_SPEED": "225" } }
+      ],
+      "defaults": { "PAD_MOUSE_SPEED": "450" }
+    },
+    {
+      "id": "pad_run_default",
+      "label": "Default Movement",
+      "group": "Controls",
+      "help": "Keyboard: hold Shift for the other speed.",
+      "choices": [
+        { "label": "Walk (Shift: Run)", "set": { "PAD_RUN_DEFAULT": "0" } },
+        { "label": "Run (Shift: Walk)", "set": { "PAD_RUN_DEFAULT": "1" } }
+      ],
+      "defaults": { "PAD_RUN_DEFAULT": "0" }
+    },
+    {
+      "id": "pad_dz_right",
+      "label": "Camera Stick Dead Zone",
+      "group": "Controls",
+      "help": "How far the camera stick moves before the game reacts.",
+      "choices": [
+        { "label": "0% (none)", "set": { "PAD_DZ_RIGHT": "0" } },
+        { "label": "5%", "set": { "PAD_DZ_RIGHT": "5" } },
+        { "label": "10%", "set": { "PAD_DZ_RIGHT": "10" } },
+        { "label": "15%", "set": { "PAD_DZ_RIGHT": "15" } },
+        { "label": "20%", "set": { "PAD_DZ_RIGHT": "20" } },
+        { "label": "25%", "set": { "PAD_DZ_RIGHT": "25" } },
+        { "label": "30%", "set": { "PAD_DZ_RIGHT": "30" } },
+        { "label": "35% (original)", "set": { "PAD_DZ_RIGHT": "35" } },
+        { "label": "40%", "set": { "PAD_DZ_RIGHT": "40" } },
+        { "label": "45%", "set": { "PAD_DZ_RIGHT": "45" } },
+        { "label": "50%", "set": { "PAD_DZ_RIGHT": "50" } },
+        { "label": "55%", "set": { "PAD_DZ_RIGHT": "55" } },
+        { "label": "60%", "set": { "PAD_DZ_RIGHT": "60" } },
+        { "label": "65%", "set": { "PAD_DZ_RIGHT": "65" } },
+        { "label": "70%", "set": { "PAD_DZ_RIGHT": "70" } },
+        { "label": "75%", "set": { "PAD_DZ_RIGHT": "75" } },
+        { "label": "80%", "set": { "PAD_DZ_RIGHT": "80" } },
+        { "label": "85%", "set": { "PAD_DZ_RIGHT": "85" } },
+        { "label": "90%", "set": { "PAD_DZ_RIGHT": "90" } },
+        { "label": "95%", "set": { "PAD_DZ_RIGHT": "95" } },
+        { "label": "100%", "set": { "PAD_DZ_RIGHT": "100" } }
+      ],
+      "defaults": { "PAD_DZ_RIGHT": "35" }
+    },
+    {
+      "id": "pad_dz_left",
+      "label": "Move Stick Dead Zone",
+      "group": "Controls",
+      "help": "How far the movement stick moves before the game reacts.",
+      "choices": [
+        { "label": "0% (none)", "set": { "PAD_DZ_LEFT": "0" } },
+        { "label": "5%", "set": { "PAD_DZ_LEFT": "5" } },
+        { "label": "10%", "set": { "PAD_DZ_LEFT": "10" } },
+        { "label": "15%", "set": { "PAD_DZ_LEFT": "15" } },
+        { "label": "20%", "set": { "PAD_DZ_LEFT": "20" } },
+        { "label": "25%", "set": { "PAD_DZ_LEFT": "25" } },
+        { "label": "30%", "set": { "PAD_DZ_LEFT": "30" } },
+        { "label": "35% (original)", "set": { "PAD_DZ_LEFT": "35" } },
+        { "label": "40%", "set": { "PAD_DZ_LEFT": "40" } },
+        { "label": "45%", "set": { "PAD_DZ_LEFT": "45" } },
+        { "label": "50%", "set": { "PAD_DZ_LEFT": "50" } },
+        { "label": "55%", "set": { "PAD_DZ_LEFT": "55" } },
+        { "label": "60%", "set": { "PAD_DZ_LEFT": "60" } },
+        { "label": "65%", "set": { "PAD_DZ_LEFT": "65" } },
+        { "label": "70%", "set": { "PAD_DZ_LEFT": "70" } },
+        { "label": "75%", "set": { "PAD_DZ_LEFT": "75" } },
+        { "label": "80%", "set": { "PAD_DZ_LEFT": "80" } },
+        { "label": "85%", "set": { "PAD_DZ_LEFT": "85" } },
+        { "label": "90%", "set": { "PAD_DZ_LEFT": "90" } },
+        { "label": "95%", "set": { "PAD_DZ_LEFT": "95" } },
+        { "label": "100%", "set": { "PAD_DZ_LEFT": "100" } }
+      ],
+      "defaults": { "PAD_DZ_LEFT": "35" }
+    },
+    {
+      "id": "pad_cam_accel",
+      "label": "Camera Acceleration",
+      "group": "Controls",
+      "advanced": true,
+      "help": "How much the camera speeds up while you hold the stick.",
+      "choices": [
+        { "label": "Off", "set": { "PAD_CAM_ACCEL": "0" } },
+        { "label": "5%", "set": { "PAD_CAM_ACCEL": "5" } },
+        { "label": "10%", "set": { "PAD_CAM_ACCEL": "10" } },
+        { "label": "15%", "set": { "PAD_CAM_ACCEL": "15" } },
+        { "label": "20%", "set": { "PAD_CAM_ACCEL": "20" } },
+        { "label": "25%", "set": { "PAD_CAM_ACCEL": "25" } },
+        { "label": "30%", "set": { "PAD_CAM_ACCEL": "30" } },
+        { "label": "35%", "set": { "PAD_CAM_ACCEL": "35" } },
+        { "label": "40%", "set": { "PAD_CAM_ACCEL": "40" } },
+        { "label": "45%", "set": { "PAD_CAM_ACCEL": "45" } },
+        { "label": "50%", "set": { "PAD_CAM_ACCEL": "50" } },
+        { "label": "55%", "set": { "PAD_CAM_ACCEL": "55" } },
+        { "label": "60%", "set": { "PAD_CAM_ACCEL": "60" } },
+        { "label": "65%", "set": { "PAD_CAM_ACCEL": "65" } },
+        { "label": "70%", "set": { "PAD_CAM_ACCEL": "70" } },
+        { "label": "75%", "set": { "PAD_CAM_ACCEL": "75" } },
+        { "label": "80%", "set": { "PAD_CAM_ACCEL": "80" } },
+        { "label": "85%", "set": { "PAD_CAM_ACCEL": "85" } },
+        { "label": "90%", "set": { "PAD_CAM_ACCEL": "90" } },
+        { "label": "95%", "set": { "PAD_CAM_ACCEL": "95" } },
+        { "label": "100% (original)", "set": { "PAD_CAM_ACCEL": "100" } }
+      ],
+      "defaults": { "PAD_CAM_ACCEL": "0" }
+    },
+    {
+      "id": "pad_port_dz",
+      "label": "Extra Dead Zone",
+      "group": "Controls",
+      "advanced": true,
+      "help": "The original port's own 24% dead zone on top of the game's.",
+      "choices": [
+        { "label": "Off", "set": { "PAD_PORT_DZ": "0" } },
+        { "label": "On (24%)", "set": { "PAD_PORT_DZ": "1" } }
+      ],
+      "defaults": { "PAD_PORT_DZ": "0" }
+    },
+    {
+      "id": "ps3_lang",
+      "label": "Language",
+      "group": "Game",
+      "help": "Dialogue, subtitles and HUD. Korean and Chinese are text only.",
+      "choices": [
+        { "label": "English (US)", "set": { "PS3_LANG": "english" } },
+        { "label": "English (UK)", "set": { "PS3_LANG": "british" } },
+        { "label": "French", "set": { "PS3_LANG": "french" } },
+        { "label": "German", "set": { "PS3_LANG": "german" } },
+        { "label": "Italian", "set": { "PS3_LANG": "italian" } },
+        { "label": "Spanish", "set": { "PS3_LANG": "spanish" } },
+        { "label": "Dutch", "set": { "PS3_LANG": "dutch" } },
+        { "label": "Polish", "set": { "PS3_LANG": "polish" } },
+        { "label": "Portuguese", "set": { "PS3_LANG": "portuguese" } },
+        { "label": "Russian", "set": { "PS3_LANG": "russian" } },
+        { "label": "Korean (text)", "set": { "PS3_LANG": "korean" } },
+        { "label": "Chinese (text)", "set": { "PS3_LANG": "chinese_t" } }
+      ],
+      "defaults": { "PS3_LANG": "english" }
+    },
+    {
+      "id": "roll_smooth",
+      "label": "Forward Roll",
+      "group": "Game",
+      "help": "Smoothed softens the jump at the end of the forward roll and lowers the raised right arm.",
+      "choices": [
+        { "label": "Smoothed", "set": { "ROLL_SMOOTH": "1" } },
+        { "label": "Original", "set": { "ROLL_SMOOTH": "0" } }
+      ],
+      "defaults": { "ROLL_SMOOTH": "1" }
+    },
+    {
+      "id": "skip_intro",
+      "label": "Skip Intro",
+      "group": "Game",
+      "help": "Skips the logo movies and the autosave notice.",
+      "choices": [
+        { "label": "Off", "set": { "SKIP_INTRO": "0" } },
+        { "label": "On", "set": { "SKIP_INTRO": "1" } }
+      ],
+      "defaults": { "SKIP_INTRO": "0" }
+    }
+  ]
+}

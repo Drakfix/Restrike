@@ -21,7 +21,7 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 **You need your own copy of the game**: the European disc (`BCES00220`) or the USA PlayStation Store version (`NPUA80480`).
 You build the game on your own PC from that copy. The game and its data files are not included here; the patches quote parts of its translated code.
 
-> **Work in progress.** The first release is not out yet ([how to install it anyway](#install)).
+> **Work in progress.**
 >
 > Please report problems [here](https://github.com/Drakfix/Restrike/issues), not to dombom645 or whompay.
 
@@ -116,9 +116,6 @@ Known problem: Tuned froze once in a long session, and the cause has not been fo
 
 ## Install
 
-The first release is not out yet; steps 1 to 3 are how it will work. Until then [build it from source](#building-the-programs).
-dombom645's own version is on [their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
-
 1. Download **Restrike-Setup.exe** from [Releases](../../releases/latest) and start it.
    Windows may warn about an unknown publisher, because the program is not signed.
 2. Choose your game ([which copies work](#which-copies-work)). Setup recognizes the version by itself.
@@ -129,6 +126,27 @@ dombom645's own version is on [their Releases page](https://github.com/dombom645
 
 Setup installs Python and Microsoft's C++ Build Tools for you if they are missing. An installation of Tuned or of the
 original version stays separate: Setup refuses its folder. You can copy its saves under **Saves** in the launcher.
+dombom645's own version is on [their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
+
+### With RecompLauncher
+
+From version 1.1.0 every release also has a zip for [RecompLauncher](https://recomplauncher.com), a launcher for many
+recompiled games. There you need neither Setup nor Python:
+
+1. Install Restrike in RecompLauncher and choose your game ([which copies work](#which-copies-work)).
+2. Tick Microsoft's Build Tools, which build the game. They are installed if you don't have them, and Windows may ask for
+   permission then. Tick **NVIDIA DLSS** or **AMD FSR 3** too if you want them.
+3. Press **Set Up**, then **Play**.
+
+- **Settings** are on the game's page there, and in the game as always.
+- **Updates** come from RecompLauncher. A copy installed there never updates itself.
+- **Saves, settings and logs** are in `recompdata` in the game's folder. RecompLauncher backs the saves up.
+- **Your copy of the game is only read.** A folder is used where it is, so keep it there. A disc image is unpacked, and you
+  can delete it afterwards.
+- **A copy that is still locked** (`EBOOT.BIN` without `EBOOT.elf`) needs `rpcs3.exe` or your `EBOOT.elf`, chosen in the setup.
+- **Windows only.** Nobody has tried the setup on Linux or a Steam Deck yet.
+
+An installation made with Setup is separate and stays as it is.
 
 ### Which copies work
 
@@ -212,7 +230,8 @@ cargo build --release
 target\release\infamous-installer package --root .. --out ..\dist\Restrike-Setup.exe
 ```
 
-`dist\Restrike-Setup.exe` is then the same Setup a release has. Without a window,
+`dist\Restrike-Setup.exe` is then the same Setup a release has. `python installer\tools\make_portable.py --installer
+installer\target\release\infamous-installer.exe --out dist` makes the zip for RecompLauncher. Without a window,
 `target\release\infamous-installer --root .. --game "D:\Dumps\inFamous"` builds the game inside this folder.
 See [installer/README.md](installer/README.md) for every step and the maintainer commands.
 

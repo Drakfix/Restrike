@@ -14,7 +14,7 @@ use infamous_installer::launch::{self, Launch, State};
 use infamous_installer::manifest::{Addon, Manifest};
 use infamous_installer::setup::{self, Installer};
 use infamous_installer::ui::{self, Karma, Sign, BAD, MARGIN, MUTED, TEXT};
-use infamous_installer::{addons, mods, saves, update, util};
+use infamous_installer::{addons, managed, mods, saves, update, util};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -136,6 +136,8 @@ struct App {
     pad: ui::Pad,
     upd: Arc<Mutex<Upd>>,
     dev: bool,
+    /// Installed by RecompLauncher, which also updates it.
+    managed: bool,
     pending: bool,
     previous: Option<update::Previous>,
     job: Option<(Job, Installer)>,
@@ -176,6 +178,7 @@ impl App {
         let mut app = App {
             prefs: Prefs::load(&root),
             dev: update::is_dev_checkout(&root),
+            managed: managed::is(&root),
             pending: update::pending_path(&root).is_file(),
             previous: update::previous(&root),
             version: String::new(),
@@ -212,7 +215,7 @@ impl App {
             app.scan_features(ctx);
         }
         app.refresh_version();
-        if app.prefs.check_updates && !settings_only {
+        if app.prefs.check_updates && !settings_only && !app.managed {
             app.check_updates(ctx);
         }
         #[cfg(feature = "shots")]
@@ -304,7 +307,7 @@ impl App {
     }
 
     fn check_updates(&mut self, ctx: &egui::Context) {
-        let Some(m) = self.manifest.clone().filter(|_| !self.dev) else {
+        let Some(m) = self.manifest.clone().filter(|_| !self.dev && !self.managed) else {
             return;
         };
         *self.upd.lock().unwrap() = Upd::Checking;
@@ -565,7 +568,8 @@ impl App {
         let (Some(m), Some(f)) = (&self.manifest, self.state.features) else {
             return Vec::new();
         };
-        if self.state.launch.settings_only || !setup::is_installed(&self.root) {
+        // RecompLauncher's setup has these as ticks.
+        if self.managed || self.state.launch.settings_only || !setup::is_installed(&self.root) {
             return Vec::new();
         }
         m.addons
@@ -707,10 +711,13 @@ impl App {
             "Updates and repair",
             &format!("You are playing version {}.", self.version),
         );
-        ui::scroll(ui, "updates", if self.dev { 0.0 } else { 48.0 }, |ui| {
-            self.updates_body(ui)
-        });
-        if !self.dev && self.job.is_none() {
+        ui::scroll(
+            ui,
+            "updates",
+            if self.dev || self.managed { 0.0 } else { 48.0 },
+            |ui| self.updates_body(ui),
+        );
+        if !self.dev && !self.managed && self.job.is_none() {
             ui::footer(ui, |ui| {
                 if ui::toggle(
                     ui,
@@ -729,10 +736,10 @@ impl App {
         self.show_note(ui);
         let upd = self.upd.lock().unwrap().clone();
         let ctx = ui.ctx().clone();
-        if self.dev {
+        if self.dev || self.managed {
             ui.horizontal_top(|ui| {
                 ui::sign(ui, Sign::Todo);
-                ui.add(egui::Label::new("This is a development folder (a git working copy), so the launcher never updates it: that could overwrite your work. Use git here.").wrap());
+                ui.add(egui::Label::new(if self.managed { "RecompLauncher keeps this copy up to date. DLSS and FSR 3 are ticks in its setup." } else { "This is a development folder (a git working copy), so the launcher never updates it: that could overwrite your work. Use git here." }).wrap());
             });
         } else {
             let mut start = false;
@@ -1512,13 +1519,16 @@ impl App {
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let settings_only = argv.iter().any(|a| a == "--settings-only");
+    let here = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    if let (Some(root), true) = (&here, argv.iter().any(|a| a == "--prepare")) {
+        std::process::exit(managed::prepare(root, &argv));
+    }
     let loaded = if settings_only {
         Launch::from_args(&argv)
     } else {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
-            .ok_or_else(|| "The launcher can't find its own folder.".to_string())
+        here.ok_or_else(|| "The launcher can't find its own folder.".to_string())
             .and_then(|root| {
                 // Development: `--root <dir>` shows another installation.
                 let root = argv
@@ -1532,11 +1542,29 @@ fn main() {
     };
     let launch = match loaded {
         Ok(l) => l,
+        Err(e) if managed::in_launcher() => {
+            eprintln!("{e}");
+            std::process::exit(managed::NO_BUILD);
+        }
         Err(e) => {
             ui::message(&e);
             std::process::exit(1);
         }
     };
+    if !settings_only && managed::is(&launch.root) && argv.iter().any(|a| a == "--play") {
+        // RecompLauncher shows its own message for these codes, and backs up the saves when this ends.
+        if let Some((code, why)) = managed::problem(&launch.root) {
+            eprintln!("{why}");
+            std::process::exit(code);
+        }
+        match launch.run() {
+            Ok(code) => std::process::exit(code),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if !settings_only && argv.iter().any(|a| a == "--play" || a == "-play") {
         if let Err(e) = launch.start() {
             ui::message(&e);

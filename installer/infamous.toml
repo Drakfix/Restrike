@@ -22,7 +22,7 @@
 # The port's own name and version. A release is this version tagged as v<version> on GitHub; the launcher
 # offers an update when the newest release is higher than this.
 name = "Restrike"
-version = "1.0.0"
+version = "1.1.0"
 
 [game]
 title = "inFamous"
@@ -408,6 +408,8 @@ exclude = [
   "**/*.tgz", "**/*.7z",
   "Bench inFamous.cmd", "Play inFamous.cmd", "Play Restrike.cmd", "Update Restrike.cmd", "save-backups/",
   # the installer's own build output, logs and per-install files
+  # only for the RecompLauncher zip, which gets them on its own (tools/make_portable.py)
+  "recomplauncher.json", "installer/release-files.txt", "installer/tools/", "python/", "recompdata/",
   "installer/target/", "installer/*.log", "installer/launch.txt", "installer/launcher-features.txt", "dist/",
   # the files of the 2026-10-18 setup's extra mod (see [update] obsolete)
   "**/*skate*", "**/*skate*/",

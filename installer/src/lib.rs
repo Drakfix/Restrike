@@ -7,6 +7,7 @@ pub mod hash;
 pub mod iso;
 pub mod launch;
 pub mod lock;
+pub mod managed;
 pub mod manifest;
 pub mod mods;
 pub mod payload;

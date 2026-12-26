@@ -34,7 +34,11 @@ impl Launch {
         let root = root.to_path_buf();
         let cfg = root.join("installer").join("launch.txt");
         let txt = std::fs::read_to_string(&cfg).map_err(|_| {
-            "The game has not been built yet. Run Restrike Setup first.".to_string()
+            if crate::managed::is(&root) {
+                "The game has not been built yet. This is the download for RecompLauncher: install Restrike there and press Set Up.\n\nWithout RecompLauncher, use Restrike-Setup.exe.".to_string()
+            } else {
+                "The game has not been built yet. Run Restrike Setup first.".to_string()
+            }
         })?;
         let (mut exe, mut cwd, mut out, mut err) = (None, None, None, None);
         let mut args = Vec::new();
@@ -58,11 +62,22 @@ impl Launch {
                         env.push((a.to_string(), b.to_string()));
                     }
                 }
+                // a folder of this install
+                "envpath" => {
+                    if let Some((a, b)) = v.split_once('=') {
+                        let p = resolve(&root, b);
+                        env.push((a.to_string(), p.to_string_lossy().into_owned()));
+                    }
+                }
                 _ => {}
             }
         }
         let exe = exe.ok_or("launch.txt names no game executable")?;
         let cwd = cwd.unwrap_or_else(|| root.clone());
+        if crate::managed::is(&root) {
+            // The console's hard disk. Without this it is in the game folder, which can be the player's own copy.
+            env.push(crate::managed::hard_disk(&cwd));
+        }
         Ok(Self {
             root,
             exe,
@@ -106,15 +121,22 @@ impl Launch {
 
     /// The picture on the player's own copy of the game: the launcher's background.
     pub fn disc_art(&self) -> Option<PathBuf> {
-        let elf = self.args.first()?; // .../PS3_GAME/USRDIR/EBOOT.elf
-        let p = elf.parent()?.parent()?.join("PIC1.PNG");
+        let p = self.content_dir()?.join("PIC1.PNG");
         p.is_file().then_some(p)
+    }
+
+    /// The game's PS3_GAME folder.
+    fn content_dir(&self) -> Option<PathBuf> {
+        if let Some((_, d)) = self.env.iter().find(|(k, _)| k == "PS3_VFS_ROOT") {
+            return Some(Path::new(d).join("PS3_GAME"));
+        }
+        let elf = self.args.first()?; // .../PS3_GAME/USRDIR/EBOOT.elf
+        Some(elf.parent()?.parent()?.to_path_buf())
     }
 
     /// The title id of the game this install was made from.
     pub fn title_id(&self) -> Option<String> {
-        let elf = self.args.first()?;
-        let sfo = elf.parent()?.parent()?.join("PARAM.SFO");
+        let sfo = self.content_dir()?.join("PARAM.SFO");
         crate::game::read_sfo(&sfo).ok()?.remove("TITLE_ID")
     }
 
@@ -142,6 +164,16 @@ impl Launch {
     }
 
     pub fn start(&self) -> Result<(), String> {
+        self.spawn().map(|_| ())
+    }
+
+    /// Start the game and stay until it is closed; its exit code.
+    pub fn run(&self) -> Result<i32, String> {
+        let st = self.spawn()?.wait().map_err(|e| e.to_string())?;
+        Ok(st.code().unwrap_or(-1))
+    }
+
+    fn spawn(&self) -> Result<std::process::Child, String> {
         if !self.exe.is_file() {
             return Err(format!(
                 "{} is missing. Use Updates > Repair to build the game again.",
@@ -155,6 +187,11 @@ impl Launch {
             .stdin(Stdio::null());
         // The previous run's log is kept as <name>.prev.log (play.err.prev.log): a player who hits a problem
         // usually restarts the game before sending the log, and File::create would have emptied it.
+        for n in [&self.out, &self.err].into_iter().flatten() {
+            if let Some(d) = resolve(&self.cwd, n).parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+        }
         let open = |name: &Option<String>| -> Stdio {
             match name
                 .as_deref()
@@ -178,8 +215,7 @@ impl Launch {
             c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         c.spawn()
-            .map_err(|e| format!("Could not start {}: {e}", self.exe.display()))?;
-        Ok(())
+            .map_err(|e| format!("Could not start {}: {e}", self.exe.display()))
     }
 }
 
@@ -645,7 +681,7 @@ const INI_ORDER: &[&str] = &[
 ];
 
 impl Row {
-    fn find(&self, v: &str) -> Option<usize> {
+    pub(crate) fn find(&self, v: &str) -> Option<usize> {
         let v = v.trim();
         if v.is_empty() {
             return None;
@@ -763,6 +799,38 @@ fn cached_features(exe: &Path, cache: &Path) -> Option<Features> {
     Some(f)
 }
 
+/// The tabs of the in-game menu: Video = display and picture size, Graphics = what is drawn and how.
+fn groups(features: Option<Features>) -> Vec<(&'static str, Vec<&'static Row>)> {
+    let (size, sync) = DISPLAY.split_at(2);
+    let mut video: Vec<&'static Row> = size.iter().collect();
+    if let Some(f) = features {
+        match (f.dlss, f.fsr) {
+            (true, true) => video.push(&UPSCALER_BOTH),
+            (true, false) => video.push(&UPSCALER_DLSS),
+            (false, true) => video.push(&UPSCALER_FSR),
+            _ => video.push(&UPSCALER_FSR1),
+        }
+        if f.fsr {
+            video.push(&FRAME_GEN);
+        }
+    }
+    video.extend(sync.iter());
+    vec![
+        ("Video", video),
+        ("Graphics", QUALITY.iter().collect()),
+        ("Controls", CONTROLS.iter().collect()),
+        ("Game", GAME.iter().collect()),
+    ]
+}
+
+/// Every setting any build of the game has.
+pub fn all_rows() -> Vec<(&'static str, Vec<&'static Row>)> {
+    groups(Some(Features {
+        dlss: true,
+        fsr: true,
+    }))
+}
+
 pub struct State {
     pub launch: Launch,
     /// Values on disk in settings.ini (all keys, incl. ones the window doesn't show).
@@ -803,27 +871,7 @@ impl State {
 
     /// Groups of rows, in display order, with their headings.
     pub fn groups(&self) -> Vec<(&'static str, Vec<&'static Row>)> {
-        // The tabs of the in-game menu: Video = display and picture size, Graphics = what is drawn and how.
-        let (size, sync) = DISPLAY.split_at(2);
-        let mut video: Vec<&'static Row> = size.iter().collect();
-        if let Some(f) = self.features {
-            match (f.dlss, f.fsr) {
-                (true, true) => video.push(&UPSCALER_BOTH),
-                (true, false) => video.push(&UPSCALER_DLSS),
-                (false, true) => video.push(&UPSCALER_FSR),
-                _ => video.push(&UPSCALER_FSR1),
-            }
-            if f.fsr {
-                video.push(&FRAME_GEN);
-            }
-        }
-        video.extend(sync.iter());
-        vec![
-            ("Video", video),
-            ("Graphics", QUALITY.iter().collect()),
-            ("Controls", CONTROLS.iter().collect()),
-            ("Game", GAME.iter().collect()),
-        ]
+        groups(self.features)
     }
 
     fn rows(&self) -> Vec<&'static Row> {

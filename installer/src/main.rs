@@ -9,7 +9,8 @@
 //!   infamous-installer export --out <dir>    (maintainer) copy the publishable source tree
 
 use infamous_installer::{
-    addons, bail, game, hash, iso, lock, manifest, payload, pipeline, toolchain, update, util,
+    addons, bail, game, hash, iso, lock, managed, manifest, payload, pipeline, toolchain, update,
+    util,
 };
 use manifest::Manifest;
 use pipeline::Vars;
@@ -28,12 +29,15 @@ USAGE
   infamous-installer make-patches --game DIR (maintainers) rebuild installer/patches from your tree
   infamous-installer export --out DIR        (maintainers) copy the publishable source tree to DIR
   infamous-installer package --out FILE.exe  (maintainers) build the one-file setup program
+  infamous-installer portable --out DIR      (maintainers) the files of the RecompLauncher zip
+  infamous-installer launcher-file           (maintainers) write recomplauncher.json from the settings
   infamous-installer extract-iso --iso FILE --out DIR [--dkey FILE | --key HEX]
                                              copy a PS3 disc image's files (decrypting 1:1 dumps)
 
 OPTIONS
   --game DIR        your game dump: the folder that contains PS3_GAME
   --rpcs3 EXE       rpcs3.exe, used to decrypt EBOOT.BIN if there is no EBOOT.elf yet
+  --eboot FILE      your decrypted EBOOT.elf, if it is not in the game's own folder
   --python EXE      Python 3.10+ to use (default: py launcher / python on PATH)
   --root DIR        the port checkout (default: found from the installer's location)
   --jobs N          worker processes for the lifters (default: CPU count)
@@ -60,6 +64,7 @@ struct Opts {
     cmd: String,
     game: Option<PathBuf>,
     rpcs3: Option<PathBuf>,
+    eboot: Option<PathBuf>,
     python: Option<PathBuf>,
     root: Option<PathBuf>,
     out: Option<PathBuf>,
@@ -108,7 +113,7 @@ fn parse_args() -> Result<Opts> {
         let a = args[i].clone();
         match a.as_str() {
             "install" | "doctor" | "update" | "make-patches" | "export" | "package"
-            | "extract-iso" | "help"
+            | "extract-iso" | "portable" | "launcher-file" | "help"
                 if o.cmd.is_empty() =>
             {
                 o.cmd = a
@@ -116,6 +121,8 @@ fn parse_args() -> Result<Opts> {
             "-h" | "--help" => o.cmd = "help".into(),
             "--game" => o.game = Some(val(&mut i, &a)?.into()),
             "--rpcs3" => o.rpcs3 = Some(val(&mut i, &a)?.into()),
+            "--eboot" => o.eboot = Some(val(&mut i, &a)?.into()),
+            "--keep-times" => o.keep_mtimes = true,
             "--python" => o.python = Some(val(&mut i, &a)?.into()),
             "--root" => o.root = Some(val(&mut i, &a)?.into()),
             "--out" => o.out = Some(val(&mut i, &a)?.into()),
@@ -272,7 +279,15 @@ impl Session {
 
     /// A decrypted EBOOT.elf in USRDIR, creating it if needed.
     fn eboot(&self, g: &game::Game, py: Option<&Path>) -> Result<PathBuf> {
-        let elf = g.eboot_elf();
+        let mut elf = g.eboot_elf();
+        // RecompLauncher's players keep their copy as it is: the unlocked file goes to the data folder.
+        let own = managed::eboot_dir(&self.root, g.title_id()).filter(|_| !elf.is_file());
+        if let Some(d) = &own {
+            elf = d.join("EBOOT.elf");
+            if let Some(e) = &self.o.eboot {
+                util::copy_file(e, &elf)?;
+            }
+        }
         if elf.is_file() {
             match game::classify(&elf)? {
                 game::Kind::Elf => return Ok(elf),
@@ -319,7 +334,16 @@ impl Session {
                     }
                     None => bail!("{}", game::manual_decrypt_help(&bin)),
                 };
-                game::decrypt_with_rpcs3(&rpcs3, &bin)?;
+                if let Some(d) = &own {
+                    // RPCS3 writes next to the file it is given.
+                    let copy = d.join("EBOOT.BIN");
+                    util::copy_file(&bin, &copy)?;
+                    let r = game::decrypt_with_rpcs3(&rpcs3, &copy);
+                    let _ = std::fs::remove_file(&copy);
+                    r?;
+                } else {
+                    game::decrypt_with_rpcs3(&rpcs3, &bin)?;
+                }
                 if !elf.is_file() {
                     bail!(
                         "RPCS3 finished but {} was not created.\n    {}",
@@ -338,6 +362,14 @@ impl Session {
 
     fn python(&self) -> Result<PathBuf> {
         util::heading("Python");
+        if let (None, Some(p)) = (&self.o.python, toolchain::bundled_python(&self.root)) {
+            util::info("Using the Python that came with this download.");
+            // Whatever is set up for another Python on this PC must not reach this one.
+            std::env::remove_var("PYTHONHOME");
+            std::env::remove_var("PYTHONPATH");
+            std::env::set_var("PYTHONNOUSERSITE", "1");
+            return Ok(p);
+        }
         let (base, v) = toolchain::find_python(self.o.python.as_deref(), self.m.py_min)?;
         util::info(&format!(
             "Using Python {}.{} ({})",
@@ -448,8 +480,10 @@ fn cmd_install(s: &Session) -> Result<()> {
 
     if let Some(l) = &s.m.link_name {
         if let Some(linked) = pipeline::link_game(&s.root, l, &g)? {
+            if elf == g.eboot_elf() {
+                elf = linked.eboot_elf();
+            }
             g = linked;
-            elf = g.eboot_elf();
         }
     }
 
@@ -461,13 +495,19 @@ fn cmd_install(s: &Session) -> Result<()> {
     if ready {
         util::info("Skipping regeneration (--regen redoes it).");
     } else {
-        let before = if s.o.keep_mtimes {
+        // An earlier run got all the way through, so files were lost or changed since. The finished
+        // steps can't be skipped then; whatever comes out the same is not compiled again.
+        let damaged = state.applied && !s.o.regen;
+        if damaged {
+            util::info("Some of the game code is missing or damaged, so it is made again.");
+        }
+        let before = if s.o.keep_mtimes || damaged {
             snapshot_generated(s, &lock)?
         } else {
             Vec::new()
         };
         util::heading("Regenerating the game code from your files");
-        let failed = pipeline::run_steps(&s.m, &s.root, &vars, &sha, s.o.regen)?;
+        let failed = pipeline::run_steps(&s.m, &s.root, &vars, &sha, s.o.regen || damaged)?;
         if !failed.is_empty() {
             util::warn(&format!(
                 "optional steps failed: {} (the matching features stay off)",
@@ -489,7 +529,10 @@ fn cmd_install(s: &Session) -> Result<()> {
         st.save(&state_path)?;
         if !before.is_empty() {
             let kept = restore_mtimes(&before);
-            util::info(&format!("{kept} of {} generated file(s) unchanged by this update (they will not be recompiled)", before.len()));
+            util::info(&format!(
+                "{kept} of {} generated file(s) unchanged (they will not be recompiled)",
+                before.len()
+            ));
         }
     }
 
@@ -499,7 +542,7 @@ fn cmd_install(s: &Session) -> Result<()> {
     }
     pipeline::before_build(&s.m, &s.root, &vars)?;
     let exe = build(s, &mut vars)?;
-    let launcher = write_launcher(s, &vars, &exe, &elf)?;
+    let launcher = write_launcher(s, &vars, &exe, &elf, &g)?;
     update::forget_rollback(&s.root);
     update::set_built_version(&s.root, &s.m.version)?;
     let _ = std::fs::remove_file(update::pending_path(&s.root));
@@ -634,6 +677,9 @@ fn restore_mtimes(before: &[(PathBuf, String, std::time::SystemTime)]) -> usize 
 fn cmd_update(s: &Session) -> Result<()> {
     println!("{} {}: update", s.m.product, s.m.version);
     println!("Folder: {}", s.root.display());
+    if managed::is(&s.root) {
+        bail!("RecompLauncher keeps this copy up to date. Update it there.");
+    }
     let pending_marker = update::pending_path(&s.root);
     if s.o.finish {
         return finish_update(s);
@@ -813,7 +859,29 @@ fn write_update_script(s: &Session) -> Result<()> {
     )
 }
 
-fn write_launcher(s: &Session, vars: &Vars, exe: &Path, elf: &Path) -> Result<PathBuf> {
+fn write_launcher(
+    s: &Session,
+    vars: &Vars,
+    exe: &Path,
+    elf: &Path,
+    g: &game::Game,
+) -> Result<PathBuf> {
+    if let Some(data) = managed::data_dir(&s.root) {
+        managed::fill_data_dir(Path::new(&vars.expand("{port}")?), &data)?;
+        let (out, err) = ("logs/play.out.log", "logs/play.err.log");
+        write_launch_file(s, vars, exe, elf, &util::path_str(&data), out, err)?;
+        if !elf.starts_with(&g.usrdir) {
+            // The game looks for its files around its program file, unless it is told where they are.
+            let dir = match &s.m.link_name {
+                Some(l) => l.clone(),
+                None => util::path_str(&g.root),
+            };
+            let f = s.installer_dir.join("launch.txt");
+            let t = std::fs::read_to_string(&f)? + &format!("envpath=PS3_VFS_ROOT={dir}\n");
+            util::write_file(&f, t.as_bytes())?;
+        }
+        return Ok(s.root.join(format!("{}.exe", s.m.product)));
+    }
     write_update_script(s)?;
     let cwd = vars.expand(&s.m.launch_cwd)?;
     let out = vars.expand(s.m.launch_stdout.as_deref().unwrap_or(""))?;
@@ -956,8 +1024,8 @@ fn cmd_extract_iso(o: &Opts) -> Result<()> {
     Ok(())
 }
 
-fn cmd_package(s: &Session) -> Result<()> {
-    let out = s.o.out.clone().ctx(|| "package needs --out <setup.exe>")?;
+/// Everything a player gets, and the launcher program among it.
+fn player_files(s: &Session, out: &Path) -> Result<(Vec<(String, PathBuf)>, PathBuf)> {
     if lock::Lock::load(&s.installer_dir.join("generated.lock"))?.is_none() {
         bail!("installer/generated.lock is missing; run make-patches first");
     }
@@ -965,20 +1033,17 @@ fn cmd_package(s: &Session) -> Result<()> {
     let dir = me.parent().ctx(|| "no exe folder")?.to_path_buf();
     let ext = if cfg!(windows) { ".exe" } else { "" };
     let launcher = dir.join(format!("infamous-launch{ext}"));
-    let stub = dir.join(format!("infamous-setup{ext}"));
-    for p in [&stub, &launcher] {
-        if !p.is_file() {
-            bail!(
-                "{} is missing; build everything first: cargo build --release",
-                p.display()
-            );
-        }
+    if !launcher.is_file() {
+        bail!(
+            "{} is missing; build everything first: cargo build --release",
+            launcher.display()
+        );
     }
     let mut skip = Vec::new();
     if let Some(l) = &s.m.link_name {
         skip.push(l.clone());
     }
-    if let Some(r) = util::rel_slash(&util::absolute(&s.root), &util::absolute(&out)) {
+    if let Some(r) = util::rel_slash(&util::absolute(&s.root), &util::absolute(out)) {
         if let Some((d, _)) = r.rsplit_once('/') {
             skip.push(d.to_string());
         }
@@ -988,17 +1053,72 @@ fn cmd_package(s: &Session) -> Result<()> {
         .iter()
         .map(|f| (f.clone(), util::join_slash(&s.root, f)))
         .collect();
-    list.push((format!("installer/infamous-installer{ext}"), me.clone()));
+    list.push((format!("installer/infamous-installer{ext}"), me));
     list.push((format!("{}{ext}", s.m.product), launcher.clone()));
-    // Library sources leave their paths in the programs, and with them the name of whoever built them.
-    let setup = ("the setup program".to_string(), stub.clone());
+    no_personal_paths(&list)?;
+    Ok((list, launcher))
+}
+
+/// Library sources leave their paths in the programs, and with them the name of whoever built them.
+fn no_personal_paths(list: &[(String, PathBuf)]) -> Result<()> {
     if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
-        for (rel, p) in list.iter().chain([&setup]) {
+        for (rel, p) in list {
             if util::contains_path(&std::fs::read(p)?, &home) {
                 bail!("{rel} contains the path of your user folder. Build the programs with `cargo build --release` in the installer folder.");
             }
         }
     }
+    Ok(())
+}
+
+/// The folder that becomes the RecompLauncher zip (tools/make_portable.py adds Python and packs it).
+fn cmd_portable(s: &Session) -> Result<()> {
+    let out =
+        s.o.out
+            .clone()
+            .ctx(|| "portable needs --out <new folder>")?;
+    if out.exists() {
+        bail!("{} exists already; choose a new folder", out.display());
+    }
+    let (mut list, _) = player_files(s, &out)?;
+    let json = s.root.join(managed::JSON);
+    let want = managed::manifest_json(&s.m);
+    if std::fs::read_to_string(&json)?.replace("\r\n", "\n") != want {
+        bail!("recomplauncher.json is out of date; run launcher-file first");
+    }
+    let files = managed::file_list(&list)?;
+    list.push((managed::JSON.to_string(), json));
+    for (rel, from) in &list {
+        util::copy_file(from, &util::join_slash(&out, rel))?;
+    }
+    util::write_file(&util::join_slash(&out, managed::FILES), files.as_bytes())?;
+    util::info(&format!("{} files -> {}", list.len() + 1, out.display()));
+    Ok(())
+}
+
+fn cmd_launcher_file(s: &Session) -> Result<()> {
+    let p = s.root.join(managed::JSON);
+    util::write_file(&p, managed::manifest_json(&s.m).as_bytes())?;
+    util::info(&format!("Wrote {}", p.display()));
+    Ok(())
+}
+
+fn cmd_package(s: &Session) -> Result<()> {
+    let out = s.o.out.clone().ctx(|| "package needs --out <setup.exe>")?;
+    let me = std::env::current_exe()?;
+    let ext = if cfg!(windows) { ".exe" } else { "" };
+    let stub = me
+        .parent()
+        .ctx(|| "no exe folder")?
+        .join(format!("infamous-setup{ext}"));
+    if !stub.is_file() {
+        bail!(
+            "{} is missing; build everything first: cargo build --release",
+            stub.display()
+        );
+    }
+    no_personal_paths(&[("the setup program".to_string(), stub.clone())])?;
+    let (list, launcher) = player_files(s, &out)?;
     let size = payload::write(&stub, &list, &out)?;
     util::info(&format!(
         "{} files -> {} ({})",
@@ -1210,6 +1330,8 @@ fn real_main(o: Opts) -> Result<()> {
         "make-patches" => cmd_make_patches(&s),
         "export" => cmd_export(&s),
         "package" => cmd_package(&s),
+        "portable" => cmd_portable(&s),
+        "launcher-file" => cmd_launcher_file(&s),
         _ => unreachable!(),
     }
 }

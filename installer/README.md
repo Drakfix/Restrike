@@ -117,7 +117,8 @@ releases, for testing. Downloads use `curl.exe` and `tar.exe`, which are part of
    "generated file(s) do not match". A development folder doesn't show this, because its files already exist.
 2. Raise `[product].version` in `infamous.toml` and add its section to `CHANGELOG.md`.
 3. Tag the commit `v<version>` and push the tag. `.github/workflows/release.yml` builds everything and makes a **draft**.
-4. Install the game from the draft's Setup into an empty folder, then publish the draft. From then on launchers offer it.
+4. Install the game from the draft's Setup into an empty folder, then publish the draft. From then on launchers offer it,
+   and RecompLauncher installs the zip.
 
 By hand: `infamous-installer package --out dist\Restrike-Setup.exe` puts everything a release needs into `dist`.
 
@@ -131,6 +132,26 @@ installation of another version of this port (one that updates from another repo
 Disc images: `infamous-installer extract-iso --iso game.iso --out DIR [--dkey game.dkey]` is the
 same extractor on the command line. RPCS3 (`rpcs3 --decrypt`) unlocks EBOOT.BIN; the setup finds
 rpcs3.exe in the usual places or asks for it.
+
+## RecompLauncher
+
+`Restrike-<version>-Windows-x64.zip` is the same tree without Setup, plus `recomplauncher.json`, a Python with the packages
+the build needs and `installer/release-files.txt`. That last file marks a folder as RecompLauncher's; `src/managed.rs` has
+everything that is different there:
+
+- `Restrike.exe --prepare --game=... [--unlock=...]` builds the game without a window and prints `progress` lines. It runs
+  again after every release and stops at once if the release builds the same game. After an update, files that did not change
+  get their old time back, so only the rest is compiled.
+- `Restrike.exe --play` stays until the game is closed. Exit code 20 means the copy of the game is gone, 21 that there is no build.
+- The game runs in `recompdata`, so saves, settings, caches and logs are there. The player's copy is never written to: an
+  unlocked `EBOOT.elf` goes to `recompdata\eboot`, and what the game installs on the console's hard disk (1.3 GB on the first
+  start) to `recompdata\gamedata\dev_hdd0` (`PS3_HDD0_ROOT`). A Setup install keeps that in the game folder.
+- Restrike's own updates are off.
+
+`recomplauncher.json` is written by `infamous-installer launcher-file` from `infamous.toml` and the settings in
+`src/launch.rs`. A test fails if it is out of date. `tools/make_portable.py` packs the zip; it needs an installed Python 3.10
+or newer and puts a copy of that into the zip. The format is described in
+[RecompLauncher's docs](https://github.com/elripalda/RecompLauncher/blob/main/docs/ADD-SUPPORT.md).
 
 ## For the maintainer
 

@@ -134,6 +134,15 @@ fn is_installed_link(dst: &Path) -> bool {
         && fs::read_dir(dst).is_ok_and(|mut d| d.nth(1).is_none())
 }
 
+/// Remove the link at `dst`, if there is one, so that writing there can't end up in the player's own folder.
+pub fn unlink_if_linked(dst: &Path) -> Result<()> {
+    let link = fs::symlink_metadata(dst).is_ok_and(|m| m.file_type().is_symlink());
+    if link || is_installed_link(dst) {
+        unlink_game(dst)?;
+    }
+    Ok(())
+}
+
 /// Remove what `link_game` made; never touches the game's own files.
 pub fn unlink_game(dst: &Path) -> Result<()> {
     if is_installed_link(dst) {

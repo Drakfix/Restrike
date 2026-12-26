@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "installer/**"
+      - "recomplauncher.json"
       - ".github/workflows/setup-app.yml"
   pull_request:
     paths:
@@ -33,6 +34,14 @@ jobs:
 
       - name: Build
         run: cargo build --release --locked
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # The same step as in a release, so a release is never the first to try it.
+      - name: Package for RecompLauncher
+        run: python tools/make_portable.py --installer target/release/infamous-installer.exe --out ../dist
 
       - uses: actions/upload-artifact@v4
         with:
