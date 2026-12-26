@@ -323,6 +323,8 @@ static void pm_start()
     std::thread(pm_thread).detach();
 }
 
+#include "roll_smooth.h"   /* ROLL_SMOOTH: softer end of the forward roll */
+
 extern "C" void ps3_load_prx_modules(void)
 {
     g_uiov_paused_fn = infamous_paused_probe;
@@ -330,6 +332,7 @@ extern "C" void ps3_load_prx_modules(void)
     ps3_sampler_start();
     infamous_hangdump_start();
     pm_start();   /* v195 native pause-menu entries */
+    roll_smooth::install();
     infamous_trainer_install();   /* F10 trainer (trainer.cpp); TRAINER=0 = off */
     ps3_hle_register_ctx(0x8A85674Du, "_cellSpursLFQueuePushBody",
                          infamous_cellSpursLFQueuePushBody);

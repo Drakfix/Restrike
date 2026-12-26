@@ -50,4 +50,50 @@ dombom645 allowed the use of their code: https://github.com/dombom645/inFAMOUSre
 6. Launcher, together with the session that works on `feat/restrike`.
 7. Play test by the user, then the question of `main`.
 
+Found later, also only in ours: `PAD_RUN_DEFAULT` (walk or run by default), the experimental ultrawide mode `INFAMOUS_ASPECT`, SMAA. To be moved between steps 4 and 6.
+
 **Risks:** missions nobody has played on their version, the freeze they report, save games (made by the original game code, so they should fit; the benchmark save loaded in both), and x86-only hand-written code that Linux on PC can use but Android needs in another form.
+
+## Results on the new branch (2026-12-25)
+
+Ryzen 7 5800X3D, RTX 4060, 1080p, no upscaler unless named, our scripted street run (60 s), our detail-distance table on both sides. One value per run.
+
+**Step 1, unchanged.** All 184 generated files match the lock file.
+
+| Build | FPS | CPU time per frame |
+|---|---|---|
+| this branch, unchanged | 170.6, 168.0 | 52.5 ms |
+| dombom645's `e37695a` in its own folder | 167.7, 167.8 | 52.7 ms |
+
+The earlier version reached 91-94 FPS on this street. That was another day and another script, so read it as a rough comparison.
+
+**Step 2, `FLIP_HAND` + `PRESENT_BUFFERS=3`** (`LATPROF=1`: controller read to picture finished by the GPU; screen and controller are not included).
+
+| | Off | On |
+|---|---|---|
+| no limit, 2 runs each: delay, mean of 2 windows per run | 17.3, 16.9 ms | 15.3, 15.4 ms |
+| no limit: FPS | 166.4, 166.9 | 172.5, 169.5 |
+| no limit: mean change from one frame to the next | 0.95 ms | 1.41 ms |
+| limit 60, 1 run each: delay mean / p99 | 29.8 / 32.7 ms | 16.8 / 19.5 ms |
+| limit 60: mean change from one frame to the next | 1.29 ms | 1.43 ms |
+
+- No late or lost sound blocks in any of the 8 runs. Silence only while loading, the same with it on and off.
+- The frame rhythm is a little less even with it on. At 60 FPS the difference is 0.14 ms.
+- **Black pictures come from the two back buffers, with or without `FLIP_HAND`** (DLAA, VSync off, one run each, 30-a-second screenshots of the middle of the screen):
+
+| | Two buffers | Three |
+|---|---|---|
+| `FLIP_HAND=1` | 314 of 1,019 black | 0 of 1,027 |
+| `FLIP_HAND=0` (dombom645's way) | 299 of 1,025 black | not run |
+| `FLIP_HAND=1`, limit 60 | not run | 0 of 1,124 |
+
+  Not checked: how many of them the eye sees on the monitor. A safeguard that tied `FLIP_HAND` to three buffers was removed again, because it changed nothing.
+- `FRAME_PARTS` was not moved over: the part it shortens (`hand>present`) is only 2.3-2.8 ms here.
+
+**Step 3, forward roll** (virtual controller, `PAD_FILE`; switched with the menu command). Highest mean joint speed after 0.55 s, only real forward rolls (trait 129):
+
+| Original | Smoothed |
+|---|---|
+| 1223, 1254, 1343, 1235, 1248, 1240 cm/s | 585, 576, 577, 569 cm/s |
+
+The roll ends 0.10 s later, as in the earlier version. The other rolls of the test were side or back rolls or did not happen; the correction does not touch those. In this version the game calls hand-written code here, so the hook calls `func_004BBFA8_nat` and `func_004015D8_par`.

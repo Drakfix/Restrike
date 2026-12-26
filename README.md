@@ -24,8 +24,17 @@ its data files are not included here; the patches quote parts of its translated 
 
 ## What Enhanced adds
 
-Nothing yet: this branch starts as an unchanged copy of Tuned (commit `e37695a`). The list grows as features arrive;
-the order is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
+Moved over so far, on top of Tuned (commit `e37695a`):
+
+- **Smoother forward roll:** Cole no longer snaps upright at the end. On by default; **Settings** > **General** >
+  **Forward Roll** brings the original back.
+- **Lower input delay** (`FLIP_HAND=1`, off by default): a finished frame is shown right away instead of waiting for the
+  next one to begin. At a 60 fps limit the delay inside the game went from 29.8 to 16.8 ms on our test PC, without a
+  limit from 17.1 to 15.4 ms.
+- **No black pictures** (`PRESENT_BUFFERS=3`, off by default, for VSync off): with two picture buffers 30% of our
+  screenshots were completely black, with three none of 2,151.
+
+What is still to come is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 
 ## What Tuned changes
 

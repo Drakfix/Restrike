@@ -546,6 +546,7 @@ volatile int g_ui_kbm_glyphs = -1;   /* -1 env, 0 controller, 1 auto, 2 keyboard
 volatile int g_ui_mouse_speed = 0;   /* 0 env, else px/s for a full stick -- cellPad.c */
 volatile int g_set_vsync = -1;       /* -1 env, 0/1 -- rsx_d3d12_backend.c present_sync_interval */
 /* local: detail distances, live (0 / -1 = as started): rsx_d3d12_backend.c lodtab_tick; lodx_v231.h; car_v233.h; infamous_clock_probe.h; stubs.cpp */
+volatile int g_set_roll_smooth = -1; /* -1 env, 0/1 -- infamous-recomp/roll_smooth.h */
 volatile float g_set_lod_class = 0.0f, g_set_car_park = 0.0f;
 volatile int g_set_lod_shadow = -1, g_set_adapt_lod = -1, g_set_anim_lod = -1;
 void rsx_gfxset(const char* key, const char* v, int boot);   /* rsx_gfxset.h: graphics settings while the game runs */
@@ -611,6 +612,7 @@ static MItem s_mi[] = {
 #ifdef COMIC_SKIP_TEST
     { "CUTSCENE_SKIP",   "Skip Comics",        0, 2, { "1", "0" }, { "Hold Cross", "Off" } },   /* local: cutscene_skip.cpp */
 #endif
+    { "ROLL_SMOOTH",     "Forward Roll",       0, 2, { "1", "0" }, { "Smoothed", "Original" } },
     /* local: skip the startup logo movie and the autosave notice (ppu_fs.cpp, cellMsgDialog.c; read at the next start) */
     { "SKIP_INTRO",      "Skip Intro Logos and Notice", 0, 2, { "0", "1" }, { "Off", "On" } },
     /* v243K (from PR #25): game language (dialogue, subtitles, HUD); cellSysutil.c + infamous_lang.h read PS3_LANG */
@@ -719,6 +721,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "PAD_DZ_RIGHT")) g_ui_pad_dz_r = atoi(v);
     else if (!strcmp(m->key, "PAD_DZ_LEFT")) g_ui_pad_dz_l = atoi(v);
     else if (!strcmp(m->key, "PAD_CAM_ACCEL")) g_ui_pad_cam_accel = atoi(v);
+    else if (!strcmp(m->key, "ROLL_SMOOTH")) g_set_roll_smooth = atoi(v);
     else if (!strcmp(m->key, "LOD_CLASS_SCALE")) g_set_lod_class = (float)atof(v);
     else if (!strcmp(m->key, "LOD_SHADOW_ORIG")) g_set_lod_shadow = atoi(v);
     else if (!strcmp(m->key, "CAR_PARK_SCALE")) g_set_car_park = (float)atof(v);
@@ -1379,7 +1382,8 @@ static void fps_tick(void)
 {
     static LARGE_INTEGER f, t0; static unsigned n = 0;
     LARGE_INTEGER t; QueryPerformanceCounter(&t);
-    if (!f.QuadPart) { QueryPerformanceFrequency(&f); t0 = t; }
+    if (!f.QuadPart) { QueryPerformanceFrequency(&f); t0 = t;
+        { const char* e = getenv("UI_FPS"); if (e && *e == '1') g_uiov_show_fps = 1; }   /* counter on from the start (benches); F1 as before */ }
     n++;
     { static LARGE_INTEGER tp; if (tp.QuadPart) hf_frame((float)((double)(t.QuadPart - tp.QuadPart) * 1000.0 / (double)f.QuadPart)); tp = t; }
     const double dt = (double)(t.QuadPart - t0.QuadPart) / (double)f.QuadPart;

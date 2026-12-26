@@ -561,6 +561,14 @@ const GAME: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "ROLL_SMOOTH",
+        label: "Forward Roll",
+        hint: "Smoothed softens the jump at the end of the forward roll and lowers the raised right arm.",
+        vals: &["1", "0"],
+        names: &["Smoothed", "Original"],
+        fallback: 0,
+    },
+    Row {
         key: "SKIP_INTRO",
         label: "Skip Intro",
         hint: "Skips the logo movies and the autosave notice.",
@@ -595,6 +603,7 @@ const INI_ORDER: &[&str] = &[
     "CAR_PARK_SCALE",
     "ANIM_LOD",
     "ADAPT_LOD",
+    "ROLL_SMOOTH",
     "SKIP_INTRO",
     "PS3_LANG",
 ];
