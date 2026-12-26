@@ -1828,6 +1828,7 @@ s32 cellPadGetData(u32 port_no, CellPadData* data_guest)
 
     /* Poll fresh state */
     pad_poll_backend();
+    { extern void lp_pad(void); if (port_no == 0) lp_pad(); }   /* LATPROF */
 
     /* YDKJ_INJECT_PAD: the game's wait loop polls the pad (cellPadSetActDirect /
      * GetData) -- if it's parked on a "press button" prompt after loading, no

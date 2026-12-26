@@ -69,7 +69,10 @@ static int dlss_hooks_on(void) { if (s_dlss_hk < 0) s_dlss_hk = rsx_dlss_hooks_o
  * Constants
  * -----------------------------------------------------------------------*/
 
-#define FRAME_COUNT         2   /* double buffering */
+#define FRAME_COUNT         3   /* room for this many; s_bb_count are in use */
+/* PRESENT_BUFFERS=3 (default 2): one more back buffer when the game starts with VSync off. With two, 30% of 2,044
+ * screenshots were completely black (FLIP_HAND on or off), with three 0 of 2,151. Likely cause: the next frame starts with a clear of a buffer still on the screen. */
+static UINT s_bb_count = 2;
 /* VP-path vertex capacity per frame (each vertex = 16 float4 = 256 B, indexed
  * draws are expanded). Was MAX_VERTICES (393216): inFamous' world frame asks for
  * more, the buffer filled every frame (PERF: exactly 393.2k verts/frame) and every
@@ -2157,7 +2160,9 @@ static int init_d3d12(u32 width, u32 height)
     sc_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     sc_desc.SampleDesc.Count = 1;
     sc_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sc_desc.BufferCount = FRAME_COUNT;
+    { const char* e = getenv("PRESENT_BUFFERS"); if (e && *e == '3' && present_sync_interval() == 0) s_bb_count = 3;
+      fprintf(stderr, "[D3D12] %u back buffers (PRESENT_BUFFERS)%c", s_bb_count, 10); }
+    sc_desc.BufferCount = s_bb_count;
     sc_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     /* v209: tearing-capable swap chain (DXGI 1.5) so "VSync Off" can present immediately -- with a G-Sync/FreeSync
      * display in fullscreen this is what lets variable refresh follow the game's frame rate. PRESENT_TEARING=0 = old. */
@@ -2203,7 +2208,7 @@ static int init_d3d12(u32 width, u32 height)
 #endif
     /* Create RTV descriptor heap */
     D3D12_DESCRIPTOR_HEAP_DESC rtv_heap_desc = {0};
-    rtv_heap_desc.NumDescriptors = FRAME_COUNT;
+    rtv_heap_desc.NumDescriptors = s_bb_count;
     rtv_heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
     hr = s_d3d.device->lpVtbl->CreateDescriptorHeap(
         s_d3d.device, &rtv_heap_desc, &IID_ID3D12DescriptorHeap, (void**)&s_d3d.rtv_heap);
@@ -2216,7 +2221,7 @@ static int init_d3d12(u32 width, u32 height)
     D3D12_CPU_DESCRIPTOR_HANDLE rtv_handle;
     RSX_D3D12_CPU_HEAP_START(s_d3d.rtv_heap)(s_d3d.rtv_heap, &rtv_handle);
 
-    for (u32 i = 0; i < FRAME_COUNT; i++) {
+    for (u32 i = 0; i < s_bb_count; i++) {
         hr = s_d3d.swap_chain->lpVtbl->GetBuffer(
             s_d3d.swap_chain, i, &IID_ID3D12Resource, (void**)&s_d3d.render_targets[i]);
         if (FAILED(hr)) return -1;
@@ -2255,7 +2260,7 @@ static int init_d3d12(u32 width, u32 height)
     }
 
     /* Create command allocators and command list */
-    for (u32 i = 0; i < FRAME_COUNT; i++) {
+    for (u32 i = 0; i < s_bb_count; i++) {
         hr = s_d3d.device->lpVtbl->CreateCommandAllocator(
             s_d3d.device, D3D12_COMMAND_LIST_TYPE_DIRECT,
             &IID_ID3D12CommandAllocator, (void**)&s_d3d.cmd_allocators[i]);
@@ -2771,7 +2776,7 @@ static int init_d3d12(u32 width, u32 height)
     }
 
     printf("[D3D12] Initialization complete (%ux%u, %u buffers, pipeline=%s)\n",
-           width, height, FRAME_COUNT,
+           width, height, s_bb_count,
            s_d3d.pipeline_ready ? "ready" : "NOT ready");
     return 0;
 }
@@ -2812,6 +2817,38 @@ static void wait_for_gpu(void)
                 break;
         }
     }
+}
+
+/* LATPROF (rsx_latprof.h): a waiter thread takes the time at which the GPU finished each presented frame. */
+extern int g_latprof; extern int lp_on(void); extern u32 lp_hand(void); extern void lp_stamp(u32, int); extern void lp_done(u32);
+static u32 s_rf_lp;                      /* number of the frame the render thread is working on */
+static u32 s_lpq[8];
+static ID3D12Fence* s_lp_fence;          /* its own: wait_for_gpu may already have signalled the frame's value */
+static volatile LONG s_lpq_w;
+static HANDLE s_lpq_sem;
+static DWORD WINAPI lp_thread(LPVOID p)
+{
+    (void)p;
+    HANDLE ev = CreateEventA(NULL, FALSE, FALSE, NULL);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    for (LONG r = 0;; r++) {
+        WaitForSingleObject(s_lpq_sem, INFINITE);
+        const u32 id = s_lpq[r & 7];
+        if (s_lp_fence->lpVtbl->GetCompletedValue(s_lp_fence) < id) {
+            s_lp_fence->lpVtbl->SetEventOnCompletion(s_lp_fence, id, ev);
+            WaitForSingleObject(ev, 2000);
+        }
+        lp_done(id);
+    }
+}
+static void lp_watch(u32 id)
+{
+    if (!s_lpq_sem) {
+        if (FAILED(s_d3d.device->lpVtbl->CreateFence(s_d3d.device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void**)&s_lp_fence))) { g_latprof = 0; return; }
+        s_lpq_sem = CreateSemaphoreA(NULL, 0, 8, NULL); CloseHandle(CreateThread(NULL, 0, lp_thread, NULL, 0, NULL)); }
+    s_d3d.cmd_queue->lpVtbl->Signal(s_d3d.cmd_queue, s_lp_fence, id);
+    s_lpq[s_lpq_w++ & 7] = id;
+    ReleaseSemaphore(s_lpq_sem, 1, NULL);
 }
 
 static void move_to_next_frame(void)
@@ -10800,6 +10837,7 @@ static void hz_frame_report(double frame_ms, double rf_ms, double gpu_ms, u32 dr
         }
     }
 }
+#include "rsx_bench_telem.h"
 static void slowframe_report(u32 draws)
 {
     if (!ps3_telem_enabled()) return;
@@ -10828,7 +10866,8 @@ static void slowframe_report(u32 draws)
           } else { nf = 0; wall = render = wait = 0; desc = zconv = 0; memset(hist, 0, sizeof hist); }
         }
         /* v82: per-PS3_AB-phase world fps (no PERF timers needed). One line per finished phase. */
-        { extern volatile int g_ab_mask; extern volatile int g_abx; static long long ab_last = -1; static u32 ab_n, ab_slow; static double ab_wall;
+        if (ps3_bench_telem()) rsx_bench_frame(draws, frame_ms);
+        else { extern volatile int g_ab_mask; extern volatile int g_abx; static long long ab_last = -1; static u32 ab_n, ab_slow; static double ab_wall;
           long long m = (long long)(g_ab_mask & 0xFF) | ((long long)(unsigned)g_abx << 8);   /* v132: the factorial bits are part of the phase key; v219: 64-bit (ABX bit 23+ made the key negative -> never printed) */
           if (m != ab_last) {
               if (ab_last >= 0 && ab_n >= 30)
@@ -11647,7 +11686,7 @@ static void render_frame_exec(void)
                       if (ph >= 0) fprintf(stderr, "[RF_EARLY] v228 early order only on A/B phase parity %d (RF_EARLY_PHASE)%c", ph, 10); }
       if (ph >= 0 && (g_ab_phase & 1) != ph) s_rf_early_frame = 0; }
     /* The early order resets cmd_allocators[fi] (below) before waiting for the GPU. That is safe only because fi
-     * changes on every Present (FRAME_COUNT 2: the allocator last used two frames ago, finished by the previous
+     * changes on every Present (s_bb_count >= 2: the allocator last used two or more frames ago, finished by the previous
      * exec's wait). A FRAME_SPLIT part does not Present, so the next exec has the SAME fi and reset the allocator the
      * GPU was still executing from -> DEVICE_HUNG in that list's texture uploads (DRED: barrier/CopyTextureRegion,
      * 0 draws done; reproduced in seconds with FRAME_SPLIT_AT=2000, 2026-10-31). Same fi as the last exec -> wait
@@ -13973,11 +14012,13 @@ skip_dump_consider: ;
     rft_mark(RFT_TAIL2);
     if (s_rf_present)
         { const UINT si = present_sync_interval();
+          if (s_rf_lp) lp_stamp(s_rf_lp, 4);
           const HRESULT ph = s_d3d.swap_chain->lpVtbl->Present(s_d3d.swap_chain, si, (si == 0 && s_tearing_ok) ? DXGI_PRESENT_ALLOW_TEARING : 0); /* v209 tearing; v30e: PRESENT_VSYNC (default 0) */   /* skipped for an offscreen-only batch */
           if (FAILED(ph)) d3d12_present_failed(ph); }
     rft_mark(RFT_PRESENT);
 
     const uint64_t ft_p1 = ft_p0 ? ps3_ft_now() : 0;
+    if (s_rf_lp) lp_watch(s_rf_lp);
     move_to_next_frame();
     if (ft_p0) { const uint64_t t2 = ps3_ft_now(); ps3_ft_span(PS3_FT_PRESENT, s_rf_present, 0, 0, ft_p0, t2); ps3_ft_span_min(PS3_FT_GPU_WAIT, 0, 1, 0, ft_p1, t2); }
 
@@ -14167,6 +14208,7 @@ static void render_frame(void)
     s_rf_parity = s_d3d.vp_parity; s_rf_frame_no = s_frame_no;
     s_rf_map = s_recmap_a[s_rf_parity]; s_rf_prep = pj;
     s_rf_present = s_present_this_frame;
+    if (lp_on()) s_rf_lp = s_rf_present ? lp_hand() : 0;
 #ifdef PS3RECOMP_DLSS
     rsx_dlss_handoff(s_present_this_frame);   /* this batch's jitter/camera -> the render thread; next frame's jitter */
 #endif
@@ -14371,6 +14413,43 @@ static int blink_dbg(void)
     return v;
 }
 
+/* FLIP_HAND=1 (default 0; FLIP_HAND_PHASE=0|1: only on that PS3_AB phase): hand a finished frame to the render thread
+ * when the walker reaches its flip note. Without it the frame waits until the walker meets the first display clear of
+ * the NEXT frame, which the game writes after its simulation and the shadow passes: pure input delay, and the
+ * render thread starts later than it could. The draws and their order do not change; the offscreen work between the
+ * note and that clear is executed with the frame it belongs to. A flip to the buffer that was presented last
+ * (nothing tells the two apart) and frames without display draws take the old way. Once frames end here, a display clear
+ * only ends one when nothing was presented for FRAME_STALL_MS. */
+static int s_fh_cfg = -1, s_fh_phase = -1;
+static u32 s_fh_seen = 0;                /* frames ended at a note */
+static ULONGLONG s_fh_tick = 0;          /* when the last one was */
+static unsigned s_last_present_flip = 0;
+static int fh_on(void)
+{
+    extern volatile int g_ab_phase;
+    if (s_fh_cfg < 0) {
+        const char* e = getenv("FLIP_HAND"); const char* p = getenv("FLIP_HAND_PHASE");
+        s_fh_cfg = (e && *e == '1') ? 1 : 0;
+        if (p && *p) s_fh_phase = atoi(p) & 1;
+        fprintf(stderr, "[FLIP_HAND] frames end at the walked flip note: %s (phase parity %d)%c", s_fh_cfg ? "ON" : "off", s_fh_phase, 10);
+    }
+    return s_fh_cfg && (s_fh_phase < 0 || ((g_ab_phase & 1) == s_fh_phase));
+}
+static void d3d12_flip_walked(void)
+{
+    extern volatile u32 g_gcm_fifo_flip_off; extern unsigned cellGcm_flip_request_count(void);
+    if (!fh_on() || !s_d3d.initialized || s_clear_presents == 0) return;   /* boot: the old way finds the first frames */
+    const u32 ffo = g_gcm_fifo_flip_off;
+    if (ffo == 0 || ffo == s_fflip_presented) return;
+    cp_records_sync();                       /* chunk workers done before the records are read */
+    if (!s_split_disp && !recs_have_display()) return;
+    render_frame();
+    BC->merge_prev_draw = 0;
+    s_last_present_flip = cellGcm_flip_request_count();
+    s_fh_tick = GetTickCount64();
+    if (++s_fh_seen % 1800u == 1 && ps3_telem_enabled()) fprintf(stderr, "[FLIP_HAND] %u frames ended at their flip note%c", s_fh_seen, 10);
+}
+
 static void d3d12_present(void* ud, u32 buffer_id)
 {
     cp_records_sync();   /* stage 1 step 4: the display tests below read the records */
@@ -14568,12 +14647,15 @@ static void d3d12_clear_inner(void* ud, u32 flags, u32 color, float depth, u8 st
     s_fs_frame_max_mirror = s_frame_draws_max;   /* v102c */
     {
         extern unsigned cellGcm_flip_request_count(void);
-        static unsigned s_last_present_flip = 0;
         unsigned fc = cellGcm_flip_request_count();
         /* v237A FLIP_FIFO_BOUNDARY (see s_fflip_presented) */
         extern volatile u32 g_gcm_fifo_flip_off;
         const u32 ffo = g_gcm_fifo_flip_off;
         const int fifo_flip = ffo != 0 && ffo != s_fflip_presented && ffb_on();
+        if (!fifo_flip && !stalled && fh_on() && s_fh_tick && GetTickCount64() - s_fh_tick < 250) {
+            s_fs_clr_sameflip++;   /* FLIP_HAND: this frame ends at its own flip note */
+            return;
+        }
         if (fc != 0) {
             s_fs_last_present_flip_mirror = s_last_present_flip;   /* v102c */
             if (fc == s_last_present_flip && !stalled) {
@@ -19153,6 +19235,7 @@ int rsx_d3d12_backend_init(u32 width, u32 height, const char* title)
     s_d3d12_backend.begin_frame       = d3d12_begin_frame;
     s_d3d12_backend.end_frame         = d3d12_end_frame;
     s_d3d12_backend.present           = d3d12_present;
+    { extern void (*volatile g_gcm_flip_walked_fn)(void); g_gcm_flip_walked_fn = d3d12_flip_walked; }   /* FLIP_HAND */
     s_d3d12_backend.clear             = d3d12_clear;
     s_d3d12_backend.set_render_target = d3d12_set_render_target;
     s_d3d12_backend.set_viewport      = d3d12_set_viewport;
@@ -19198,7 +19281,7 @@ void rsx_d3d12_backend_shutdown(void)
     if (s_d3d.fence) s_d3d.fence->lpVtbl->Release(s_d3d.fence);
     if (s_d3d.fence_event) CloseHandle(s_d3d.fence_event);
     if (s_d3d.cmd_list) s_d3d.cmd_list->lpVtbl->Release(s_d3d.cmd_list);
-    for (u32 i = 0; i < FRAME_COUNT; i++) {
+    for (u32 i = 0; i < s_bb_count; i++) {
         if (s_d3d.cmd_allocators[i]) s_d3d.cmd_allocators[i]->lpVtbl->Release(s_d3d.cmd_allocators[i]);
         if (s_d3d.render_targets[i]) s_d3d.render_targets[i]->lpVtbl->Release(s_d3d.render_targets[i]);
     }

@@ -112,8 +112,10 @@ static u32 s_current_display_buffer_id = 0;
 static volatile int s_flip_pending = 0;
 /* A flip _cellGcmSetFlipCommand queued in the FIFO: | bufferId, bit 8 = ours. */
 #define GCM_FLIP_MARKER 0xFEAD0100u
+#include "rsx_latprof.h"   /* LATPROF: input delay */
 #define GCM_FLIP_NOTE 0xFEAE0100u     /* v62: see gcm_flip_note_into_fifo */
 volatile u32 g_gcm_fifo_flip_off = 0;
+void (*volatile g_gcm_flip_walked_fn)(void) = 0;   /* the backend: the walker has passed a flip note (FLIP_HAND) */
 /* ponytail: fixed headroom, far above one frame's commands (Simpsons ~10 KB);
  * derive it from the observed per-frame volume if a title outgrows it. */
 #define GCM_FLIP_WRAP_BYTES 0x40000u
@@ -2963,6 +2965,8 @@ static void gcm_rsx_process_fifo_unlocked(void)
             u32 id = w & 7u;
             if (s_display_buffer_set[id]) g_gcm_fifo_flip_off = s_display_buffers[id].offset;
             if (s_cp_on > 0) cp_flip(1);   /* stage 1 step 3 */
+            lp_walk();
+            if (g_gcm_flip_walked_fn) g_gcm_flip_walked_fn();   /* FLIP_HAND */
             { static int once = 0; if (!once) { once = 1;
                 fprintf(stderr, "[GCM] v62 ordered flips: first FIFO flip marker reached (buffer %u)%c", id, 10); } }
             s_fifo_getoff += 4;
@@ -3982,6 +3986,7 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
     if (PS3_FT_ON()) { const uint64_t t = ps3_ft_now(); ps3_ft_span(PS3_FT_FLIP_REQ, (uint32_t)in_fifo, bufferId, 0, t, t);
                        ps3_ft_lane_flush(t); }   /* PS3_FTRACE */
     hz_guest_flip();   /* v225A */
+    lp_flip();
     if (bufferId < CELL_GCM_MAX_DISPLAY_BUFFER_NUM && s_display_buffer_set[bufferId])
         g_gcm_last_flip_off = s_display_buffers[bufferId].offset;
     /* FRAME_DRAWS=1: primitive batches per frame. Prints "[world] FIRST BIG FRAME"
