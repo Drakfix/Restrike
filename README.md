@@ -16,7 +16,7 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 |---|---|
 | **whompay** and contributors | The port itself: the game running on a PC, its settings, trainer, keyboard and mouse support |
 | **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
-| **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement ([details](#what-restrike-adds)), and its own launcher, Setup and updates |
+| **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement, support for the USA PlayStation Store version, and its own launcher, Setup and updates ([details](#what-restrike-adds)) |
 
 **You need your own copy of the game**: the European disc (`BCES00220`) or the USA PlayStation Store version (`NPUA80480`).
 You build the game on your own PC from that copy. The game and its data files are not included here; the patches quote parts of its translated code.
@@ -50,8 +50,8 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **A second version of the game**
 
-- **The USA PlayStation Store version works too,** besides the European disc. It is new and less tested
-  ([details](#which-copies-work)).
+- **The USA PlayStation Store version works too** (`NPUA80480`), besides the European disc. Setup recognizes it by itself, and
+  the launcher can convert saves between the two. It is new and less tested ([details](#which-copies-work)).
 
 **Launcher, Setup and updates**
 
@@ -59,6 +59,9 @@ You build the game on your own PC from that copy. The game and its data files ar
   mods and saves work as in Tuned and are based on dombom645's code.
 - **Setup on one page** that installs the free tools it needs.
 - **Updates that tell you what is new** and how long they take, and that you can undo.
+- **DLSS, DLAA and FSR 3 with one button.** The launcher or Setup gets the files from NVIDIA or AMD for you; before, you had to
+  find and copy them yourself ([details](#dlss-and-fsr-optional)).
+- **Works with RecompLauncher** from version 1.1.0, if you keep your recompiled games there ([details](#with-recomplauncher)).
 
 **Small fixes**
 
@@ -156,7 +159,7 @@ An installation made with Setup is separate and stays as it is.
 | USA, PlayStation Store | `NPUA80480` | The folder that contains `PS3_GAME`, or the installed game's folder (`dev_hdd0\game\NPUA80480` in RPCS3) |
 
 **The USA version is new.** It installs, loads a save and runs through the city as fast as the European one on the test PC.
-Missions, cutscenes, saving and the start of a new game have not been tried with it yet.
+Missions, cutscenes, saving and playing a new game from the start have not been tried with it yet.
 
 Setup needs the game's program file unlocked (`EBOOT.elf`), or RPCS3 to unlock it. For the USA version this was only tried
 with a game that already had its `EBOOT.elf`. If Setup can't unlock yours, install the game and its license (`.rap`) in RPCS3,
@@ -187,11 +190,11 @@ the same as **Update now** without the window.
   Nobody has tried it on a real older CPU yet, so a report either way helps.
 - Restrike has been tested on one PC (Ryzen 7 5800X3D, RTX 4060). dombom645 tested Tuned on theirs, and an earlier build
   also ran on a Ryzen 7 5700X with an RTX 3080 Ti. All of these CPUs have 8 cores and 16 threads.
-- [Python 3.10+](https://www.python.org/downloads/) with "Add python.exe to
-  PATH" ticked.
-- [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
-  with the **Desktop development with C++** workload and the **C++ Clang
-  Compiler for Windows** component.
+- Two free tools that build the game. **Setup installs them for you if they are missing.** If you would rather do it yourself:
+  - [Python 3.10+](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked. The RecompLauncher version brings
+    its own.
+  - [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++**
+    workload and the **C++ Clang Compiler for Windows** component.
 - [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN`
   but no decrypted `EBOOT.elf`. Setup uses it to decrypt the executable.
 - About 12 GB of free disk space and 16 GB of RAM.
@@ -304,7 +307,7 @@ The others belong to NVIDIA and AMD, so they are not part of the download. The l
 3. Choose what you want under **Upscaling**, there or in the game's own menu (pause, **Settings**, **Video**). Upscaling
    changes right away. **Frame Generation** applies after a restart, and while it is on, so do resolution and upscaling.
 
-You can also tick them in Setup, so they are there from the start. **Remove** in the same place takes them out again. Updates
+You can also tick them in Setup, so they are there from the start (in RecompLauncher, only there). **Remove** in the same place takes them out again. Updates
 keep them.
 
 - **DLSS and DLAA** need an NVIDIA RTX graphics card. The launcher offers them only if it finds one.
