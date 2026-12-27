@@ -2,6 +2,11 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Unreleased
+
+- **Setup can now add missing parts to an existing Visual Studio 2022.** It passed the installation folder on
+  incorrectly, and stopped with "the Visual Studio installer did not finish (exit code 1)".
+
 ## 1.2.0
 
 Brings in a newer version of inFAMOUSreborn Tuned by dombom645, and our own fixes.
