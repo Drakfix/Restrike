@@ -886,18 +886,29 @@ static int savedata_native_confirm(const char* dirName, int is_save)
 #endif
 }
 
-/* Core save/load implementation shared by List/Fixed/Auto variants */
-static s32 savedata_execute(const char* dirName, int is_save,
-                             CellSaveDataSetBuf* setBuf,
-                             CellSaveDataStatCallback funcStat,
-                             CellSaveDataFileCallback funcFile,
-                             void* userdata)
+/* Core save/load implementation shared by List/Fixed/Auto variants.
+ * When !is_save and override_read_path is non-NULL, files and PARAM.SFO are
+ * read from override_read_path while the game still sees dirName (e.g. an
+ * older autosave in save-backups presented as <prefix>0). */
+static s32 savedata_execute_ex(const char* dirName, const char* override_read_path,
+                               int is_save,
+                               CellSaveDataSetBuf* setBuf,
+                               CellSaveDataStatCallback funcStat,
+                               CellSaveDataFileCallback funcFile,
+                               void* userdata)
 {
     if (!dirName || !funcStat)
         return CELL_SAVEDATA_ERROR_PARAM;
 
     char save_path[1024];
-    build_save_path(save_path, sizeof(save_path), dirName);
+    if (!is_save && override_read_path && override_read_path[0]) {
+        snprintf(save_path, sizeof(save_path), "%s", override_read_path);
+#ifdef _WIN32
+        for (char* p = save_path; *p; p++) if (*p == '/') *p = '\\';
+#endif
+    } else {
+        build_save_path(save_path, sizeof(save_path), dirName);
+    }
 
     int is_new = !dir_is_complete_save(save_path);
 
@@ -1042,6 +1053,15 @@ static s32 savedata_execute(const char* dirName, int is_save,
     printf("[cellSaveData] %s complete for '%s'\n",
            is_save ? "SAVE" : "LOAD", dirName);
     return CELL_OK;
+}
+
+static s32 savedata_execute(const char* dirName, int is_save,
+                             CellSaveDataSetBuf* setBuf,
+                             CellSaveDataStatCallback funcStat,
+                             CellSaveDataFileCallback funcFile,
+                             void* userdata)
+{
+    return savedata_execute_ex(dirName, NULL, is_save, setBuf, funcStat, funcFile, userdata);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1208,6 +1228,7 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
 
     const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
     const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
+    char overrideReadPath[1024] = { 0 };
     if (prefix[0] && uiov_dialog_available()) {
         save_root_init();
         uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
@@ -1230,6 +1251,10 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
             }
             strncpy(selectedDir, picked.dir_name, sizeof(selectedDir) - 1);
             selectedDir[sizeof(selectedDir) - 1] = '\0';
+            if (picked.read_path[0]) {
+                strncpy(overrideReadPath, picked.read_path, sizeof(overrideReadPath) - 1);
+                overrideReadPath[sizeof(overrideReadPath) - 1] = '\0';
+            }
         }
     } else {
         if (!selectedDir[0] && dirCount > 0)
@@ -1244,7 +1269,9 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
         }
     }
 
-    s32 result = savedata_execute(selectedDir, 0, setBuf, funcStat, funcFile, userdata);
+    s32 result = savedata_execute_ex(selectedDir,
+                                     overrideReadPath[0] ? overrideReadPath : NULL,
+                                     0, setBuf, funcStat, funcFile, userdata);
     free(dirList);
     return result;
 }
