@@ -33,9 +33,6 @@
 #  define SDB_STAT_T   struct stat
 #endif
 
-/* Active autosave limit: -1 = not set by menu (use AUTOSAVES env, default 10). */
-static volatile int g_ui_autosaves_default = -1;
-
 static void sdb_ensure_dirs(const char* path)
 {
     char tmp[1024];

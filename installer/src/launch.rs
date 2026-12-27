@@ -681,6 +681,14 @@ const GAME: &[Row] = &[
         names: &["Off", "On"],
         fallback: 0,
     },
+    Row {
+        key: "AUTOSAVES",
+        label: "Autosaves Kept",
+        hint: "How many older autosaves you can go back to in Load Game.",
+        vals: &["10", "0", "5", "25", "50"],
+        names: &["10", "Newest Only", "5", "25", "50"],
+        fallback: 0,
+    },
 ];
 
 /// Order the in-game menu writes the keys in.
@@ -714,6 +722,7 @@ const INI_ORDER: &[&str] = &[
     "ADAPT_LOD",
     "ROLL_SMOOTH",
     "SKIP_INTRO",
+    "AUTOSAVES",
     "PS3_LANG",
 ];
 

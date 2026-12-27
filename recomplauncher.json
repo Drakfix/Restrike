@@ -543,6 +543,20 @@
         { "label": "On", "set": { "SKIP_INTRO": "1" } }
       ],
       "defaults": { "SKIP_INTRO": "0" }
+    },
+    {
+      "id": "autosaves",
+      "label": "Autosaves Kept",
+      "group": "Game",
+      "help": "How many older autosaves you can go back to in Load Game.",
+      "choices": [
+        { "label": "10", "set": { "AUTOSAVES": "10" } },
+        { "label": "Newest Only", "set": { "AUTOSAVES": "0" } },
+        { "label": "5", "set": { "AUTOSAVES": "5" } },
+        { "label": "25", "set": { "AUTOSAVES": "25" } },
+        { "label": "50", "set": { "AUTOSAVES": "50" } }
+      ],
+      "defaults": { "AUTOSAVES": "10" }
     }
   ]
 }

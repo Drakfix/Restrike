@@ -579,6 +579,8 @@ volatile int g_uiov_request = 0;
 typedef struct { const char* key; const char* label; int restart; int n; const char* val[MI_MAXV]; const char* name[MI_MAXV]; int cur, saved; } MItem;
 /* local: controller stick rows, read by cellPad.c (-1 = not set here) */
 extern volatile int g_ui_pad_port_dz, g_ui_pad_dz_l, g_ui_pad_dz_r, g_ui_pad_cam_accel;
+/* older autosaves kept (cellSaveData.c, -1 = not set here) */
+extern volatile int g_ui_autosaves;
 #define PCT21(a, b) { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" }, \
     { a, "5%", "10%", "15%", "20%", "25%", "30%", "35%" b, "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" }
 static MItem s_mi[] = {
@@ -637,6 +639,7 @@ static MItem s_mi[] = {
     { "ROLL_SMOOTH",     "Forward Roll",       0, 2, { "1", "0" }, { "Smoothed", "Original" } },
     /* local: skip the startup logo movie and the autosave notice (ppu_fs.cpp, cellMsgDialog.c; read at the next start) */
     { "SKIP_INTRO",      "Skip Intro Logos and Notice", 0, 2, { "0", "1" }, { "Off", "On" } },
+    { "AUTOSAVES",       "Autosaves Kept",     0, 5, { "10", "0", "5", "25", "50" }, { "10", "Newest Only", "5", "25", "50" } },
     /* v243K (from PR #25): game language (dialogue, subtitles, HUD); cellSysutil.c + infamous_lang.h read PS3_LANG */
     { "PS3_LANG",        "Language",           1, 12, { "english", "british", "french", "german", "italian", "spanish", "dutch", "polish", "portuguese", "russian", "korean", "chinese_t" },
                                                       { "English (US)", "English (UK)", "French", "German", "Italian", "Spanish", "Dutch", "Polish", "Portuguese", "Russian", "Korean (text)", "Chinese (text)" } },
@@ -711,6 +714,7 @@ static const char* mi_help(int i)
         { "PAD_ICONS",       "The look of the controller buttons. Automatic follows the controller in use. Drawn for this version, not official icons. Button mods (Mods tab) are prioritized." },
         { "PAD_CROSS",       "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
+        { "AUTOSAVES",       "How many older autosaves you can go back to in Load Game." },
     };
     if (s_menu_tab == TAB_MODS && (i < MOD_0 || i >= MI_N))
         return *s_mi[MOD_0].key ? "" : "No picture mods found. Put a mod's folder into the mods folder of your inFamous install and start the game again.";
@@ -789,6 +793,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "CAR_PARK_SCALE")) g_set_car_park = (float)atof(v);
     else if (!strcmp(m->key, "ANIM_LOD")) g_set_anim_lod = atoi(v);
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
+    else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
     else if (mi_live_gfx(m->key)) rsx_gfxset(m->key, v, 0);
 }
 static unsigned char s_mi_own[MI_N];   /* set to something the list does not have: shown as the default, left alone until changed */

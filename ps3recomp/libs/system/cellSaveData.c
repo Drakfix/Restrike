@@ -69,11 +69,15 @@ static void save_root_init(void)
     }
 }
 
+volatile int g_ui_autosaves = -1;
+
 static int savedata_autosaves_limit(void)
 {
+    int v = g_ui_autosaves;
+    if (v >= 0) return v;
     const char* e = getenv("AUTOSAVES");
     if (e && *e) {
-        int v = atoi(e);
+        v = atoi(e);
         return v >= 0 ? v : 10;
     }
     return 10;
