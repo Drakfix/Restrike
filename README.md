@@ -43,13 +43,14 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 - **No more frozen picture at a high detail distance.** The game throws a frame away when its drawing commands do not fit into
   5 MB. The commands have more room now. *On.*
+- **No more green or wrong textures** on some starts, which stayed until the game was closed. *On.*
 - We also found and fixed objects blinking and frames cut in two at a high detail distance. dombom645 fixed both in Tuned as
   well, and Restrike now uses their versions.
 
 **A second version of the game**
 
 - **The USA PlayStation Store version works too** (`NPUA80480`), besides the European disc. Setup recognizes it by itself, and
-  the launcher can convert saves between the two. It is new and less tested ([details](#which-copies-work)).
+  the launcher can convert saves between the two. It is newer and less tested ([details](#which-copies-work)).
 
 **Launcher, Setup and updates**
 
@@ -65,6 +66,8 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 - Controller dead zones and camera acceleration are kept: they were saved, but not read at the next start.
 - The FPS counter counts only frames that are really shown.
+- The autosave notice always appears inside the game. The USA PlayStation Store version sometimes opened it as a Windows
+  message box and waited for you to press OK.
 
 The numbers above were measured on top of Tuned's commit `e37695a`. How each number was measured, and what did not work, is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 
@@ -138,16 +141,21 @@ dombom645's own version is on [their Releases page](https://github.com/dombom645
 
 ### With RecompLauncher
 
-From version 1.1.0 every release also has a zip for [RecompLauncher](https://recomplauncher.com), a launcher for many
-recompiled games. There you need neither Setup nor Python:
+[RecompLauncher](https://recomplauncher.com) is a launcher for many recompiled games. Every release has a zip for it, and
+you need neither Setup nor Python there.
 
-1. Install Restrike in RecompLauncher and choose your game ([which copies work](#which-copies-work)).
+Restrike is not in RecompLauncher's list yet, so for now you add it by hand: download **Restrike-(version)-Windows-x64.zip** from
+[Releases](../../releases/latest), unpack it into a folder that can stay there, turn on the developer tools in RecompLauncher
+under **Settings** > **Developers**, press **Add a build** there and choose that folder. Then:
+
+1. Open Restrike in RecompLauncher and choose your game ([which copies work](#which-copies-work)).
 2. Tick Microsoft's Build Tools, which build the game. They are installed if you don't have them, and Windows may ask for
    permission then. Tick **NVIDIA DLSS** or **AMD FSR 3** too if you want them.
 3. Press **Set Up**, then **Play**.
 
 - **Settings** are on the game's page there, and in the game as always.
-- **Updates** come from RecompLauncher. A copy installed there never updates itself.
+- **Updates** will come from RecompLauncher once Restrike is in its list. Until then, unpack the new zip over the old folder,
+  delete `recompdata\restrike-build.txt` and set it up again. Your saves and settings stay. A copy in RecompLauncher never updates itself.
 - **Saves, settings and logs** are in `recompdata` in the game's folder. RecompLauncher backs the saves up.
 - **Your copy of the game is only read.** A folder is used where it is, so keep it there. A disc image is unpacked, and you
   can delete it afterwards.
@@ -167,8 +175,8 @@ An installation made with Setup is separate and stays as it is.
 **The USA disc has never been tried with Restrike.** dombom645 added it to Tuned and played it there for a short time (disc
 versions 1.00 and 2.00). We have no USA disc, so please report whether it works.
 
-**The USA PlayStation Store version is new.** It installs, loads a save and runs through the city as fast as the European one on the test PC.
-Missions, cutscenes, saving and playing a new game from the start have not been tried with it yet.
+**The USA PlayStation Store version is newer.** It has been played from a new game through the intro, with its missions and
+cutscenes, and in the bridge mission. Everything after that has not been tried with it yet.
 
 Setup needs the game's program file unlocked (`EBOOT.elf`), or RPCS3 to unlock it. For the PlayStation Store version this was only tried
 with a game that already had its `EBOOT.elf`. If Setup can't unlock yours, install the game and its license (`.rap`) in RPCS3,

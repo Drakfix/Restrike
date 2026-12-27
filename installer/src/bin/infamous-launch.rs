@@ -1341,9 +1341,9 @@ impl App {
             .and_then(|m| m.update_repo.clone())
             .map(|r| format!("https://github.com/{r}"));
         let mut open = None;
-        ui.add(egui::Label::new("Restrike is built on inFAMOUSreborn Tuned by dombom645, who made most of the speed, many fixes, the picture mods and the save tools, and allowed us to use them. Tuned is based on inFAMOUSreborn by whompay and contributors, the original port.").wrap());
+        ui.add(egui::Label::new("Restrike is built on inFAMOUSreborn Tuned by dombom645, who made most of the speed, many fixes, the controller icons, the picture mods and the save tools, and allowed us to use them. Tuned is based on inFAMOUSreborn by whompay and contributors, the original port.").wrap());
         ui.add_space(2.0);
-        ui.add(egui::Label::new("All of them are built with ps3recomp by sp00nznet and contributors. RPCS3 unlocks the game's program file during installation.").wrap());
+        ui.add(egui::Label::new("All of them are built with ps3recomp by sp00nznet and contributors. RPCS3 unlocks the game's program file during installation. The controller icons use the font Libre Franklin (SIL Open Font License).").wrap());
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             for (t, u) in [

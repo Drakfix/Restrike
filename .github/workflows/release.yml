@@ -41,7 +41,13 @@ jobs:
           m = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
           if not m:
               sys.exit(f"CHANGELOG.md has no section for {version}.")
-          open("../notes.md", "w", encoding="utf-8").write(m[1].strip() + "\n")
+          # The launcher shows this too, so it also says what to do with an installed copy.
+          which = (
+              "**Which file do I need?** Download **Restrike-Setup.exe**. If you use RecompLauncher, take "
+              f"**Restrike-{version}-Windows-x64.zip** instead. The other files are for the built-in updater. "
+              "Already have Restrike? Update from its launcher, no download needed."
+          )
+          open("../notes.md", "w", encoding="utf-8").write(which + "\n\n" + m[1].strip() + "\n")
 
       - name: Test
         working-directory: installer

@@ -2,12 +2,32 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Unreleased
+## 1.2.0
 
-- **A new background** in the launcher and Setup for when the picture from your own copy of the game is not there: a storm
-  over a city, in the colour you chose.
+Brings in the newest version of inFAMOUSreborn Tuned by dombom645, and our own fixes.
+
+**New, from dombom645**
+
+- **Button icons for your controller:** DualShock 3 and 4, DualSense, Xbox 360, One and Series, and Switch Pro. The game picks
+  them by itself, or you choose under Settings > Controls.
+- **A clearer picture with DLSS, DLAA and FSR 3:** cars, people and the train no longer turn into haze far away. Pedestrians are
+  no longer transparent at a distance, and trash on the water no longer flashes black.
+- **Triple buffering,** with double as an option under Settings > Video.
+- **The USA disc** (BCUS98119) can be installed. It has never been tried with Restrike, so please report whether it works.
+- **Fixes** for the frame rate limit, the camera after aiming, and flickering shadows of whole buildings at long distances.
+
+**Fixed in Restrike**
+
 - **The picture no longer freezes at a high detail distance.** In very busy views, like the one after the bridge riot at 3x,
   the game ran out of room for its drawing commands and showed no new picture for seconds. It has twice the room now.
+- **No more green or wrong textures** on some starts, which stayed until you closed the game.
+- **The autosave notice always appears inside the game.** The USA PlayStation Store version sometimes opened it as a Windows
+  message box, which held the game up until you pressed OK.
+
+**Launcher and Setup**
+
+- **A new background** for when the picture from your own copy of the game is not there: a storm over a city, in the colour you
+  chose.
 
 ## 1.1.0
 
