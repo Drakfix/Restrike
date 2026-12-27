@@ -399,9 +399,12 @@ void ps3_pad_mouse_inject(u32 ctrl)
     const int captured = motion.captured;
     pad_mouse_lstick(ctrl, dx, dy, dt, captured);
     if (s_native && captured) {
-        s_look = mouse_look_frame(s_look.moving, dx, dy, (dx || dy) ? pad_camera_dt() : 0,
-                                  s_speed, s_inv);
+        float cam_dt = (dx || dy) ? pad_camera_dt() : 0.0f;
+        if (cam_dt > 0.0f && cam_dt < 0.004f) cam_dt = 0.004f;
+        s_look = mouse_look_frame(s_look.moving, dx, dy, cam_dt, s_speed, s_inv);
         if (s_look.moving) {
+            const float m = sqrtf(s_look.x * s_look.x + s_look.y * s_look.y);
+            if (m > s_max) { s_look.x *= s_max / m; s_look.y *= s_max / m; }
             /* Wake the manual camera branch even for one count. The two
              * magnitude fields gate input. Direction comes from the hook. */
             vm_write32(ctrl + 0x18, 0x3F800000u);
