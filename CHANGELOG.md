@@ -2,6 +2,16 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.2.2
+
+- **Save and load list, and autosave backups:** pick saves in-game from an on-screen list sorted newest first, keep older
+  autosaves in backup folders (**Autosaves Kept** under Settings > General), and protect saves with safer writes.
+- **Native mouse camera:** direct mouse look without stick feel or aiming momentum, plus **Mouse Look**,
+  **Aim Mouse Speed** (default 4), and **Invert Mouse Y** under Settings > Controls.
+- **Master Volume and controller slot support:** adjust overall game volume under Settings > General, and play with a
+  controller connected to any active slot (not just slot 1).
+- **Longer session stability:** detached game threads are now cleaned up properly instead of exhausting the thread table.
+
 ## 1.2.1
 
 - **Cutscenes are no longer skipped in the USA versions.** The game often gave up on a cutscene before it could start, and
