@@ -50,14 +50,13 @@ static int savedata_temp_path(char* out, size_t n, const char* dir, const char* 
     return 0;
 }
 
-/* Temporary files must never appear in the guest's save file list. */
+/* Temporary files written by savedata_atomic_write (.<name>.tmp) must never
+ * appear in the guest's save file list. */
 static int savedata_is_temp_file(const char* name)
 {
-    if (!name || !name[0]) return 1;
-    if (name[0] == '.') return 1;
+    if (!name || name[0] != '.') return 0;
     size_t len = strlen(name);
-    if (len >= 4 && strcmp(name + len - 4, ".tmp") == 0) return 1;
-    return 0;
+    return len > 5 && strcmp(name + len - 4, ".tmp") == 0;
 }
 
 /* Replace dst_path with tmp_path. Retries for up to a second in case a virus

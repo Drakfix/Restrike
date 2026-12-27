@@ -526,6 +526,27 @@ static int save_sort_cmp(const void* pa, const void* pb)
     if (s_ss_order == CELL_SAVEDATA_SORTORDER_DESCENT) c = -c;
     return c ? c : strcmp(a->d.dirName, b->d.dirName);
 }
+static u32 enumerate_save_files(const char* save_path,
+                                 CellSaveDataFileStat* fileList, u32 max);
+
+/* A complete save has PARAM.SFO and at least one non-empty data file
+ * (normal or secure, not an icon). Incomplete folders left by an interrupted
+ * save are ignored by listing and treated as empty slots. */
+static int dir_is_complete_save(const char* save_path)
+{
+    if (!dir_has_save(save_path)) return 0;
+    CellSaveDataFileStat files[64];
+    u32 n = enumerate_save_files(save_path, files, 64);
+    if (n > 64) n = 64;
+    for (u32 i = 0; i < n; i++) {
+        if ((files[i].fileType == CELL_SAVEDATA_FILETYPE_NORMALFILE ||
+             files[i].fileType == CELL_SAVEDATA_FILETYPE_SECUREFILE) &&
+            files[i].st_size > 0)
+            return 1;
+    }
+    return 0;
+}
+
 static u32 list_save_dirs(u32 setList_ea, CellSaveDataDirList* dirList, u32 max)
 {
     const u32 prefix = vm_read32(setList_ea + 8);
@@ -536,22 +557,32 @@ static u32 list_save_dirs(u32 setList_ea, CellSaveDataDirList* dirList, u32 max)
     const u32 count = enumerate_save_dirs(pre, all, CELL_SAVEDATA_DIRLIST_MAX);
     const u32 n = count < CELL_SAVEDATA_DIRLIST_MAX ? count : CELL_SAVEDATA_DIRLIST_MAX;
     s_ss_type = vm_read32(setList_ea); s_ss_order = vm_read32(setList_ea + 4);
+    u32 complete = 0;
     for (u32 i = 0; i < n; i++) {
-        char p[1024]; HOST_STAT_T st; CellSaveDataSystemFileParam sp;
-        so[i].d = all[i];
-        snprintf(p, sizeof p, "%s/%s/PARAM.SFO", s_save_root, all[i].dirName);
-        if (HOST_STAT(p, &st) == 0) so[i].mtime = (s64)st.st_mtime;
+        char dir_p[1024], sfo_p[1024]; HOST_STAT_T st; CellSaveDataSystemFileParam sp;
+        snprintf(dir_p, sizeof dir_p, "%s/%s", s_save_root, all[i].dirName);
+#ifdef _WIN32
+        for (char* q = dir_p; *q; q++) if (*q == '/') *q = '\\';
+#endif
+        if (!dir_is_complete_save(dir_p)) continue;
+        so[complete].d = all[i];
+        snprintf(sfo_p, sizeof sfo_p, "%s/PARAM.SFO", dir_p);
+#ifdef _WIN32
+        for (char* q = sfo_p; *q; q++) if (*q == '/') *q = '\\';
+#endif
+        if (HOST_STAT(sfo_p, &st) == 0) so[complete].mtime = (s64)st.st_mtime;
         if (s_ss_type == CELL_SAVEDATA_SORTTYPE_SUBTITLE) {
-            snprintf(p, sizeof p, "%s/%s", s_save_root, all[i].dirName);
-            memset(&sp, 0, sizeof sp); read_param_sfo(p, &sp);
-            memcpy(so[i].sub, sp.subTitle, sizeof so[i].sub - 1);
+            memset(&sp, 0, sizeof sp); read_param_sfo(dir_p, &sp);
+            memcpy(so[complete].sub, sp.subTitle, sizeof so[complete].sub - 1);
         }
+        complete++;
     }
-    qsort(so, n, sizeof *so, save_sort_cmp);
-    for (u32 i = 0; i < n && i < max && dirList; i++) dirList[i] = so[i].d;
-    printf("[cellSaveData] list: %u saves, sort type %u order %u, first '%s'\n", count, s_ss_type, s_ss_order, n ? so[0].d.dirName : "");
+    qsort(so, complete, sizeof *so, save_sort_cmp);
+    for (u32 i = 0; i < complete && i < max && dirList; i++) dirList[i] = so[i].d;
+    printf("[cellSaveData] list: %u saves, sort type %u order %u, first '%s'\n",
+           complete, s_ss_type, s_ss_order, complete ? so[0].d.dirName : "");
     free(all); free(so);
-    return count;
+    return complete;
 }
 
 /* System metadata and temporary files belong to the service, not the guest file list. */
@@ -843,7 +874,7 @@ static s32 savedata_execute(const char* dirName, int is_save,
     char save_path[1024];
     build_save_path(save_path, sizeof(save_path), dirName);
 
-    int is_new = !dir_has_save(save_path);
+    int is_new = !dir_is_complete_save(save_path);
 
     printf("[cellSaveData] %s dir='%s' (new=%d)\n",
            is_save ? "SAVE" : "LOAD", dirName, is_new);
@@ -928,17 +959,16 @@ static s32 savedata_execute(const char* dirName, int is_save,
         return CELL_SAVEDATA_ERROR_CBRESULT;
     }
 
-    /* Write PARAM.SFO if stat set provided params and we're saving */
+    /* Copy PARAM.SFO parameters before the file loop (statSet.setParam points
+     * into guest memory that file callbacks may reuse), but write PARAM.SFO
+     * only AFTER all file operations succeed so an interrupted new save never
+     * leaves a PARAM.SFO without its data. */
+    int have_params = 0;
+    CellSaveDataSystemFileParam params;
     if (is_save && statSet.setParam) {
-        ensure_dirs(save_path);
-        CellSaveDataSystemFileParam params;
         memcpy(&params, statSet.setParam, sizeof(params));
         params.attribute = ps3_bswap32(params.attribute);
-        if (write_param_sfo(save_path, &params) != 0) {
-            printf("[cellSaveData] failed to write PARAM.SFO for '%s'\n", dirName);
-            free(fileList);
-            return CELL_SAVEDATA_ERROR_ACCESS_ERROR;
-        }
+        have_params = 1;
     }
 
     /* Each NEXT callback requests one operation. LAST ends the sequence;
@@ -966,6 +996,14 @@ static s32 savedata_execute(const char* dirName, int is_save,
         if (cbResult.result == CELL_SAVEDATA_CBRESULT_ERR_NODATA)
             return CELL_SAVEDATA_ERROR_NODATA;
         return CELL_SAVEDATA_ERROR_CBRESULT;
+    }
+
+    if (is_save && have_params) {
+        ensure_dirs(save_path);
+        if (write_param_sfo(save_path, &params) != 0) {
+            printf("[cellSaveData] failed to write PARAM.SFO for '%s'\n", dirName);
+            return CELL_SAVEDATA_ERROR_ACCESS_ERROR;
+        }
     }
 
     printf("[cellSaveData] %s complete for '%s'\n",
@@ -1278,7 +1316,7 @@ s32 cellSaveDataAutoLoad2(u32 version, const char* dirName,
      * isNewData=1 so its title state machine can advance. */
     char save_path[1024];
     build_save_path(save_path, sizeof(save_path), dirName);
-    int is_new = !dir_has_save(save_path);
+    int is_new = !dir_is_complete_save(save_path);
 
     (void)is_new;
     /* Full sequence: funcStat, then the funcFile loop that reads the files.
@@ -1387,7 +1425,7 @@ s32 cellSaveDataAutoSave(u32 version, const char* dirName,
      * the correct, honest first step and matches the load path's behaviour.) */
     char save_path[1024];
     build_save_path(save_path, sizeof(save_path), dirName);
-    int is_new = !dir_has_save(save_path);
+    int is_new = !dir_is_complete_save(save_path);
 
     (void)is_new;
     /* Run the whole sequence: funcStat, then the funcFile loop that writes the
@@ -1415,7 +1453,7 @@ s32 cellSaveDataAutoLoad(u32 version, const char* dirName,
 
     char save_path[1024];
     build_save_path(save_path, sizeof(save_path), dirName);
-    int is_new = !dir_has_save(save_path);
+    int is_new = !dir_is_complete_save(save_path);
 
     (void)is_new;
     /* Same as cellSaveDataAutoLoad2 above, including flОw's first-boot compat
