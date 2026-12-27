@@ -1068,16 +1068,47 @@ static s32 savedata_execute(const char* dirName, int is_save,
  * API implementations
  * -----------------------------------------------------------------------*/
 
+/* Decide whether to show the on-screen Save/Load list.
+ * Disabled when SAVE_LIST=0, when no overlay font is available, or when the
+ * window is already closing (falls back to the previous automatic behaviour). */
+static int savedata_use_list(const char* prefix)
+{
+    if (!prefix || !prefix[0]) return 0;
+    const char* e = getenv("SAVE_LIST");
+    if (e && e[0] == '0' && e[1] == '\0') return 0;
+    if (!uiov_dialog_available()) return 0;
+    if (uiov_is_closing()) return 0;
+    return 1;
+}
+
 /* Show the on-screen Save/Load list and wait for the player's choice.
- * Returns: 1 = picked (out_row filled), 0 = cancelled (CELL_SAVEDATA_RET_CANCEL). */
+ * Returns: 1 = picked (out_row filled), 0 = cancelled (CELL_SAVEDATA_RET_CANCEL).
+ * Never waits forever: exits immediately if the window is closing, or after
+ * 5 seconds with no frame presented. */
 static int savedata_pick_from_list(int is_save, const uiov_save_row* rows, int count,
                                    int initial_sel, uiov_save_row* out_row)
 {
     uiov_saves_open(is_save, rows, count, initial_sel);
     int chosen = -1;
     int res = 0;
-    while ((res = uiov_saves_result(&chosen)) == 0) {
 #ifdef _WIN32
+    ULONGLONG last_active = GetTickCount64();
+    unsigned long long last_draw = uiov_last_draw_ms();
+#endif
+    while ((res = uiov_saves_result(&chosen)) == 0) {
+        if (uiov_is_closing()) {
+            uiov_saves_close();
+            return 0;
+        }
+#ifdef _WIN32
+        unsigned long long cur_draw = uiov_last_draw_ms();
+        if (cur_draw != last_draw) {
+            last_draw = cur_draw;
+            last_active = GetTickCount64();
+        } else if (GetTickCount64() - last_active > 5000) {
+            uiov_saves_close();
+            return 0;
+        }
         Sleep(10);
 #else
         struct timespec ts = { 0, 10000000L };
@@ -1141,7 +1172,7 @@ s32 cellSaveDataListSave2(u32 version, CellSaveDataSetList* setList,
 
     const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
     const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
-    if (prefix[0] && uiov_dialog_available()) {
+    if (savedata_use_list(prefix)) {
         save_root_init();
         uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
         if (rows) {
@@ -1229,7 +1260,7 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
     const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
     const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
     char overrideReadPath[1024] = { 0 };
-    if (prefix[0] && uiov_dialog_available()) {
+    if (savedata_use_list(prefix)) {
         save_root_init();
         uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
         if (rows) {

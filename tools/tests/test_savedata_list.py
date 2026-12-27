@@ -29,14 +29,18 @@ struct ppu_context;
 void ps3_hle_register_ctx(uint32_t nid, const char* name, void (*fn)(struct ppu_context*))
 { (void)nid; (void)name; (void)fn; }
 
-int uiov_dialog_available(void) { return 0; }
-unsigned long long uiov_last_draw_ms(void) { return 0; }
-int uiov_is_closing(void) { return 0; }
+static int g_mock_avail = 0;
+static int g_mock_closing = 0;
+static int g_mock_result = -1;
+static int g_mock_closed_calls = 0;
+int uiov_dialog_available(void) { return g_mock_avail; }
+unsigned long long uiov_last_draw_ms(void) { return 1; }
+int uiov_is_closing(void) { return g_mock_closing; }
 struct uiov_save_row;
 void uiov_saves_open(int is_save, const struct uiov_save_row* rows, int count, int initial_sel)
 { (void)is_save; (void)rows; (void)count; (void)initial_sel; }
-int uiov_saves_result(int* out_index) { if (out_index) *out_index = -1; return -1; }
-void uiov_saves_close(void) {}
+int uiov_saves_result(int* out_index) { if (out_index) *out_index = -1; return g_mock_result; }
+void uiov_saves_close(void) { g_mock_closed_calls++; }
 
 #include "cellSaveData.c"
 
@@ -256,6 +260,25 @@ int main(int argc, char** argv)
         buf[got] = '\0';
         assert(strcmp(buf, "LIVE_AUTO_STATE") == 0);
     }
+
+    /* 5. Step 7: fallback conditions and never waiting forever when closing */
+    g_mock_avail = 0; g_mock_closing = 0;
+    assert(savedata_use_list("BLES00000_INFAMOUS_") == 0);
+    g_mock_avail = 1; g_mock_closing = 0;
+    assert(savedata_use_list("BLES00000_INFAMOUS_") == 1);
+    g_mock_closing = 1;
+    assert(savedata_use_list("BLES00000_INFAMOUS_") == 0);
+    /* If window starts closing while pick_from_list is waiting (result == 0), it exits at once. */
+    g_mock_result = 0; g_mock_closed_calls = 0;
+    assert(savedata_pick_from_list(0, rows, 1, 0, NULL) == 0);
+    assert(g_mock_closed_calls == 1);
+    g_mock_closing = 0;
+#ifdef _WIN32
+    _putenv_s("SAVE_LIST", "0");
+#else
+    setenv("SAVE_LIST", "0", 1);
+#endif
+    assert(savedata_use_list("BLES00000_INFAMOUS_") == 0);
 
     free(vm_base);
     printf("ALL LIST AND OLDER AUTOSAVE TESTS OK\n");
