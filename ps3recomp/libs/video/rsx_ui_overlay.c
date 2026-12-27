@@ -597,6 +597,7 @@ volatile int g_ui_pad_cross = -1;    /* local: -1 env, 0 hide the black cross be
 const char* rsx_pi_auto(void); const char* rsx_pi_mod(void);
 extern volatile int g_ui_mouse_native, g_ui_mouse_invert_y;   /* cellPad.c */
 volatile int g_ui_mouse_speed = 0;   /* 0 env, else px/s for a full stick -- cellPad.c */
+volatile int g_ui_mouse_aim_speed = 0;   /* 0 env, else px/s while aiming -- cellPad.c */
 volatile int g_set_vsync = -1;       /* -1 env, 0/1 -- rsx_d3d12_backend.c present_sync_interval */
 int rsx_back_buffers(void);            /* rsx_d3d12_backend.c: picture buffers in use */
 /* local: detail distances, live (0 / -1 = as started): rsx_d3d12_backend.c lodtab_tick; lodx_v231.h; car_v233.h; infamous_clock_probe.h; stubs.cpp */
@@ -653,6 +654,7 @@ static MItem s_mi[] = {
     { "PAD_CROSS",       "Black Cross Behind Buttons", 0, 2, { "0", "1" }, { "Hidden", "Shown (original)" } },
     { "PAD_MOUSE_NATIVE", "Mouse Look",        0, 2, { "1", "0" }, { "Native", "Stick" } },
     { "PAD_MOUSE_SPEED", "Mouse Speed",        0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
+    { "PAD_MOUSE_AIM_SPEED", "Aim Mouse Speed", 0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
     { "PAD_MOUSE_INVERT_Y", "Invert Mouse Y",   0, 2, { "0", "1" }, { "Off", "On" } },
     { "PAD_RUN_DEFAULT", "Default Movement (Keyboard)", 0, 2, { "0", "1" }, { "Walk (Shift: Run)", "Run (Shift: Walk)" } },
     /* local: controller sticks (cellPad.c): the port's extra dead zone, the game's own dead zone per stick, camera turn acceleration */
@@ -756,6 +758,7 @@ static const char* mi_help(int i)
         { "PAD_ICONS",       "The look of the controller buttons. Automatic follows the controller in use. Drawn for this version, not official icons. Button mods (Mods tab) are prioritized." },
         { "PAD_CROSS",       "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons." },
         { "PAD_MOUSE_NATIVE", "Native sends mouse movement directly to the camera. Stick uses the previous controls." },
+        { "PAD_MOUSE_AIM_SPEED", "Mouse sensitivity while aiming." },
         { "PAD_MOUSE_INVERT_Y", "Move the mouse up to look down." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
         { "AUTOSAVES",       "How many older autosaves you can go back to in Load Game." },
@@ -828,6 +831,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "PAD_CROSS")) g_ui_pad_cross = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_NATIVE")) g_ui_mouse_native = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_SPEED")) g_ui_mouse_speed = atoi(v);
+    else if (!strcmp(m->key, "PAD_MOUSE_AIM_SPEED")) g_ui_mouse_aim_speed = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_INVERT_Y")) g_ui_mouse_invert_y = atoi(v);
     else if (!strcmp(m->key, "PAD_RUN_DEFAULT")) g_ui_run_default = atoi(v);
     else if (!strcmp(m->key, "PAD_PORT_DZ")) g_ui_pad_port_dz = atoi(v);
@@ -861,6 +865,7 @@ static int mi_default(int i)   /* the built-in default's index */
 {
     const char* k = s_mi[i].key;
     if (!strcmp(k, "PAD_MOUSE_SPEED")) return 2;
+    if (!strcmp(k, "PAD_MOUSE_AIM_SPEED")) return 3;
     if (!strcmp(k, "FULLSCREEN")) return 1;   /* local: fullscreen by default */
     if (!strcmp(k, "PAD_DZ_RIGHT") || !strcmp(k, "PAD_DZ_LEFT")) return 7;   /* 35 %, the game's own */
     if (!strcmp(k, "LOD_CLASS_SCALE")) return 2;   /* 1.5x, as the launcher sets it */

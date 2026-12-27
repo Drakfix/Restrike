@@ -546,6 +546,14 @@ const CONTROLS: &[Row] = &[
         fallback: 2,
     },
     Row {
+        key: "PAD_MOUSE_AIM_SPEED",
+        label: "Aim Mouse Speed",
+        hint: "Mouse sensitivity while aiming.",
+        vals: &["900", "650", "450", "325", "225"],
+        names: &["1 (Slow)", "2", "3", "4", "5 (Fast)"],
+        fallback: 3,
+    },
+    Row {
         key: "PAD_MOUSE_INVERT_Y",
         label: "Invert Mouse Y",
         hint: "Move the mouse up to look down.",
@@ -753,6 +761,7 @@ const INI_ORDER: &[&str] = &[
     "PAD_CROSS",
     "PAD_MOUSE_NATIVE",
     "PAD_MOUSE_SPEED",
+    "PAD_MOUSE_AIM_SPEED",
     "PAD_MOUSE_INVERT_Y",
     "PAD_RUN_DEFAULT",
     "PAD_PORT_DZ",

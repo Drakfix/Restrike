@@ -340,7 +340,7 @@ static void pad_mouse_lstick(u32 ctrl, long dx, long dy, double dt, int captured
 }
 /* The pad update and camera run on the game thread. Snapshot once for both
  * camera reads. Leave the real stick axes alone, including on mixed input. */
-static MouseLook s_look;
+static MouseLook s_look, s_look_aim;
 static int s_native, s_right_stick;
 volatile int g_ui_mouse_native = -1, g_ui_mouse_invert_y = -1;
 
@@ -353,12 +353,13 @@ static float pad_camera_dt(void)
     return dt.f;
 }
 
-void ps3_pad_mouse_camera(u32 out_x, u32 out_y)
+void ps3_pad_mouse_camera(u32 out_x, u32 out_y, int aim)
 {
-    if (!s_look.moving || !g_pad_mouse_captured || s_pad_kbm_map_active) return;
+    const MouseLook* l = aim ? &s_look_aim : &s_look;
+    if (!l->moving || !g_pad_mouse_captured || s_pad_kbm_map_active) return;
     union { float f; u32 u; } x, y;
-    x.f = s_look.x;
-    y.f = s_look.y;
+    x.f = l->x;
+    y.f = l->y;
     vm_write32(out_x, x.u);
     vm_write32(out_y, y.u);
 }
@@ -367,20 +368,24 @@ void ps3_pad_mouse_inject(u32 ctrl)
 {
     if (!pad_kbm_on() || !pad_mouse_direct() || !ctrl || vm_read32(ctrl + 0x20) != 0) return;
     static int native_default = -1, invert_default;
-    static float default_speed, s_max = 8.0f;
+    static float default_speed, default_aim_speed, s_max = 8.0f;
     if (native_default < 0) {
         native_default = pad_envi("PAD_MOUSE_NATIVE", 1);
         invert_default = pad_envi("PAD_MOUSE_INVERT_Y", 0);
         const char* e = getenv("PAD_MOUSE_SPEED");
         default_speed = e ? (float)atof(e) : 450.0f;
         if (default_speed < 10.0f) default_speed = 10.0f;
+        e = getenv("PAD_MOUSE_AIM_SPEED");
+        default_aim_speed = e ? (float)atof(e) : 325.0f;
+        if (default_aim_speed < 10.0f) default_aim_speed = 10.0f;
         e = getenv("PAD_MOUSE_MAX");
         if (e) s_max = (float)atof(e);
         if (s_max < 1.0f) s_max = 1.0f;
     }
-    extern volatile int g_ui_mouse_speed;
-    const int speed = g_ui_mouse_speed, invert = g_ui_mouse_invert_y, native = g_ui_mouse_native;
+    extern volatile int g_ui_mouse_speed, g_ui_mouse_aim_speed;
+    const int speed = g_ui_mouse_speed, aim_speed = g_ui_mouse_aim_speed, invert = g_ui_mouse_invert_y, native = g_ui_mouse_native;
     const float s_speed = speed > 0 ? (float)speed : default_speed;
+    const float s_aim_speed = aim_speed > 0 ? (float)aim_speed : default_aim_speed;
     const int s_inv = invert >= 0 ? invert : invert_default;
     s_native = native >= 0 ? native : native_default;
     static LARGE_INTEGER s_f, s_t0;
@@ -402,9 +407,12 @@ void ps3_pad_mouse_inject(u32 ctrl)
         float cam_dt = (dx || dy) ? pad_camera_dt() : 0.0f;
         if (cam_dt > 0.0f && cam_dt < 0.004f) cam_dt = 0.004f;
         s_look = mouse_look_frame(s_look.moving, dx, dy, cam_dt, s_speed, s_inv);
+        s_look_aim = mouse_look_frame(s_look_aim.moving, dx, dy, cam_dt, s_aim_speed, s_inv);
         if (s_look.moving) {
             const float m = sqrtf(s_look.x * s_look.x + s_look.y * s_look.y);
             if (m > s_max) { s_look.x *= s_max / m; s_look.y *= s_max / m; }
+            const float ma = sqrtf(s_look_aim.x * s_look_aim.x + s_look_aim.y * s_look_aim.y);
+            if (ma > s_max) { s_look_aim.x *= s_max / ma; s_look_aim.y *= s_max / ma; }
             /* Wake the manual camera branch even for one count. The two
              * magnitude fields gate input. Direction comes from the hook. */
             vm_write32(ctrl + 0x18, 0x3F800000u);
@@ -413,6 +421,7 @@ void ps3_pad_mouse_inject(u32 ctrl)
         return;
     }
     s_look = (MouseLook){0};
+    s_look_aim = (MouseLook){0};
     if (!captured || (!dx && !dy)) return;
     float x = (float)((double)dx / dt) / s_speed;
     float y = -(float)((double)dy / dt) / s_speed;             /* mouse down -> look down (stick y + = up) */
@@ -2690,7 +2699,7 @@ s32 cellPadClearBuf(u32 port_no)
 
 #ifndef _WIN32
 void ps3_pad_mouse_inject(u32 ctrl) { (void)ctrl; }   /* v151: KBM is Windows-only */
-void ps3_pad_mouse_camera(u32 out_x, u32 out_y) { (void)out_x; (void)out_y; }
+void ps3_pad_mouse_camera(u32 out_x, u32 out_y, int aim) { (void)out_x; (void)out_y; (void)aim; }
 void ps3_pad_rstick_read(u32 site, u32 which, u32 kind) { (void)site; (void)which; (void)kind; }   /* v236 */
 void ps3_pad_mouse_cam_spring(u32 cam) { (void)cam; }
 int  ps3_pad_mouse_raw_turn(void) { return 0; }

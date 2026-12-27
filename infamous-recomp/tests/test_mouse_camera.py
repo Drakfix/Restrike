@@ -27,7 +27,8 @@ class CameraTest(unittest.TestCase):
                 source = camera_lines(version)
                 for text in (source, source.replace(' DRAIN_TRAMPOLINE(ctx);', '')):
                     out = hook(text)
-                    self.assertEqual(out.count('if (mouse_x && mouse_y) ps3_pad_mouse_camera(mouse_x, mouse_y);'), 2)
+                    self.assertEqual(out.count('if (mouse_x && mouse_y) ps3_pad_mouse_camera(mouse_x, mouse_y, 0);'), 1)
+                    self.assertEqual(out.count('if (mouse_x && mouse_y) ps3_pad_mouse_camera(mouse_x, mouse_y, 1);'), 1)
                     self.assertEqual(out.count('ctx->gpr[4] ? (uint32_t)ctx->gpr[5] : 0'), 2)
                     self.assertEqual(out.count('ctx->gpr[4] ? (uint32_t)ctx->gpr[6] : 0'), 2)
                     self.assertEqual(out.count('DRAIN_TRAMPOLINE'), text.count('DRAIN_TRAMPOLINE'))

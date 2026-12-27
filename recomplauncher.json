@@ -399,6 +399,20 @@
       "defaults": { "PAD_MOUSE_SPEED": "450" }
     },
     {
+      "id": "pad_mouse_aim_speed",
+      "label": "Aim Mouse Speed",
+      "group": "Controls",
+      "help": "Mouse sensitivity while aiming.",
+      "choices": [
+        { "label": "1 (Slow)", "set": { "PAD_MOUSE_AIM_SPEED": "900" } },
+        { "label": "2", "set": { "PAD_MOUSE_AIM_SPEED": "650" } },
+        { "label": "3", "set": { "PAD_MOUSE_AIM_SPEED": "450" } },
+        { "label": "4", "set": { "PAD_MOUSE_AIM_SPEED": "325" } },
+        { "label": "5 (Fast)", "set": { "PAD_MOUSE_AIM_SPEED": "225" } }
+      ],
+      "defaults": { "PAD_MOUSE_AIM_SPEED": "325" }
+    },
+    {
       "id": "pad_mouse_invert_y",
       "label": "Invert Mouse Y",
       "group": "Controls",
