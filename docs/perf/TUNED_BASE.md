@@ -297,6 +297,13 @@ Seen on NPUA80480 with maximum settings; the cause is in every version since the
 - **Fix:** the ring is made before the first frame chooses its half (`tex_ring_start`). The log names the place for the first four frames with textures
   (`[TEX] frame N: textures from X MB of the staging ring on`); frames that follow each other must have different halves (0 and 96 MB).
 - **Test (maximum settings, street):** European version 2 starts, NPUA80480 2 starts, all clean, no crash, and the first frames had different halves each time.
-  Both NPUA80480 starts had the memory layout in which 8 of 9 starts were wrong before. One more start was stopped by hand and one stayed at the
-  autosave notice because the test script's key did not reach its button; neither counts.
+  Both NPUA80480 starts had the memory layout in which 8 of 9 starts were wrong before. Two more starts stayed at the
+  autosave notice, which had come up as a Windows message box (step 13); they do not count.
 - Why it showed on NPUA80480: there the first frame with textures is the city itself (524 textures); the European version makes the ring during the intro screens (frame 10 or 11).
+
+## Step 13: the autosave notice as a Windows message box (2026-12-26)
+
+- NPUA80480 asks for the notice around its first frame. The dialog code took a Windows message box when no frame had been drawn yet, or when the render thread
+  was still loading the font: 3 of 25 starts. The European version asks much later, after its intro screens: none seen.
+- Now the notice waits for the next frame, the font is loaded once under a lock, and the message box is left for a missing font or 10 s without a frame.
+- The questions before saving and loading by hand (`SAVEDATA_NATIVE_UI`) are still Windows message boxes.
