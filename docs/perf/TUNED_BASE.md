@@ -277,7 +277,7 @@ Played by script (Ryzen 7 5800X3D, RTX 4060, 1080p, DLAA, no limit, street route
 - `TIGHT_ROOM` does what `REC_TIGHT` did: 6 to 9 million records less promised per 600 frames, the spill zone was never needed.
 - Objects missing for one frame (`FLICK=1`): the same as before in the picture, no more than before in the shadows. `FLICK=1` turns the draw lists off, so speed and
   split frames cannot be measured in the same run.
-- `OBJ_MV=1`: 280 s in three runs (DLAA, DLSS Performance), no crash, no measurable cost, pictures clean. Then 64 minutes played by the user (European, DLAA,
+- `OBJ_MV=1`: 280 s in three runs (all DLAA), no crash, no measurable cost, pictures clean. Then 64 minutes played by the user (European, DLAA,
   maximum settings): no crash, on by default at their word.
 - Icons: seen on the Controls page with the DualSense and the Xbox Series set. The large controller picture there stays the PS3 one.
 - Screenshots taken from outside are sometimes completely black, before and after the merge alike; the game's own probe (`[LUMA]`) saw no black picture.
