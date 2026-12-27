@@ -21,6 +21,31 @@ def hook(source):
             r'\2' + '\n        if (mouse_x && mouse_y) ps3_pad_mouse_camera(mouse_x, mouse_y); }', source)
         if count != 1:
             raise ValueError(f'Expected one camera read at {site}, found {count}')
+    # Aiming camera (loc_00085A0C): bypass yaw/pitch velocity ramps (cam+0x250 / +0x254)
+    # when raw mouse turn is active so aiming stops immediately with no momentum.
+    if 'vm_write32(ctx->gpr[31] + 0x250, tmp);' in source:
+        aim_pat = (
+            r'(        ctx->fpr\[2\] = ctx->fpr\[27\];\n'
+            r'        ctx->gpr\[9\] = \(int64_t\)\(int32_t\)\(0\);\n'
+            r'        \{ uint32_t tmp = vm_read32\(ctx->gpr\[22\] \+ 0x18\); float ftmp; memcpy\(&ftmp, &tmp, 4\); ctx->fpr\[3\] = ftmp; \}\n)'
+            r'(        ctx->lr = 0x[0-9A-F]+; func_[0-9A-F]+\(ctx\);(?: DRAIN_TRAMPOLINE\(ctx\);)?)'
+            r'(\n        /\* nop \*/;\n'
+            r'        ctx->fpr\[2\] = ctx->fpr\[31\];\n'
+            r'        [^\n]+\n'
+            r'        \{ float ftmp = \(float\)ctx->fpr\[1\]; uint32_t tmp; memcpy\(&tmp, &ftmp, 4\); vm_write32\(ctx->gpr\[31\] \+ 0x250, tmp\); \}\n'
+            r'        ctx->gpr\[9\] = \(int64_t\)\(int32_t\)\(0\);\n'
+            r'        \{ uint32_t tmp = vm_read32\(ctx->gpr\[22\] \+ 0x18\); float ftmp; memcpy\(&ftmp, &tmp, 4\); ctx->fpr\[3\] = ftmp; \}\n'
+            r'        \{ uint32_t tmp = vm_read32\(ctx->gpr\[31\] \+ 0x254\); float ftmp; memcpy\(&ftmp, &tmp, 4\); ctx->fpr\[1\] = ftmp; \}\n)'
+            r'(        ctx->lr = 0x[0-9A-F]+; func_[0-9A-F]+\(ctx\);(?: DRAIN_TRAMPOLINE\(ctx\);)?)'
+        )
+        source, count = re.subn(
+            aim_pat,
+            r'\1        if (ps3_pad_mouse_raw_turn()) { ctx->fpr[1] = ctx->fpr[2]; } else { \2 }'
+            r'\3        if (ps3_pad_mouse_raw_turn()) { ctx->fpr[1] = ctx->fpr[2]; } else { \4 }',
+            source,
+        )
+        if count != 1:
+            raise ValueError(f'Expected one aiming camera velocity ramp block, found {count}')
     return source
 
 
