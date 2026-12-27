@@ -630,6 +630,30 @@ const ACCEL: &[&str] = &[
     "100% (original)",
 ];
 
+const VOLUME: &[&str] = &[
+    "Muted",
+    "5%",
+    "10%",
+    "15%",
+    "20%",
+    "25%",
+    "30%",
+    "35%",
+    "40%",
+    "45%",
+    "50%",
+    "55%",
+    "60%",
+    "65%",
+    "70%",
+    "75%",
+    "80%",
+    "85%",
+    "90%",
+    "95%",
+    "100%",
+];
+
 const GAME: &[Row] = &[
     Row {
         key: "PS3_LANG",
@@ -689,6 +713,14 @@ const GAME: &[Row] = &[
         names: &["10", "Newest Only", "5", "25", "50"],
         fallback: 0,
     },
+    Row {
+        key: "AUDIO_VOLUME",
+        label: "Master Volume",
+        hint: "Overall game volume.",
+        vals: PERCENT,
+        names: VOLUME,
+        fallback: 20,
+    },
 ];
 
 /// Order the in-game menu writes the keys in.
@@ -723,6 +755,7 @@ const INI_ORDER: &[&str] = &[
     "ROLL_SMOOTH",
     "SKIP_INTRO",
     "AUTOSAVES",
+    "AUDIO_VOLUME",
     "PS3_LANG",
 ];
 

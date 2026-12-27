@@ -588,6 +588,7 @@ volatile int g_ui_comic_skip = 0, g_skip_state = 0;
 volatile unsigned long long g_skip_t = 0, g_skip_seen = 0, g_skip_hint_t = 0;
 volatile float g_skip_hold = 0.0f;
 extern volatile float g_audio_fade;   /* cellAudio.c */
+extern volatile int g_ui_audio_volume;   /* cellAudio.c: master volume 0..100, -1 = env */
 volatile int g_ui_fps_cap = -2;      /* -2 not set (launcher F7 behaviour), 0 off, 1 auto (v209), else fps -- infamous_clock_probe.h */
 volatile int g_ui_kbm_glyphs = -1;   /* -1 env, 0 controller, 1 auto, 2 keyboard/mouse -- rsx_d3d12_backend.c */
 volatile int g_ui_run_default = -1;  /* -1 env, 0 walk, 1 run without Shift -- cellPad.c */
@@ -676,6 +677,8 @@ static MItem s_mi[] = {
     /* local: skip the startup logo movie and the autosave notice (ppu_fs.cpp, cellMsgDialog.c; read at the next start) */
     { "SKIP_INTRO",      "Skip Intro Logos and Notice", 0, 2, { "0", "1" }, { "Off", "On" } },
     { "AUTOSAVES",       "Autosaves Kept",     0, 5, { "10", "0", "5", "25", "50" }, { "10", "Newest Only", "5", "25", "50" } },
+    { "AUDIO_VOLUME",    "Master Volume",      0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
+                                                      { "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" } },
     /* v243K (from PR #25): game language (dialogue, subtitles, HUD); cellSysutil.c + infamous_lang.h read PS3_LANG */
     { "PS3_LANG",        "Language",           1, 12, { "english", "british", "french", "german", "italian", "spanish", "dutch", "polish", "portuguese", "russian", "korean", "chinese_t" },
                                                       { "English (US)", "English (UK)", "French", "German", "Italian", "Spanish", "Dutch", "Polish", "Portuguese", "Russian", "Korean (text)", "Chinese (text)" } },
@@ -751,6 +754,7 @@ static const char* mi_help(int i)
         { "PAD_CROSS",       "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
         { "AUTOSAVES",       "How many older autosaves you can go back to in Load Game." },
+        { "AUDIO_VOLUME",    "Overall game volume." },
     };
     if (s_menu_tab == TAB_MODS && (i < MOD_0 || i >= MI_N))
         return *s_mi[MOD_0].key ? "" : "No picture mods found. Put a mod's folder into the mods folder of your inFamous install and start the game again.";
@@ -830,6 +834,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "ANIM_LOD")) g_set_anim_lod = atoi(v);
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
     else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
+    else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
     else if (mi_live_gfx(m->key)) rsx_gfxset(m->key, v, 0);
 }
 static unsigned char s_mi_own[MI_N];   /* set to something the list does not have: shown as the default, left alone until changed */
@@ -852,6 +857,7 @@ static int mi_default(int i)   /* the built-in default's index */
     if (!strcmp(k, "FULLSCREEN")) return 1;   /* local: fullscreen by default */
     if (!strcmp(k, "PAD_DZ_RIGHT") || !strcmp(k, "PAD_DZ_LEFT")) return 7;   /* 35 %, the game's own */
     if (!strcmp(k, "LOD_CLASS_SCALE")) return 2;   /* 1.5x, as the launcher sets it */
+    if (!strcmp(k, "AUDIO_VOLUME")) return 20;   /* 100% by default */
     return 0;
 }
 static void menu_init(HWND hwnd)

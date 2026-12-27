@@ -892,6 +892,96 @@ static void pad_merge_sdl3(void)
     }
 }
 #endif
+#if PAD_BACKEND_XINPUT
+static int s_xi_slot[PAD_MAX_HOST_PORTS] = { 0, 1, 2, 3 };
+
+static int pad_state_active(const PadHostState* h)
+{
+    if (!h->connected) return 0;
+    if (h->buttons) return 1;
+    if (h->trigger_l2 > PAD_TRIGGER_THRESHOLD || h->trigger_r2 > PAD_TRIGGER_THRESHOLD) return 1;
+    if (h->analog_lx < 96 || h->analog_lx > 160 || h->analog_ly < 96 || h->analog_ly > 160) return 1;
+    if (h->analog_rx < 96 || h->analog_rx > 160 || h->analog_ry < 96 || h->analog_ry > 160) return 1;
+    return 0;
+}
+
+/* Route any active controller (XInput slots 0..3 or SDL3) to PS3 port 0.
+ * Single-player titles only read port 0; if another device (e.g. an analog keyboard
+ * or virtual pad) sits on XInput slot 0, the real controller lands on slot 1+ and
+ * would be ignored. PAD_ANY_SLOT=0 restores strict 1-to-1 slot mapping. */
+static void pad_route_port0(void)
+{
+    static int enabled = -1;
+    if (enabled < 0) {
+        const char* e = getenv("PAD_ANY_SLOT");
+        enabled = (e && *e == '0') ? 0 : 1;
+    }
+    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) s_xi_slot[i] = i;
+    if (!enabled) return;
+
+    static int s_owner_kind = 0, s_owner_idx = -1;   /* 0 = none, 1 = XInput, 2 = SDL3 */
+    int chosen = -1;
+
+    /* Check port 0 first so an active primary pad keeps priority over mirrored pads. */
+    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
+        if (!pad_state_active(&s_host_state[i])) continue;
+#ifdef PS3RECOMP_SDL3
+        const int kind = s_sdl_slot[i] >= 0 ? 2 : 1;
+        const int idx  = s_sdl_slot[i] >= 0 ? s_sdl_slot[i] : i;
+#else
+        const int kind = 1;
+        const int idx  = i;
+#endif
+        if (s_owner_kind != kind || s_owner_idx != idx) {
+            s_owner_kind = kind;
+            s_owner_idx  = idx;
+            if (i != 0) {
+                printf("[cellPad] routing active controller (%s %d) to port 0\n",
+                       kind == 2 ? "SDL3" : "XInput", idx);
+                fflush(stdout);
+            }
+        }
+        chosen = i;
+        break;
+    }
+
+    if (chosen < 0 && s_owner_kind != 0) {
+        for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
+            if (!s_host_state[i].connected) continue;
+#ifdef PS3RECOMP_SDL3
+            const int kind = s_sdl_slot[i] >= 0 ? 2 : 1;
+            const int idx  = s_sdl_slot[i] >= 0 ? s_sdl_slot[i] : i;
+#else
+            const int kind = 1;
+            const int idx  = i;
+#endif
+            if (kind == s_owner_kind && idx == s_owner_idx) { chosen = i; break; }
+        }
+        if (chosen < 0) { s_owner_kind = 0; s_owner_idx = -1; }
+    }
+
+    if (chosen < 0 && !s_host_state[0].connected) {
+        for (int i = 1; i < PAD_MAX_HOST_PORTS; i++) {
+            if (s_host_state[i].connected) { chosen = i; break; }
+        }
+    }
+
+    if (chosen > 0) {
+        s_host_state[0] = s_host_state[chosen];
+#ifdef PS3RECOMP_SDL3
+        if (s_sdl_slot[chosen] >= 0) {
+            s_sdl_slot[0] = s_sdl_slot[chosen];
+            s_xi_slot[0]  = -1;
+        } else {
+            s_sdl_slot[0] = -1;
+            s_xi_slot[0]  = chosen;
+        }
+#else
+        s_xi_slot[0] = chosen;
+#endif
+    }
+}
+#endif
 
 /* ---------------------------------------------------------------------------
  * SDL2 backend
@@ -1098,6 +1188,7 @@ static void pad_poll_backend_do(void)
 #ifdef PS3RECOMP_SDL3
     pad_merge_sdl3();   /* PlayStation / Steam controllers into the ports XInput left empty */
 #endif
+    pad_route_port0();
 #elif PAD_BACKEND_SDL2
     pad_poll_sdl2();
 #endif
@@ -2492,11 +2583,11 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
 
 #if PAD_BACKEND_XINPUT
     /* Map to XInput vibration */
-    if (port_no < PAD_MAX_HOST_PORTS && s_host_state[port_no].connected) {
+    if (port_no < PAD_MAX_HOST_PORTS && s_host_state[port_no].connected && s_xi_slot[port_no] >= 0) {
         XINPUT_VIBRATION vib;
         vib.wLeftMotorSpeed  = (WORD)(param->motor[CELL_PAD_ACTUATOR_PARAM_LARGE] * 257);
         vib.wRightMotorSpeed = (WORD)(param->motor[CELL_PAD_ACTUATOR_PARAM_SMALL] * 257);
-        XInputSetState((DWORD)port_no, &vib);
+        XInputSetState((DWORD)s_xi_slot[port_no], &vib);
     }
 #endif
 
