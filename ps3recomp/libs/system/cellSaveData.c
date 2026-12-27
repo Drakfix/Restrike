@@ -7,6 +7,7 @@
 
 #include "cellSaveData.h"
 #include "cellSaveData_io.h"
+#include "cellSaveData_backups.h"
 #include "ps3emu/guest_call.h"
 #include "../../runtime/ppu/ppu_memory.h"
 #include "../../runtime/memory/vm.h"
@@ -52,6 +53,7 @@
  * -----------------------------------------------------------------------*/
 
 static char s_save_root[1024] = "./gamedata/dev_hdd0/home/00000001/savedata";
+static int s_custom_save_root = 0;
 /* v219 SAVEDATA_ROOT=<dir>: use another savedata folder (the unattended CITY bench keeps its own save there, so the
  * player's saves are never read or written by a bench run). */
 static void save_root_init(void)
@@ -60,7 +62,21 @@ static void save_root_init(void)
     if (done) return;
     done = 1;
     const char* e = getenv("SAVEDATA_ROOT");
-    if (e && *e) { snprintf(s_save_root, sizeof s_save_root, "%s", e); printf("[cellSaveData] v219 SAVEDATA_ROOT -> %s\n", s_save_root); }
+    if (e && *e) {
+        s_custom_save_root = 1;
+        snprintf(s_save_root, sizeof s_save_root, "%s", e);
+        printf("[cellSaveData] v219 SAVEDATA_ROOT -> %s\n", s_save_root);
+    }
+}
+
+static int savedata_autosaves_limit(void)
+{
+    const char* e = getenv("AUTOSAVES");
+    if (e && *e) {
+        int v = atoi(e);
+        return v >= 0 ? v : 10;
+    }
+    return 10;
 }
 
 /* Ensure directory (and parents) exist */
@@ -969,6 +985,14 @@ static s32 savedata_execute(const char* dirName, int is_save,
         memcpy(&params, statSet.setParam, sizeof(params));
         params.attribute = ps3_bswap32(params.attribute);
         have_params = 1;
+    }
+
+    /* Before overwriting <prefix>0, archive the previous autosave into
+     * gamedata/save-backups/ (never when SAVEDATA_ROOT is overridden). */
+    if (is_save && !is_new && !s_custom_save_root && sdb_is_autosave_slot(dirName) &&
+        cbResult.result == CELL_SAVEDATA_CBRESULT_OK_NEXT) {
+        savedata_archive_autosave(save_path, dirName, "./gamedata/save-backups",
+                                  savedata_autosaves_limit());
     }
 
     /* Each NEXT callback requests one operation. LAST ends the sequence;
