@@ -4,6 +4,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Unreleased
 
+- **Cutscenes are no longer skipped in the USA versions.** The game often gave up on a cutscene before it could start, and
+  went on as if it had ended. Tested with the PlayStation Store version. The USA disc has the same fix, not tested yet.
 - **Setup can now add missing parts to an existing Visual Studio 2022.** It passed the installation folder on
   incorrectly, and stopped with "the Visual Studio installer did not finish (exit code 1)".
 
