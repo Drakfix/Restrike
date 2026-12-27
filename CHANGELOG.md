@@ -4,7 +4,7 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## 1.2.0
 
-Brings in the newest version of inFAMOUSreborn Tuned by dombom645, and our own fixes.
+Brings in a newer version of inFAMOUSreborn Tuned by dombom645, and our own fixes.
 
 **New, from dombom645**
 
