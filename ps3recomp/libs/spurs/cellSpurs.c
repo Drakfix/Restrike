@@ -2134,10 +2134,14 @@ static int v241a_lean(void)
     if (on < 0) {
         const unsigned long long now = GetTickCount64();
         if (now - s_chk >= 2000) {
-            DWORD_PTR pm = 0, sm = 0; int n = 64;
-            if (GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm)) n = (int)__builtin_popcountll((unsigned long long)pm);
+            extern int ps3_maincore_reserved_cpus(void);
+            DWORD_PTR pm = 0, sm = 0; int n = 64, resv = ps3_maincore_reserved_cpus();
+            if (GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm)) {
+                n = (int)__builtin_popcountll((unsigned long long)pm) - resv;
+                if (n < 1) n = 1;
+            }
             const int a = n < lim;
-            if (a != s_auto || !s_chk) fprintf(stderr, "[LEAN] v241A %d logical CPUs in the affinity mask -> lean %s\n", n, a ? "ON" : "off");
+            if (a != s_auto || !s_chk) fprintf(stderr, "[LEAN] v241A %d unreserved logical CPUs (%d reserved) -> lean %s\n", n, resv, a ? "ON" : "off");
             s_auto = a; s_chk = now;
         }
         on = s_auto;
