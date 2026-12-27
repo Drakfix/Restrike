@@ -50,7 +50,7 @@ typedef struct { float x, y, u, v, r, g, b, a; } UVert;
 typedef struct { unsigned code; short x, y, w, h, xo, yo, adv, pad; } UGlyph;
 
 /* ---------------- font asset ---------------- */
-static int      s_font_state;            /* 0 untried, 1 ok, -1 failed */
+static volatile int s_font_state;        /* 0 untried, 1 ok, -1 failed */
 static unsigned s_aw, s_ah, s_nt, s_tline, s_ni, s_iline, s_wx, s_wy;
 static UGlyph*  s_gl;                    /* s_nt text glyphs then s_ni icon glyphs */
 static unsigned char* s_pix;             /* RGBA8 atlas (freed after upload) */
@@ -78,23 +78,33 @@ static int font_try(const char* path)
     return 1;
 }
 
-static int font_load(void)
+static int font_find(void)
 {
-    if (s_font_state) return s_font_state > 0;
-    s_font_state = -1;
     const char* e = getenv("UI_FONT");
-    if (e && *e && font_try(e)) { s_font_state = 1; return 1; }
+    if (e && *e && font_try(e)) return 1;
     char exe[MAX_PATH]; DWORD n = GetModuleFileNameA(NULL, exe, MAX_PATH);
     if (n && n < MAX_PATH) {
         char* sl = strrchr(exe, '\\'); if (sl) *sl = 0;
         static const char* rel[] = { "\\assets\\ui_font.bin", "\\..\\assets\\ui_font.bin", "\\..\\..\\assets\\ui_font.bin" };
         for (int i = 0; i < 3; i++) {
             char p[MAX_PATH + 64]; snprintf(p, sizeof p, "%s%s", exe, rel[i]);
-            if (font_try(p)) { s_font_state = 1; return 1; }
+            if (font_try(p)) return 1;
         }
     }
     fprintf(stderr, "[uiov] no assets\\ui_font.bin (run infamous-recomp\\tools\\extract_ui_font.py) -> MessageBox dialogs\n");
     return 0;
+}
+/* local: the render thread and the game's thread (cellMsgDialogOpen2) can ask for the font at the same moment at startup. The
+ * second one waits; it used to be told there was none, and the notice came up as a Windows message box. */
+static int font_load(void)
+{
+    static SRWLOCK l = SRWLOCK_INIT;
+    if (!s_font_state) {
+        AcquireSRWLockExclusive(&l);
+        if (!s_font_state) { const int ok = font_find(); MemoryBarrier(); s_font_state = ok ? 1 : -1; }
+        ReleaseSRWLockExclusive(&l);
+    }
+    return s_font_state > 0;
 }
 
 static const UGlyph* glyph(unsigned code, int icon)
@@ -134,9 +144,10 @@ static volatile ULONGLONG s_last_draw_ms;
 
 int uiov_dialog_available(void)
 {
-    if (!font_load()) return 0;
-    ULONGLONG now = GetTickCount64();
-    return s_last_draw_ms && now - s_last_draw_ms < 1500;   /* the renderer is presenting frames */
+    /* local: also before the first frame and after a long one. The dialog waits for the next frame then; cellMsgDialog_tick
+     * takes the MessageBox only when no frame comes for DIALOG_IDLE_MS. (NPUA80480 asks for the autosave notice around its first
+     * frame: about one start in eight showed a Windows message box in front of the game.) */
+    return font_load();
 }
 
 unsigned long long uiov_last_draw_ms(void) { return s_last_draw_ms; }

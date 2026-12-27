@@ -71,8 +71,9 @@ static ULONGLONG s_nobutton_deadline = 0;
  * dialog is drawn into the game's frame instead of a blocking MessageBox. Open2 returns at
  * once (as on hardware), the title keeps running and polling sysutil, and cellMsgDialog_tick
  * queues the callback when the player answers. MSGDIALOG_NATIVE=box keeps the MessageBox.
- * If the renderer stops presenting frames while the dialog is up (> 2 s), the dialog falls
- * back to the MessageBox so it can still be answered. */
+ * If no frame is presented for DIALOG_IDLE_MS while the dialog is up, it falls back to the
+ * MessageBox so it can still be answered. */
+#define DIALOG_IDLE_MS 10000             /* local: was 2 s, which one slow stretch at startup can take */
 extern int  uiov_dialog_available(void);
 extern unsigned long long uiov_last_draw_ms(void);
 extern void uiov_dialog_open(const char* msg, int kind, int default_no);
@@ -80,6 +81,7 @@ extern int  uiov_dialog_result(void);
 extern void uiov_dialog_close(void);
 static int  s_dialogs_opened = 0;          /* local: SKIP_INTRO answers only the first */
 static int  s_overlay = 0;               /* the open dialog is the in-game one */
+static ULONGLONG s_overlay_t0;           /* local: when it was opened; the first frame may come later */
 static char s_overlay_msg[2048];
 
 
@@ -276,8 +278,8 @@ s32 cellMsgDialogOpen2(CellMsgDialogType type, const char* msgString,
             s_overlay_msg[sizeof s_overlay_msg - 1] = 0;
             uiov_dialog_open(s_overlay_msg, button_type == CELL_MSGDIALOG_TYPE_BUTTON_TYPE_YESNO ? 2 : 1,
                              (type & CELL_MSGDIALOG_TYPE_DEFAULT_CURSOR_NO) ? 1 : 0);
-            s_overlay = 1;
-            printf("[cellMsgDialog] shown in-game; waiting for the player\n");
+            s_overlay = 1; s_overlay_t0 = GetTickCount64();
+            printf("[cellMsgDialog] shown in-game%s; waiting for the player\n", uiov_last_draw_ms() ? "" : " (before the first frame)");
             return CELL_OK;                  /* s_dialog_open stays 1; the tick delivers the answer */
         }
         s32 native_result = show_native_dialog(type, guest_str(msgString));
@@ -478,7 +480,9 @@ void cellMsgDialog_tick(void)
     if (s_overlay && s_dialog_open) {
         int r = uiov_dialog_result();
         const u32 bt = s_type & 0x00000030;
-        if (!r && GetTickCount64() - uiov_last_draw_ms() > 2000) {
+        ULONGLONG seen = uiov_last_draw_ms(); if (seen < s_overlay_t0) seen = s_overlay_t0;
+        const ULONGLONG now = GetTickCount64();
+        if (!r && now > seen && now - seen > DIALOG_IDLE_MS) {
             /* frames stopped: answer it the old way rather than leave it unanswerable */
             printf("[cellMsgDialog] renderer idle -> MessageBox fallback\n");
             uiov_dialog_close();
