@@ -253,6 +253,14 @@ void ps3_hle_register_ctx(uint32_t nid, const char* name, void (*fn)(struct ppu_
 {
     (void)nid; (void)name; (void)fn;
 }
+int uiov_dialog_available(void) { return 0; }
+unsigned long long uiov_last_draw_ms(void) { return 0; }
+int uiov_is_closing(void) { return 0; }
+struct uiov_save_row;
+void uiov_saves_open(int is_save, const struct uiov_save_row* rows, int count, int initial_sel)
+{ (void)is_save; (void)rows; (void)count; (void)initial_sel; }
+int uiov_saves_result(int* out_index) { if (out_index) *out_index = -1; return -1; }
+void uiov_saves_close(void) {}
 
 #include "cellSaveData.c"
 

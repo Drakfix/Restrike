@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "rsx_ui_trainer.h"
+#include "rsx_ui_saves.h"
 /* rsx_ui_trainer.h: the title's trainer page (F10); NULL = no trainer. */
 const uiov_trainer_api* volatile g_uiov_trainer = 0;
 
@@ -186,8 +187,43 @@ volatile int g_uiov_menu_open = 0;              /* read by cellPad.c (free the m
 static volatile int s_tr_open = 0;              /* F10 trainer page (render thread owns it) */
 static volatile ULONGLONG s_tr_close_ms = 0;
 static volatile int s_tr_need_clear = 0;
+static volatile int s_sv_open = 0;              /* Save/Load list (rsx_ui_saves.h) */
+static volatile ULONGLONG s_sv_close_ms = 0;
+static volatile int s_sv_need_clear = 0;
+static volatile HWND s_uiov_hwnd = NULL;
+static volatile int s_uiov_closing = 0;
+static volatile LONG s_uiov_wheel = 0;
+static WNDPROC s_uiov_orig_wndproc = NULL;
+static LRESULT CALLBACK uiov_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_MOUSEWHEEL) {
+        InterlockedExchangeAdd(&s_uiov_wheel, (LONG)(SHORT)HIWORD(wp));
+    } else if (msg == WM_CLOSE || msg == WM_DESTROY) {
+        s_uiov_closing = 1;
+    }
+    return CallWindowProcA(s_uiov_orig_wndproc, hwnd, msg, wp, lp);
+}
+static void uiov_attach_hwnd(HWND hwnd)
+{
+    if (!hwnd) return;
+    s_uiov_hwnd = hwnd;
+    if (!s_uiov_orig_wndproc && GetWindowThreadProcessId(hwnd, NULL) == GetCurrentThreadId()) {
+        WNDPROC prev = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)uiov_wndproc);
+        if (prev && prev != uiov_wndproc) s_uiov_orig_wndproc = prev;
+    }
+}
+int uiov_is_closing(void)
+{
+    if (s_uiov_closing) return 1;
+    HWND h = s_uiov_hwnd;
+    if (h && !IsWindow(h)) return 1;
+    return 0;
+}
 int uiov_pad_gate(void)
 {
+    if (s_sv_open) return 1;                     /* Save/Load list owns the pad */
+    if (s_sv_close_ms && GetTickCount64() - s_sv_close_ms < 250) return 1;
+    if (s_sv_need_clear) { s_sv_need_clear = 0; return 2; }
     if (s_menu_open) return 1;                   /* v194: the settings menu owns the pad */
     if (s_tr_open) return 1;                     /* F10 trainer page owns the pad */
     if (s_tr_close_ms && GetTickCount64() - s_tr_close_ms < 250) return 1;
@@ -1257,7 +1293,7 @@ static int tr_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     const int press = f10 && !f10_was;
     f10_was = f10;
     if (!s_tr_open) {
-        if (press && !D.active && !s_menu_open) tr_open();
+        if (press && !D.active && !s_menu_open && !s_sv_open) tr_open();
         else { s_tr_hud_on = t->hud ? t->hud(s_tr_hud, sizeof s_tr_hud) : 0; return s_tr_hud_on; }
     } else if (press) { tr_close(); return 0; }
     s_tr_hud_on = 0;
@@ -1374,6 +1410,354 @@ static void tr_hud_build(void)
     rgba(bg, 0, 0, 0, 0.45f); rgba(fg, 0.55f, 1.0f, 0.55f, 0.92f);
     rect(x0, y0, x0 + w + 24.0f, y0 + 28.0f, bg, bg, 0);
     text_draw(s_tr_hud, len, x0 + 12.0f, y0 + 14.0f - sz * 0.62f, sz, fg);
+}
+/* ---------------- Save / Load list (rsx_ui_saves.h) ---------------- */
+static struct {
+    int active;
+    int is_save;
+    int count;
+    int sel;
+    int scroll;
+    int confirm;
+    int csel;
+    int result;          /* 0 waiting, 1 picked, -1 cancel, -2 closing */
+    int chosen;
+    ULONGLONG t_open, rep_t;
+    unsigned prev, rep_key;
+    uiov_save_row rows[UIOV_SAVES_MAX_ROWS];
+} SV;
+static float s_sv_y0[UIOV_SAVES_MAX_ROWS], s_sv_y1[UIOV_SAVES_MAX_ROWS], s_sv_x0, s_sv_x1;
+static float s_sv_cbtn[2][4];
+static int s_sv_vis_last = 8;
+
+static int sv_selectable(int i)
+{
+    return i >= 0 && i < SV.count && SV.rows[i].kind != UIOV_SV_HEADER;
+}
+static void sv_move(int d)
+{
+    if (SV.count <= 0) return;
+    int i = SV.sel;
+    for (int step = 0; step < SV.count; step++) {
+        i += d;
+        if (i < 0) { i = 0; break; }
+        if (i >= SV.count) { i = SV.count - 1; break; }
+        if (sv_selectable(i)) { SV.sel = i; return; }
+    }
+    if (sv_selectable(i)) SV.sel = i;
+}
+static void sv_page(int d)
+{
+    int step = s_sv_vis_last > 1 ? s_sv_vis_last - 1 : 4;
+    for (int k = 0; k < step; k++) sv_move(d);
+}
+static void sv_finish_locked(int res, int chosen)
+{
+    SV.result = res;
+    SV.chosen = chosen;
+    SV.active = 0;
+    SV.confirm = 0;
+    s_sv_open = 0;
+    g_uiov_menu_open = 0;
+    s_sv_close_ms = GetTickCount64();
+    s_sv_need_clear = 1;
+}
+void uiov_saves_open(int is_save, const uiov_save_row* rows, int count, int initial_sel)
+{
+    lock();
+    if (count < 0) count = 0;
+    if (count > UIOV_SAVES_MAX_ROWS) count = UIOV_SAVES_MAX_ROWS;
+    memset(&SV, 0, sizeof SV);
+    SV.is_save = is_save;
+    SV.count = count;
+    if (count > 0 && rows) memcpy(SV.rows, rows, (size_t)count * sizeof(uiov_save_row));
+    SV.sel = (initial_sel >= 0 && initial_sel < count && sv_selectable(initial_sel)) ? initial_sel : 0;
+    if (count > 0 && !sv_selectable(SV.sel)) {
+        for (int i = 0; i < count; i++) if (sv_selectable(i)) { SV.sel = i; break; }
+    }
+    SV.chosen = -1;
+    SV.csel = 1; /* No chosen first */
+    SV.t_open = GetTickCount64();
+    SV.prev = 0xFFFFFFFFu;
+    SV.active = 1;
+    s_sv_open = 1;
+    g_uiov_menu_open = 1;
+    InterlockedExchange(&s_uiov_wheel, 0);
+    unlock();
+}
+int uiov_saves_result(int* out_index)
+{
+    lock();
+    if (SV.active && uiov_is_closing()) sv_finish_locked(-2, -1);
+    int r = SV.result;
+    if (out_index) *out_index = SV.chosen;
+    unlock();
+    return r;
+}
+void uiov_saves_close(void)
+{
+    lock();
+    if (SV.active) sv_finish_locked(-1, -1);
+    unlock();
+}
+static void sv_activate_locked(int idx)
+{
+    if (!sv_selectable(idx)) return;
+    const uiov_save_row* r = &SV.rows[idx];
+    if (SV.is_save) {
+        if (r->kind == UIOV_SV_EMPTY) sv_finish_locked(1, idx);
+        else { SV.sel = idx; SV.confirm = 1; SV.csel = 1; } /* No chosen first */
+    } else {
+        if (r->kind == UIOV_SV_SAVE) sv_finish_locked(1, idx);
+    }
+}
+static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
+{
+    if (!s_sv_open) return 0;
+    lock();
+    if (!SV.active) { unlock(); return 0; }
+    if (uiov_is_closing()) { sv_finish_locked(-2, -1); unlock(); return 0; }
+
+    const ULONGLONG now = GetTickCount64();
+    const int fg = hwnd && GetForegroundWindow() == hwnd;
+    unsigned in = read_input(hwnd);
+    if (fg) {
+        if (GetAsyncKeyState(VK_PRIOR) & 0x8000) in |= IN_TABL;
+        if (GetAsyncKeyState(VK_NEXT) & 0x8000)  in |= IN_TABR;
+    }
+    if (SV.prev == 0xFFFFFFFFu) SV.prev = in;
+    unsigned dn = in & ~SV.prev;
+    SV.prev = in;
+    if (now - SV.t_open < 180) dn = 0;
+
+    {
+        const unsigned dirs = in & (IN_UP | IN_DOWN);
+        if (dn & dirs) { SV.rep_key = dn & dirs; SV.rep_t = now + 350; }
+        else if (dirs & SV.rep_key) { if (now >= SV.rep_t) { dn |= dirs & SV.rep_key; SV.rep_t = now + 80; } }
+        else SV.rep_key = 0;
+    }
+
+    static int lb_was, rb_was;
+    static POINT s_last;
+    const int lb = fg && (GetAsyncKeyState(VK_LBUTTON) & 0x8000);
+    const int rb = fg && (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
+    const long wheel = InterlockedExchange(&s_uiov_wheel, 0);
+
+    if (SV.confirm) {
+        if (dn & (IN_LEFT | IN_RIGHT | IN_TAB)) SV.csel ^= 1;
+        if (dn & IN_OK) {
+            if (SV.csel == 0) sv_finish_locked(1, SV.sel);
+            else SV.confirm = 0;
+        } else if (dn & IN_BACK) {
+            SV.confirm = 0;
+        }
+        float vx, vy;
+        if (SV.confirm && mouse_virt(hwnd, bbw, bbh, &vx, &vy)) {
+            POINT pt; GetCursorPos(&pt);
+            for (int i = 0; i < 2; i++) {
+                if (vx >= s_sv_cbtn[i][0] && vx <= s_sv_cbtn[i][2] && vy >= s_sv_cbtn[i][1] && vy <= s_sv_cbtn[i][3]) {
+                    if (pt.x != s_last.x || pt.y != s_last.y) SV.csel = i;
+                    if (lb && !lb_was) {
+                        if (i == 0) sv_finish_locked(1, SV.sel);
+                        else SV.confirm = 0;
+                    }
+                }
+            }
+            if (rb && !rb_was) SV.confirm = 0;
+            s_last = pt;
+        }
+    } else {
+        if (dn & IN_UP)   sv_move(-1);
+        if (dn & IN_DOWN) sv_move(+1);
+        if (dn & IN_TABL) sv_page(-1);
+        if (dn & IN_TABR) sv_page(+1);
+        if (wheel != 0) {
+            int steps = (int)(wheel / 120);
+            if (steps == 0) steps = wheel > 0 ? 1 : -1;
+            int dir = steps > 0 ? -1 : 1;
+            int cnt = steps > 0 ? steps : -steps;
+            for (int k = 0; k < cnt; k++) sv_move(dir);
+        }
+        if (dn & IN_OK) sv_activate_locked(SV.sel);
+        else if (dn & IN_BACK) sv_finish_locked(-1, -1);
+
+        float vx, vy;
+        if (SV.active && mouse_virt(hwnd, bbw, bbh, &vx, &vy)) {
+            POINT pt; GetCursorPos(&pt);
+            if (vx >= s_sv_x0 && vx <= s_sv_x1) {
+                for (int i = 0; i < SV.count; i++) {
+                    if (!(s_sv_y1[i] > s_sv_y0[i] && vy >= s_sv_y0[i] && vy <= s_sv_y1[i])) continue;
+                    if (!sv_selectable(i)) continue;
+                    if (pt.x != s_last.x || pt.y != s_last.y) SV.sel = i;
+                    if (lb && !lb_was) sv_activate_locked(i);
+                }
+            }
+            if (rb && !rb_was) sv_finish_locked(-1, -1);
+            s_last = pt;
+        }
+    }
+    lb_was = lb; rb_was = rb;
+    int alive = SV.active;
+    unlock();
+    return alive;
+}
+static void sv_draw_clipped(const char* s, float x, float y, float maxw, float sz, const float col[4])
+{
+    int len = (int)strlen(s);
+    if (len <= 0 || maxw <= 8.0f) return;
+    if (text_width(s, len, sz) <= maxw) {
+        text_draw(s, len, x, y, sz, col);
+        return;
+    }
+    const float dw = text_width("...", 3, sz);
+    while (len > 1 && text_width(s, len, sz) + dw > maxw) len--;
+    text_draw(s, len, x, y, sz, col);
+    text_draw("...", 3, x + text_width(s, len, sz), y, sz, col);
+}
+static void build_saves(void)
+{
+    static const float BLUE[3] = { 0.36f, 0.72f, 1.0f };
+    lock();
+    if (!SV.active) { unlock(); return; }
+    const int is_save = SV.is_save, count = SV.count, sel = SV.sel;
+    const int confirm = SV.confirm, csel = SV.csel;
+    uiov_save_row rows[UIOV_SAVES_MAX_ROWS];
+    if (count > 0) memcpy(rows, SV.rows, (size_t)count * sizeof(uiov_save_row));
+    int scroll = SV.scroll;
+
+    const float cx = s_vw * 0.5f, top = 60.0f, bot = UIOV_VW_H - 52.0f, fade = 28.0f;
+    const float half = 450.0f, x0 = cx - half, x1 = cx + half;
+    const float list_y0 = top + 64.0f, list_y1 = bot - 48.0f;
+    const float hdr_h = 30.0f, row_h = 49.0f;
+
+    /* Adjust scroll so sel stays visible (and keep an immediately preceding header in sight). */
+    if (scroll < 0) scroll = 0;
+    if (scroll >= count && count > 0) scroll = count - 1;
+    if (sel < scroll) {
+        scroll = (sel > 0 && rows[sel - 1].kind == UIOV_SV_HEADER) ? sel - 1 : sel;
+    }
+    for (;;) {
+        float h = 0.0f;
+        int end = scroll;
+        while (end < count) {
+            float rh = rows[end].kind == UIOV_SV_HEADER ? hdr_h : row_h;
+            if (h + rh > list_y1 - list_y0 && end > scroll) break;
+            h += rh;
+            end++;
+        }
+        if (sel < end || scroll >= sel) break;
+        scroll++;
+    }
+    SV.scroll = scroll;
+    unlock();
+
+    float c0[4], c1[4], wt[4], gr[4], dim[4], bl[4], warn[4];
+    rgba(wt, 0.97f, 0.97f, 0.97f, 1);
+    rgba(gr, 0.66f, 0.66f, 0.66f, 1);
+    rgba(dim, 0.44f, 0.44f, 0.44f, 1);
+    rgba(bl, BLUE[0], BLUE[1], BLUE[2], 1);
+    rgba(warn, 0.95f, 0.55f, 0.35f, 1);
+
+    rgba(c0, 0, 0, 0, 0.55f); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0);
+    rgba(c0, 0, 0, 0, 0); rgba(c1, 0, 0, 0, 0.86f);
+    rect(0, top - fade, s_vw, top, c0, c1, 0);
+    rect(0, top, s_vw, bot, c1, c1, 0);
+    rect(0, bot, s_vw, bot + fade, c1, c0, 0);
+
+    const float lx0 = cx - 520.0f, lx1 = cx + 520.0f, ys[2] = { top, bot - 2.0f };
+    for (int i = 0; i < 2; i++) {
+        rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.95f);
+        rect(lx0, ys[i], cx, ys[i] + 2, c0, c1, 1); rect(cx, ys[i], lx1, ys[i] + 2, c1, c0, 1);
+    }
+
+    const char* heading = is_save ? "SAVE GAME" : "LOAD GAME";
+    text_draw(heading, (int)strlen(heading), cx - text_width(heading, (int)strlen(heading), 34.0f) * 0.5f,
+              top + 12.0f, 34.0f, wt);
+
+    s_sv_x0 = x0 - 16.0f; s_sv_x1 = x1 + 16.0f;
+    for (int i = 0; i < UIOV_SAVES_MAX_ROWS; i++) s_sv_y0[i] = s_sv_y1[i] = -1.0f;
+
+    float y = list_y0;
+    int shown = 0, last_shown = scroll - 1;
+    for (int i = scroll; i < count; i++) {
+        const uiov_save_row* r = &rows[i];
+        const float rh = r->kind == UIOV_SV_HEADER ? hdr_h : row_h;
+        if (y + rh > list_y1 && shown > 0) break;
+
+        s_sv_y0[i] = y; s_sv_y1[i] = y + rh;
+        if (r->kind == UIOV_SV_HEADER) {
+            text_draw(r->name, (int)strlen(r->name), x0, y + 6.0f, 20.0f, bl);
+        } else {
+            const int on = (i == sel) && !confirm;
+            if (on) {
+                rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.22f);
+                rect(x0 - 16.0f, y, cx, y + rh - 2.0f, c0, c1, 1);
+                rect(cx, y, x1 + 16.0f, y + rh - 2.0f, c1, c0, 1);
+                rect(x0 - 16.0f, y + rh - 2.0f, x1 + 16.0f, y + rh, bl, bl, 0);
+            }
+            const float* name_col = on ? wt : (r->kind == UIOV_SV_EMPTY ? dim : gr);
+            const float* miss_col = r->kind == UIOV_SV_UNREADABLE ? warn :
+                                    (r->kind == UIOV_SV_EMPTY ? dim : (on ? wt : gr));
+            const float* sub_col  = on ? gr : dim;
+
+            const float tsz = 22.0f, ssz = 16.0f;
+            text_draw(r->name, (int)strlen(r->name), x0, y + 4.0f, tsz, name_col);
+
+            float date_w = r->when[0] ? text_width(r->when, (int)strlen(r->when), 18.0f) : 0.0f;
+            if (r->when[0]) {
+                text_draw(r->when, (int)strlen(r->when), x1 - date_w, y + 6.0f, 18.0f, on ? wt : gr);
+            }
+            float miss_x = x0 + 132.0f;
+            float miss_maxw = (x1 - date_w - (date_w > 0 ? 20.0f : 0.0f)) - miss_x;
+            sv_draw_clipped(r->mission, miss_x, y + 4.0f, miss_maxw, tsz, miss_col);
+
+            if (r->completion[0] || r->reputation[0]) {
+                char meta[160];
+                if (r->completion[0] && r->reputation[0])
+                    snprintf(meta, sizeof meta, "%s    %s", r->completion, r->reputation);
+                else
+                    snprintf(meta, sizeof meta, "%s", r->completion[0] ? r->completion : r->reputation);
+                sv_draw_clipped(meta, miss_x, y + 27.0f, x1 - miss_x, ssz, sub_col);
+            }
+        }
+        y += rh;
+        shown++;
+        last_shown = i;
+    }
+    s_sv_vis_last = shown > 0 ? shown : 8;
+
+    int above = scroll, below = count - 1 - last_shown;
+    if (above > 0 || below > 0) {
+        char ind[64];
+        if (above > 0 && below > 0) snprintf(ind, sizeof ind, "%d above, %d below", above, below);
+        else snprintf(ind, sizeof ind, "%d more %s", above > 0 ? above : below, above > 0 ? "above" : "below");
+        text_draw(ind, (int)strlen(ind), x1 - text_width(ind, (int)strlen(ind), 16.0f), bot - 42.0f, 16.0f, gr);
+    }
+
+    if (!confirm) {
+        const char* foot = is_save
+            ? "Up/Down select    Enter / Cross save    Esc / Circle cancel"
+            : "Up/Down select    L1/R1 or Wheel page    Enter / Cross load    Esc / Circle cancel";
+        text_draw(foot, (int)strlen(foot), cx - text_width(foot, (int)strlen(foot), 18.0f) * 0.5f,
+                  bot - 30.0f, 18.0f, gr);
+    } else if (sel >= 0 && sel < count) {
+        rgba(c0, 0, 0, 0, 0.62f); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0);
+        const float by0 = UIOV_VW_H * 0.5f - 80.0f, by1 = UIOV_VW_H * 0.5f + 80.0f;
+        rgba(c1, 0.02f, 0.02f, 0.03f, 0.95f); rect(0, by0, s_vw, by1, c1, c1, 0);
+        rect(lx0, by0, lx1, by0 + 2, bl, bl, 0); rect(lx0, by1 - 2, lx1, by1, bl, bl, 0);
+        const char* q = rows[sel].confirm[0] ? rows[sel].confirm : "Overwrite this save?";
+        text_draw(q, (int)strlen(q), cx - text_width(q, (int)strlen(q), 28.0f) * 0.5f, by0 + 26.0f, 28.0f, wt);
+        const char* yn[2] = { "Yes", "No" };
+        for (int i = 0; i < 2; i++) {
+            float bw = text_width(yn[i], (int)strlen(yn[i]), 28.0f);
+            float bx = cx + (i ? 60.0f : -60.0f - bw);
+            const float* cc = (i == csel) ? wt : gr;
+            text_draw(yn[i], (int)strlen(yn[i]), bx, by1 - 62.0f, 28.0f, cc);
+            s_sv_cbtn[i][0] = bx - 16.0f; s_sv_cbtn[i][1] = by1 - 70.0f;
+            s_sv_cbtn[i][2] = bx + bw + 16.0f; s_sv_cbtn[i][3] = by1 - 18.0f;
+            if (i == csel) rect(bx - 10.0f, by1 - 26.0f, bx + bw + 10.0f, by1 - 24.0f, bl, bl, 0);
+        }
+    }
 }
 /* local: comic skip. Black comes up in 350 ms, stays until the movie file is closed (at least 300, at most 5000 ms), then goes. */
 static float s_skip_black, s_skip_hint;
@@ -1636,18 +2020,25 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
     rec_tick();   /* local REC key (F7) */
     /* v194: settings menu / pause hint (when no system dialog is up) */
     if (!D.active && font_load()) {
+        uiov_attach_hwnd(hwnd);
         s_k = bbh / UIOV_VW_H; s_vw = bbw / s_k;
-        int want = s_menu_open ? 0 : tr_tick(hwnd, bbw, bbh);   /* F10 trainer page / active-cheat line */
-        if (!s_tr_open) want |= menu_tick(hwnd, bbw, bbh);
-        want |= skip_tick();
+        int want = saves_tick(hwnd, bbw, bbh);
+        if (!s_sv_open) {
+            want |= s_menu_open ? 0 : tr_tick(hwnd, bbw, bbh);   /* F10 trainer page / active-cheat line */
+            if (!s_tr_open) want |= menu_tick(hwnd, bbw, bbh);
+            want |= skip_tick();
+        }
         if (want && gfx_init(dev, rtfmt)) {
             s_last_draw_ms = GetTickCount64();
             s_vbi = (s_vbi + 1) % UIOV_FRAMES;
             s_v = s_vbmap[s_vbi]; s_nv = 0;
-            skip_build();
-            if (s_tr_open) build_trainer();
-            else if (s_menu_open) build_menu();
-            else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); }   /* v238 */
+            if (s_sv_open) build_saves();
+            else {
+                skip_build();
+                if (s_tr_open) build_trainer();
+                else if (s_menu_open) build_menu();
+                else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); }   /* v238 */
+            }
             fps_build();   /* v212 */
             if (s_nv) uiov_draw_list(cl, rtv, bbw, bbh);
             return;
@@ -1767,4 +2158,9 @@ void uiov_dialog_open(const char* m, int k, int d) { (void)m; (void)k; (void)d; 
 int  uiov_dialog_result(void) { return 0; }
 void uiov_dialog_close(void) {}
 int  uiov_pad_gate(void) { return 0; }
+void uiov_saves_open(int is_save, const uiov_save_row* rows, int count, int initial_sel)
+{ (void)is_save; (void)rows; (void)count; (void)initial_sel; }
+int  uiov_saves_result(int* out_index) { if (out_index) *out_index = -1; return -1; }
+void uiov_saves_close(void) {}
+int  uiov_is_closing(void) { return 0; }
 #endif

@@ -8,6 +8,7 @@
 #include "cellSaveData.h"
 #include "cellSaveData_io.h"
 #include "cellSaveData_backups.h"
+#include "cellSaveData_list.h"
 #include "ps3emu/guest_call.h"
 #include "../../runtime/ppu/ppu_memory.h"
 #include "../../runtime/memory/vm.h"
@@ -70,6 +71,10 @@ static void save_root_init(void)
 }
 
 volatile int g_ui_autosaves = -1;
+static int s_last_manual_slot = 0;   /* 1..9: manual save slot used last in this session */
+
+extern int uiov_dialog_available(void);
+extern unsigned long long uiov_last_draw_ms(void);
 
 static int savedata_autosaves_limit(void)
 {
@@ -1043,6 +1048,29 @@ static s32 savedata_execute(const char* dirName, int is_save,
  * API implementations
  * -----------------------------------------------------------------------*/
 
+/* Show the on-screen Save/Load list and wait for the player's choice.
+ * Returns: 1 = picked (out_row filled), 0 = cancelled (CELL_SAVEDATA_RET_CANCEL). */
+static int savedata_pick_from_list(int is_save, const uiov_save_row* rows, int count,
+                                   int initial_sel, uiov_save_row* out_row)
+{
+    uiov_saves_open(is_save, rows, count, initial_sel);
+    int chosen = -1;
+    int res = 0;
+    while ((res = uiov_saves_result(&chosen)) == 0) {
+#ifdef _WIN32
+        Sleep(10);
+#else
+        struct timespec ts = { 0, 10000000L };
+        nanosleep(&ts, NULL);
+#endif
+    }
+    if (res == 1 && chosen >= 0 && chosen < count) {
+        if (out_row) *out_row = rows[chosen];
+        return 1;
+    }
+    return 0;
+}
+
 s32 cellSaveDataListSave2(u32 version, CellSaveDataSetList* setList,
                            CellSaveDataSetBuf* setBuf,
                            CellSaveDataListCallback funcList,
@@ -1090,16 +1118,41 @@ s32 cellSaveDataListSave2(u32 version, CellSaveDataSetList* setList,
         free(dirList);
         return CELL_SAVEDATA_ERROR_CBRESULT;
     }
-    if (!selectedDir[0] && dirCount > 0)
-        strncpy(selectedDir, dirList[0].dirName, sizeof selectedDir - 1);
-    if (!selectedDir[0]) {
-        free(dirList);
-        return CELL_SAVEDATA_ERROR_NODATA;
-    }
 
-    if (!savedata_native_confirm(selectedDir, 1)) {
-        free(dirList);
-        return CELL_SAVEDATA_RET_CANCEL;
+    const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
+    const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
+    if (prefix[0] && uiov_dialog_available()) {
+        save_root_init();
+        uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
+        if (rows) {
+            int init_sel = 0;
+            int n_rows = savedata_build_save_rows(s_save_root, prefix, s_last_manual_slot,
+                                                  rows, UIOV_SAVES_MAX_ROWS, &init_sel);
+            uiov_save_row picked;
+            int ok = savedata_pick_from_list(1, rows, n_rows, init_sel, &picked);
+            free(rows);
+            if (!ok) {
+                free(dirList);
+                return CELL_SAVEDATA_RET_CANCEL;
+            }
+            strncpy(selectedDir, picked.dir_name, sizeof(selectedDir) - 1);
+            selectedDir[sizeof(selectedDir) - 1] = '\0';
+            /* Remember last manual slot (1..9) for next Save Game in this session. */
+            size_t slen = strlen(selectedDir);
+            if (slen > 0 && selectedDir[slen - 1] >= '1' && selectedDir[slen - 1] <= '9')
+                s_last_manual_slot = selectedDir[slen - 1] - '0';
+        }
+    } else {
+        if (!selectedDir[0] && dirCount > 0)
+            strncpy(selectedDir, dirList[0].dirName, sizeof selectedDir - 1);
+        if (!selectedDir[0]) {
+            free(dirList);
+            return CELL_SAVEDATA_ERROR_NODATA;
+        }
+        if (!savedata_native_confirm(selectedDir, 1)) {
+            free(dirList);
+            return CELL_SAVEDATA_RET_CANCEL;
+        }
     }
 
     s32 result = savedata_execute(selectedDir, 1, setBuf, funcStat, funcFile, userdata);
@@ -1152,16 +1205,43 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
         free(dirList);
         return CELL_SAVEDATA_ERROR_CBRESULT;
     }
-    if (!selectedDir[0] && dirCount > 0)
-        strncpy(selectedDir, dirList[0].dirName, sizeof selectedDir - 1);
-    if (!selectedDir[0]) {
-        free(dirList);
-        return CELL_SAVEDATA_ERROR_NODATA;
-    }
 
-    if (!savedata_native_confirm(selectedDir, 0)) {
-        free(dirList);
-        return CELL_SAVEDATA_RET_CANCEL;
+    const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
+    const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
+    if (prefix[0] && uiov_dialog_available()) {
+        save_root_init();
+        uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
+        if (rows) {
+            int init_sel = 0;
+            const char* bkup = s_custom_save_root ? NULL : "./gamedata/save-backups";
+            int n_rows = savedata_build_load_rows(s_save_root, bkup, prefix,
+                                                  rows, UIOV_SAVES_MAX_ROWS, &init_sel);
+            if (n_rows <= 0) {
+                free(rows);
+                free(dirList);
+                return CELL_SAVEDATA_ERROR_NODATA;
+            }
+            uiov_save_row picked;
+            int ok = savedata_pick_from_list(0, rows, n_rows, init_sel, &picked);
+            free(rows);
+            if (!ok) {
+                free(dirList);
+                return CELL_SAVEDATA_RET_CANCEL;
+            }
+            strncpy(selectedDir, picked.dir_name, sizeof(selectedDir) - 1);
+            selectedDir[sizeof(selectedDir) - 1] = '\0';
+        }
+    } else {
+        if (!selectedDir[0] && dirCount > 0)
+            strncpy(selectedDir, dirList[0].dirName, sizeof selectedDir - 1);
+        if (!selectedDir[0]) {
+            free(dirList);
+            return CELL_SAVEDATA_ERROR_NODATA;
+        }
+        if (!savedata_native_confirm(selectedDir, 0)) {
+            free(dirList);
+            return CELL_SAVEDATA_RET_CANCEL;
+        }
     }
 
     s32 result = savedata_execute(selectedDir, 0, setBuf, funcStat, funcFile, userdata);
