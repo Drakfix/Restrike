@@ -277,7 +277,22 @@ Played by script (Ryzen 7 5800X3D, RTX 4060, 1080p, DLAA, no limit, street route
 - `TIGHT_ROOM` does what `REC_TIGHT` did: 6 to 9 million records less promised per 600 frames, the spill zone was never needed.
 - Objects missing for one frame (`FLICK=1`): the same as before in the picture, no more than before in the shadows. `FLICK=1` turns the draw lists off, so speed and
   split frames cannot be measured in the same run.
-- `OBJ_MV=1`: 280 s in three runs (all DLAA), no crash, no measurable cost, pictures clean. Then 64 minutes played by the user (European, DLAA,
+- `OBJ_MV=1`: 280 s in three runs (all DLAA), no crash, no measurable cost, pictures clean on the European version; the NPUA80480 run had the
+  wrong textures of step 12, as had a run without it. Later one run each: DLSS Performance 142 fps, FSR 3 Quality 148 fps (both European, 1280x720 to 1920x1080), NPUA80480 with DLAA 134 fps, no crash. Then 64 minutes played by the user (European, DLAA,
   maximum settings): no crash, on by default at their word.
 - Icons: seen on the Controls page with the DualSense and the Xbox Series set. The large controller picture there stays the PS3 one.
 - Screenshots taken from outside are sometimes completely black, before and after the merge alike; the game's own probe (`[LUMA]`) saw no black picture.
+
+## Step 12: green and wrong textures on some starts (2026-12-26)
+
+Posters, rubble and other textures of the first view showed green stripes or a part of another texture, on some starts only, until the game was closed.
+Seen on NPUA80480 with maximum settings; the cause is in every version since the first one (v1.1.0 included).
+
+- **Cause:** textures go to the graphics card through a staging ring of 192 MB. With `RF_EARLY` a frame writes its textures while the card may still be
+  copying those of the frame before, so the frames take turns with the two halves of the ring. The ring was made by the first texture, in the middle of the first
+  frame: that frame had not chosen a half and began at 0. If the next one had the first half, it overwrote textures the card had not copied yet.
+- **Proof:** every upload of a bad start was logged. The game's memory was right, uploading all textures again cured the picture, and 51 of the first frame's 524 textures
+  lay where the next frame wrote, among them the sheet with the four posters, with a DXT5 texture on top of it: that gives the green stripes. A clean start had
+  the same overlap; there the card was quick enough.
+- **Fix:** the ring is made before the first frame chooses its half (`tex_ring_start`). The log names the place for the first four frames with textures
+  (`[TEX] frame N: textures from X MB of the staging ring on`); frames that follow each other must have different halves (0 and 96 MB).
