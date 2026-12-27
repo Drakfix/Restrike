@@ -105,9 +105,13 @@ def hull(a):                                   # the convex outline around a sha
     return np.maximum(np.asarray(m.resize((a.shape[1], a.shape[0]), Image.BOX), float) / 255, a)
 
 
-def pictures(pad):
-    I = {n: pre(icon(pad, n)) for n in NAMES}
-    lit = {n: pre(icon(pad, n, True)) for n in PLATES}
+SWAP = {'l1': 'l2', 'l2': 'l1', 'r1': 'r2', 'r2': 'r1'}
+
+
+def pictures(pad, swap=False):
+    art = (lambda n: SWAP.get(n, n)) if swap else (lambda n: n)
+    I = {n: pre(icon(pad, art(n))) for n in NAMES}
+    lit = {n: pre(icon(pad, art(n), True)) for n in PLATES}
     size = {}                                  # box of the lit plate, at the scale the outlined one gets
     for n in PLATES:
         a, b = ink(I[n]), ink(lit[n])
@@ -211,12 +215,12 @@ def bc3(img):
 
 
 def one(a):
-    pad, prev = a
-    P = pictures(pad)
+    name, pad, swap, prev = a
+    P = pictures(pad, swap)
     raw = b''.join(bc3(q) for L in P for q in L)
     if prev:
         for L, p in zip(P, PICS):
-            Image.fromarray(np.rint(L[0][::-1]).astype(np.uint8), 'RGBA').save(os.path.join(prev, '%s_%s.png' % (pad, p[4])))
+            Image.fromarray(np.rint(L[0][::-1]).astype(np.uint8), 'RGBA').save(os.path.join(prev, '%s_%s.png' % (name, p[4])))
     return raw
 
 
@@ -233,16 +237,18 @@ def main():
     if prev:
         os.makedirs(prev, exist_ok=True)
     fnv = FONT_FNV or font_hash()
+    jobs = [(s, s, False, prev) for s in SETS] + [(s + '_t', s, True, prev) for s in SETS]
+    names = [j[0] for j in jobs]
     with ProcessPoolExecutor(5) as ex:
-        raws = list(ex.map(one, [(s, prev) for s in SETS]))
-    head = b'IFPADIC4' + struct.pack('<3I', len(SETS), len(PICS), len(CELLS))
+        raws = list(ex.map(one, jobs))
+    head = b'IFPADIC4' + struct.pack('<3I', len(names), len(PICS), len(CELLS))
     for w, h, cs, f, _, k, lev in PICS:
         head += struct.pack('<6IQ', w, h, cs, w * k, h * k, lev, f or fnv)
     for c in CELLS:
         head += struct.pack('<4H', *c)
     packed = [zlib.compress(r, 9) for r in raws]
-    at = len(head) + 20 * len(SETS)
-    for s, r, z in zip(SETS, raws, packed):
+    at = len(head) + 20 * len(names)
+    for s, r, z in zip(names, raws, packed):
         head += s.encode().ljust(8, b'\0') + struct.pack('<3I', at, len(z), len(r))
         at += len(z)
     out = os.path.join(ROOT, 'assets', 'pad_icons.bin')
