@@ -6,6 +6,7 @@
  */
 
 #include "cellSaveData.h"
+#include "cellSaveData_io.h"
 #include "ps3emu/guest_call.h"
 #include "../../runtime/ppu/ppu_memory.h"
 #include "../../runtime/memory/vm.h"
@@ -553,10 +554,10 @@ static u32 list_save_dirs(u32 setList_ea, CellSaveDataDirList* dirList, u32 max)
     return count;
 }
 
-/* System metadata belongs to the service, not the guest file list. */
+/* System metadata and temporary files belong to the service, not the guest file list. */
 static int savedata_system_file(const char* name)
 {
-    return !strcmp(name, "PARAM.SFO") || !strcmp(name, "PARAM.PFD");
+    return !strcmp(name, "PARAM.SFO") || !strcmp(name, "PARAM.PFD") || savedata_is_temp_file(name);
 }
 
 static u32 savedata_content_type(const char* name)
@@ -752,35 +753,21 @@ static s32 process_file_op(const char* save_path, CellSaveDataFileSet* set)
     case CELL_SAVEDATA_FILEOP_WRITE:
     case CELL_SAVEDATA_FILEOP_WRITE_NOTRUNC: {
         ensure_dirs(save_path);
-        const char* mode;
-        if (set->fileOperation == CELL_SAVEDATA_FILEOP_WRITE && set->fileOffset == 0) {
-            mode = "wb";
-        } else {
-            mode = "r+b";
-        }
-        FILE* fp = fopen(file_path, mode);
-        if (!fp) {
-            fp = fopen(file_path, "wb");
-        }
-        if (!fp) {
-            printf("[cellSaveData] file write: cannot open '%s'\n", file_path);
+        char tmp_path[1024];
+        if (savedata_temp_path(tmp_path, sizeof(tmp_path), save_path, name) != 0)
             return CELL_SAVEDATA_ERROR_ACCESS_ERROR;
-        }
-        if (set->fileOffset > 0) {
-#ifdef _MSC_VER
-            _fseeki64(fp, (long long)set->fileOffset, SEEK_SET);
-#else
-            fseeko(fp, (off_t)set->fileOffset, SEEK_SET);
-#endif
-        }
         size_t write_size = (size_t)set->fileSize;
         if (write_size > set->fileBufSize) write_size = set->fileBufSize;
-        size_t wrote = fwrite(set->fileBuf, 1, write_size, fp);
-        int failed = wrote != write_size;
-        if (fclose(fp) != 0) failed = 1;
-        if (!failed && set->fileType == CELL_SAVEDATA_FILETYPE_SECUREFILE)
+        int preserve_existing =
+            (set->fileOperation == CELL_SAVEDATA_FILEOP_WRITE_NOTRUNC) || (set->fileOffset > 0);
+        if (savedata_atomic_write(file_path, tmp_path, set->fileBuf, write_size,
+                                  (u64)set->fileOffset, preserve_existing) != 0) {
+            printf("[cellSaveData] file write failed for '%s'\n", file_path);
+            return CELL_SAVEDATA_ERROR_ACCESS_ERROR;
+        }
+        if (set->fileType == CELL_SAVEDATA_FILETYPE_SECUREFILE)
             pfd_add(save_path, name);
-        return failed ? CELL_SAVEDATA_ERROR_ACCESS_ERROR : (s32)wrote;
+        return (s32)write_size;
     }
 
     case CELL_SAVEDATA_FILEOP_DELETE:
@@ -793,67 +780,15 @@ static s32 process_file_op(const char* save_path, CellSaveDataFileSet* set)
 }
 
 /* Write a simplified PARAM.SFO with the save's title/subtitle/detail */
-static void write_param_sfo(const char* save_path, const CellSaveDataSystemFileParam* param)
+static int write_param_sfo(const char* save_path, const CellSaveDataSystemFileParam* param)
 {
-    if (!param) return;
-
-    char sfo_path[1024];
-    snprintf(sfo_path, sizeof(sfo_path), "%s/PARAM.SFO", save_path);
-#ifdef _WIN32
-    for (char* p = sfo_path; *p; p++) {
-        if (*p == '/') *p = '\\';
-    }
-#endif
-
-    FILE* fp = fopen(sfo_path, "wb");
-    if (!fp) return;
-
-    /* Write a simplified text-based PARAM.SFO for easy debugging.
-       Games don't read this directly - our stat callback fills it from here. */
-    fprintf(fp, "TITLE=%s\n", param->title);
-    fprintf(fp, "SUB_TITLE=%s\n", param->subTitle);
-    fprintf(fp, "DETAIL=%s\n", param->detail);
-    fprintf(fp, "ATTRIBUTE=%u\n", param->attribute);
-    fprintf(fp, "LIST_PARAM=%s\n", param->listParam);
-    fclose(fp);
+    return savedata_write_param_sfo(save_path, param);
 }
 
 /* Read simplified PARAM.SFO */
 static void read_param_sfo(const char* save_path, CellSaveDataSystemFileParam* param)
 {
-    if (!param) return;
-    memset(param, 0, sizeof(CellSaveDataSystemFileParam));
-
-    char sfo_path[1024];
-    snprintf(sfo_path, sizeof(sfo_path), "%s/PARAM.SFO", save_path);
-#ifdef _WIN32
-    for (char* p = sfo_path; *p; p++) {
-        if (*p == '/') *p = '\\';
-    }
-#endif
-
-    FILE* fp = fopen(sfo_path, "rb");
-    if (!fp) return;
-
-    char line[2048];
-    while (fgets(line, sizeof(line), fp)) {
-        /* Remove trailing newline */
-        size_t len = strlen(line);
-        while (len > 0 && (line[len-1] == '\n' || line[len-1] == '\r'))
-            line[--len] = '\0';
-
-        if (strncmp(line, "TITLE=", 6) == 0)
-            strncpy(param->title, line + 6, CELL_SAVEDATA_SYSP_TITLE_SIZE - 1);
-        else if (strncmp(line, "SUB_TITLE=", 10) == 0)
-            strncpy(param->subTitle, line + 10, CELL_SAVEDATA_SYSP_SUBTITLE_SIZE - 1);
-        else if (strncmp(line, "DETAIL=", 7) == 0)
-            strncpy(param->detail, line + 7, CELL_SAVEDATA_SYSP_DETAIL_SIZE - 1);
-        else if (strncmp(line, "ATTRIBUTE=", 10) == 0)
-            param->attribute = (u32)atoi(line + 10);
-        else if (strncmp(line, "LIST_PARAM=", 11) == 0)
-            strncpy(param->listParam, line + 11, CELL_SAVEDATA_SYSP_LPARAM_SIZE - 1);
-    }
-    fclose(fp);
+    savedata_read_param_sfo(save_path, param);
 }
 
 /* ListSave/ListLoad normally ask the PS3 firmware to display a selector.  The
@@ -999,7 +934,11 @@ static s32 savedata_execute(const char* dirName, int is_save,
         CellSaveDataSystemFileParam params;
         memcpy(&params, statSet.setParam, sizeof(params));
         params.attribute = ps3_bswap32(params.attribute);
-        write_param_sfo(save_path, &params);
+        if (write_param_sfo(save_path, &params) != 0) {
+            printf("[cellSaveData] failed to write PARAM.SFO for '%s'\n", dirName);
+            free(fileList);
+            return CELL_SAVEDATA_ERROR_ACCESS_ERROR;
+        }
     }
 
     /* Each NEXT callback requests one operation. LAST ends the sequence;
