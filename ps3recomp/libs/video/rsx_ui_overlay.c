@@ -595,6 +595,7 @@ volatile int g_ui_run_default = -1;  /* -1 env, 0 walk, 1 run without Shift -- c
 volatile int g_ui_pad_icons = -1;    /* local: -1 env, 0 automatic, 1 the game's own, 2.. a set -- rsx_padicons.h */
 volatile int g_ui_pad_cross = -1;    /* local: -1 env, 0 hide the black cross behind the HUD's four buttons, 1 keep it */
 const char* rsx_pi_auto(void); const char* rsx_pi_mod(void);
+extern volatile int g_ui_mouse_native, g_ui_mouse_invert_y;   /* cellPad.c */
 volatile int g_ui_mouse_speed = 0;   /* 0 env, else px/s for a full stick -- cellPad.c */
 volatile int g_set_vsync = -1;       /* -1 env, 0/1 -- rsx_d3d12_backend.c present_sync_interval */
 int rsx_back_buffers(void);            /* rsx_d3d12_backend.c: picture buffers in use */
@@ -650,7 +651,9 @@ static MItem s_mi[] = {
     { "PAD_ICONS",       "Controller Icons",   0, 9, { "auto", "original", "ds3", "ds4", "ds5", "x360", "xone", "xser", "swpro" },
                                                      { "Automatic", "Original (PS3)", "DualShock 3", "DualShock 4", "DualSense", "Xbox 360", "Xbox One", "Xbox Series", "Switch Pro" } },
     { "PAD_CROSS",       "Black Cross Behind Buttons", 0, 2, { "0", "1" }, { "Hidden", "Shown (original)" } },
+    { "PAD_MOUSE_NATIVE", "Mouse Look",        0, 2, { "1", "0" }, { "Native", "Stick" } },
     { "PAD_MOUSE_SPEED", "Mouse Speed",        0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
+    { "PAD_MOUSE_INVERT_Y", "Invert Mouse Y",   0, 2, { "0", "1" }, { "Off", "On" } },
     { "PAD_RUN_DEFAULT", "Default Movement (Keyboard)", 0, 2, { "0", "1" }, { "Walk (Shift: Run)", "Run (Shift: Walk)" } },
     /* local: controller sticks (cellPad.c): the port's extra dead zone, the game's own dead zone per stick, camera turn acceleration */
     { "PAD_PORT_DZ",     "Extra Stick Dead Zone (port)", 0, 2, { "0", "1" }, { "Off", "On (24%)" } },
@@ -752,6 +755,8 @@ static const char* mi_help(int i)
         { "KBM_GLYPHS",      "Which buttons the game's prompts show. Automatic follows what you used last." },
         { "PAD_ICONS",       "The look of the controller buttons. Automatic follows the controller in use. Drawn for this version, not official icons. Button mods (Mods tab) are prioritized." },
         { "PAD_CROSS",       "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons." },
+        { "PAD_MOUSE_NATIVE", "Native sends mouse movement directly to the camera. Stick uses the previous controls." },
+        { "PAD_MOUSE_INVERT_Y", "Move the mouse up to look down." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
         { "AUTOSAVES",       "How many older autosaves you can go back to in Load Game." },
         { "AUDIO_VOLUME",    "Overall game volume." },
@@ -821,7 +826,9 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "KBM_GLYPHS")) g_ui_kbm_glyphs = atoi(v);
     else if (!strcmp(m->key, "PAD_ICONS")) g_ui_pad_icons = m->cur;
     else if (!strcmp(m->key, "PAD_CROSS")) g_ui_pad_cross = atoi(v);
+    else if (!strcmp(m->key, "PAD_MOUSE_NATIVE")) g_ui_mouse_native = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_SPEED")) g_ui_mouse_speed = atoi(v);
+    else if (!strcmp(m->key, "PAD_MOUSE_INVERT_Y")) g_ui_mouse_invert_y = atoi(v);
     else if (!strcmp(m->key, "PAD_RUN_DEFAULT")) g_ui_run_default = atoi(v);
     else if (!strcmp(m->key, "PAD_PORT_DZ")) g_ui_pad_port_dz = atoi(v);
     else if (!strcmp(m->key, "PAD_DZ_RIGHT")) g_ui_pad_dz_r = atoi(v);
