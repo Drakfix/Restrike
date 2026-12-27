@@ -73,15 +73,15 @@ The numbers above were measured on top of Tuned's commit `e37695a`. How each num
 
 ### How it runs
 
-One play session of 39 minutes with missions, 1080p with DLAA, no frame rate limit, on a Ryzen 7 5800X3D and an RTX 4060
-(before the newest Tuned version was merged):
+Measured while playing, missions included: 1080p with DLAA, no frame rate limit, on a Ryzen 7 5800X3D and an RTX 4060
+(before the newest Tuned version was merged). We have played and tested for much longer since then.
 
 | Settings | Average |
 |---|---|
 | Default | 167 fps |
 | Everything at maximum | about 100-135 fps |
 
-The slowest 1% of the whole session was at 89 fps. The sewers were not part of it. For slower processors see
+The slowest 1% was at 89 fps. The sewers were not part of this measurement. For slower processors see
 [Fewer CPU cores](#fewer-cpu-cores-simulated).
 
 ### Planned
