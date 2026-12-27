@@ -93,7 +93,8 @@ This part is dombom645's work and mostly their own description. The numbers come
 - **Button icons for your controller** in high resolution: DualShock 3 and 4, DualSense, Xbox 360, One and Series, and Switch
   Pro. The game picks the set by itself, or you choose one under **Settings** > **Controls**. Button mods come first. They
   are not official icons: dombom645 drew them in the style of the game.
-- **A better picture with DLSS and DLAA:** pedestrians are no longer transparent at a distance, and trash on the water at the
+- **A better picture with DLSS, DLAA and FSR 3:** the upscaler now knows how cars, people and the train move, so they no longer
+  turn into haze far away. Pedestrians are no longer transparent at a distance, and trash on the water at the
   coast no longer flashes black.
 - **Triple buffering**, with double as an option (**Settings** > **Video** > **Buffering**).
 - **The USA disc** (`BCUS98119`).

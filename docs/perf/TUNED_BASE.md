@@ -258,7 +258,7 @@ puts the limit where it is with a film waiting (`CMD_BUF_FILM=1`). The buffers c
   `CULL_POOL`), the DLSS fixes for pedestrians and coast trash, frame limiter and camera fixes, performance profile r18, the USA disc (`BCUS98119`).
 - **Why `VIS_POOL_KB` and not our `CULL_POOL`:** both give the list of visible objects 1.5 MB. Theirs changes generated code, and their hashes for the
   USA disc were made with it. We have no USA disc to renew them. The memory comes from our `ps3_host_area()`, which `CMD_BUF_MB` uses too.
-- **Switched off:** `OBJ_MV` (object motion for DLSS), until it is tested here.
+- **On since the user played with it:** `OBJ_MV` (object motion for DLSS and FSR). It was off for the first tests.
 - **Kept from Restrike:** launcher, Setup, updates, add-on download, `NPUA80480`, `CMD_BUF_MB`, `FLIP_HAND`, the smooth roll, frame generation as an
   option (Tuned took it out because its picture is not right).
 - **The USA disc is a `[[version]]` of our manifest,** like the PlayStation Store version. It builds from the same source with `-DPORT_REGION=US`;
@@ -277,6 +277,7 @@ Played by script (Ryzen 7 5800X3D, RTX 4060, 1080p, DLAA, no limit, street route
 - `TIGHT_ROOM` does what `REC_TIGHT` did: 6 to 9 million records less promised per 600 frames, the spill zone was never needed.
 - Objects missing for one frame (`FLICK=1`): the same as before in the picture, no more than before in the shadows. `FLICK=1` turns the draw lists off, so speed and
   split frames cannot be measured in the same run.
-- `OBJ_MV=1`: 280 s in three runs (DLAA, DLSS Performance), no crash, no measurable cost, pictures clean. Still off: only this route was tried.
+- `OBJ_MV=1`: 280 s in three runs (DLAA, DLSS Performance), no crash, no measurable cost, pictures clean. Then 64 minutes played by the user (European, DLAA,
+  maximum settings): no crash, on by default at their word.
 - Icons: seen on the Controls page with the DualSense and the Xbox Series set. The large controller picture there stays the PS3 one.
 - Screenshots taken from outside are sometimes completely black, before and after the merge alike; the game's own probe (`[LUMA]`) saw no black picture.

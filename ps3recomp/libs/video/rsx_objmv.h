@@ -10,7 +10,7 @@
  *
  * The scene's programs place an object with c256..c259 (camera-relative) and project with c263..c266, or do both at once with
  * c263..c266. Either way one matrix per object; people's vertices come out of the SPU skinning, so they move as a whole here.
- * Draws of the picture lists (rsx_picdraw.h) never move and are not noted. OBJ_MV=1 on (off until it is proven safe: the first test, 2026-12-26, crashed), OBJ_MV_LOG=1 a line every 600 frames. */
+ * Draws of the picture lists (rsx_picdraw.h) never move and are not noted. OBJ_MV=1 on (the launcher sets it), OBJ_MV_LOG=1 a line every 600 frames. */
 typedef struct { u64 key; u32 slot; u8 batch, form; u16 pad; float m[12]; } OmNote;      /* m: three columns and the place; form 1: rows x, y, w of the whole matrix */
 typedef struct { OmNote* v[2]; u32 n[2], cap[2]; } OmList;
 #define OM_LISTS 64
