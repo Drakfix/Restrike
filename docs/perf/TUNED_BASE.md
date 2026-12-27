@@ -307,3 +307,5 @@ Seen on NPUA80480 with maximum settings; the cause is in every version since the
   was still loading the font: 3 of 25 starts. The European version asks much later, after its intro screens: none seen.
 - Now the notice waits for the next frame, the font is loaded once under a lock, and the message box is left for a missing font or 10 s without a frame.
 - The questions before saving and loading by hand (`SAVEDATA_NATIVE_UI`) are still Windows message boxes.
+- **Test:** 10 NPUA80480 starts up to the notice: 10 times inside the game, no message box; the first one asked before the first frame, which used to give the box.
+  Then one start of each version through the notice into the city, no crash.
