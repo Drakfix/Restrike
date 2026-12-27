@@ -594,6 +594,7 @@ volatile int g_ui_kbm_glyphs = -1;   /* -1 env, 0 controller, 1 auto, 2 keyboard
 volatile int g_ui_run_default = -1;  /* -1 env, 0 walk, 1 run without Shift -- cellPad.c */
 volatile int g_ui_pad_icons = -1;    /* local: -1 env, 0 automatic, 1 the game's own, 2.. a set -- rsx_padicons.h */
 volatile int g_ui_pad_cross = -1;    /* local: -1 env, 0 hide the black cross behind the HUD's four buttons, 1 keep it */
+extern volatile int g_ui_pad_swap;   /* cellPad.c: -1 env, 0 L1/R1 (original), 1 L2/R2 (triggers) */
 const char* rsx_pi_auto(void); const char* rsx_pi_mod(void);
 extern volatile int g_ui_mouse_native, g_ui_mouse_invert_y;   /* cellPad.c */
 volatile int g_ui_mouse_speed = 0;   /* 0 env, else px/s for a full stick -- cellPad.c */
@@ -652,6 +653,7 @@ static MItem s_mi[] = {
     { "PAD_ICONS",       "Controller Icons",   0, 9, { "auto", "original", "ds3", "ds4", "ds5", "x360", "xone", "xser", "swpro" },
                                                      { "Automatic", "Original (PS3)", "DualShock 3", "DualShock 4", "DualSense", "Xbox 360", "Xbox One", "Xbox Series", "Switch Pro" } },
     { "PAD_CROSS",       "Black Cross Behind Buttons", 0, 2, { "0", "1" }, { "Hidden", "Shown (original)" } },
+    { "PAD_SWAP_TRIGGERS", "Aim and Shoot",    0, 2, { "0", "1" }, { "L1 / R1 (original)", "L2 / R2 (triggers)" } },
     { "PAD_MOUSE_NATIVE", "Mouse Look",        0, 2, { "1", "0" }, { "Native", "Stick" } },
     { "PAD_MOUSE_SPEED", "Mouse Speed",        0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
     { "PAD_MOUSE_AIM_SPEED", "Aim Mouse Speed", 0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
@@ -757,6 +759,7 @@ static const char* mi_help(int i)
         { "KBM_GLYPHS",      "Which buttons the game's prompts show. Automatic follows what you used last." },
         { "PAD_ICONS",       "The look of the controller buttons. Automatic follows the controller in use. Drawn for this version, not official icons. Button mods (Mods tab) are prioritized." },
         { "PAD_CROSS",       "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons." },
+        { "PAD_SWAP_TRIGGERS", "Triggers aim and shoot; what they did moves to L1 and R1. The button pictures follow. Controller only." },
         { "PAD_MOUSE_NATIVE", "Native sends mouse movement directly to the camera. Stick uses the previous controls." },
         { "PAD_MOUSE_AIM_SPEED", "Mouse sensitivity while aiming." },
         { "PAD_MOUSE_INVERT_Y", "Move the mouse up to look down." },
@@ -829,6 +832,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "KBM_GLYPHS")) g_ui_kbm_glyphs = atoi(v);
     else if (!strcmp(m->key, "PAD_ICONS")) g_ui_pad_icons = m->cur;
     else if (!strcmp(m->key, "PAD_CROSS")) g_ui_pad_cross = atoi(v);
+    else if (!strcmp(m->key, "PAD_SWAP_TRIGGERS")) g_ui_pad_swap = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_NATIVE")) g_ui_mouse_native = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_SPEED")) g_ui_mouse_speed = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_AIM_SPEED")) g_ui_mouse_aim_speed = atoi(v);

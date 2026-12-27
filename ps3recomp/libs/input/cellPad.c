@@ -1061,6 +1061,48 @@ static void pad_route_port0(void)
 #endif
     }
 }
+
+/* Swap L1/L2 and R1/R2 for connected controllers so triggers aim and shoot (PAD_SWAP_TRIGGERS, default 0). */
+volatile int g_ui_pad_swap = -1;   /* settings menu (rsx_ui_overlay.c), -1 = not set there */
+static int pad_swap_triggers_on(void)
+{
+    static int env = -2, prev = -1;
+    if (env == -2) {
+        const char* e = getenv("PAD_SWAP_TRIGGERS");
+        env = (e && *e) ? (*e != '0') : 0;
+    }
+    const int on = g_ui_pad_swap >= 0 ? (g_ui_pad_swap != 0) : env;
+    if (prev < 0) {
+        prev = on;
+        if (on) fprintf(stderr, "[cellPad] triggers aim and shoot: on\n");
+    } else if (on != prev) {
+        prev = on;
+        fprintf(stderr, "[cellPad] triggers aim and shoot: %s\n", on ? "on" : "off");
+    }
+    return on;
+}
+
+static void pad_swap_triggers(void)
+{
+    if (!pad_swap_triggers_on()) return;
+    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
+        PadHostState* h = &s_host_state[i];
+        if (!h->connected) continue;
+        u16 b = h->buttons;
+        const int l1 = (b & CELL_PAD_CTRL_L1) != 0;
+        const int l2 = (b & CELL_PAD_CTRL_L2) != 0;
+        const int r1 = (b & CELL_PAD_CTRL_R1) != 0;
+        const int r2 = (b & CELL_PAD_CTRL_R2) != 0;
+        b &= (u16)~(CELL_PAD_CTRL_L1 | CELL_PAD_CTRL_L2 | CELL_PAD_CTRL_R1 | CELL_PAD_CTRL_R2);
+        if (l2) b |= CELL_PAD_CTRL_L1;
+        if (l1) b |= CELL_PAD_CTRL_L2;
+        if (r2) b |= CELL_PAD_CTRL_R1;
+        if (r1) b |= CELL_PAD_CTRL_R2;
+        h->buttons = b;
+        u8 t = h->press_l1; h->press_l1 = h->trigger_l2; h->trigger_l2 = t;
+        t = h->press_r1;    h->press_r1 = h->trigger_r2; h->trigger_r2 = t;
+    }
+}
 #endif
 
 /* ---------------------------------------------------------------------------
@@ -1269,6 +1311,7 @@ static void pad_poll_backend_do(void)
     pad_merge_sdl3();   /* PlayStation / Steam controllers into the ports XInput left empty */
 #endif
     pad_route_port0();
+    pad_swap_triggers();
 #elif PAD_BACKEND_SDL2
     pad_poll_sdl2();
 #endif

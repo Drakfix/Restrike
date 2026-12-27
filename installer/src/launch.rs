@@ -530,6 +530,14 @@ const CONTROLS: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "PAD_SWAP_TRIGGERS",
+        label: "Aim and Shoot",
+        hint: "Triggers aim and shoot; what they did moves to L1 and R1. The button pictures follow. Controller only.",
+        vals: &["0", "1"],
+        names: &["L1 / R1 (original)", "L2 / R2 (triggers)"],
+        fallback: 0,
+    },
+    Row {
         key: "PAD_MOUSE_NATIVE",
         label: "Mouse Look",
         hint: "Native sends mouse movement directly to the camera. Stick uses the previous controls.",
@@ -740,6 +748,7 @@ const INI_ORDER: &[&str] = &[
     "KBM_GLYPHS",
     "PAD_ICONS",
     "PAD_CROSS",
+    "PAD_SWAP_TRIGGERS",
     "PAD_MOUSE_NATIVE",
     "PAD_MOUSE_SPEED",
     "PAD_MOUSE_AIM_SPEED",

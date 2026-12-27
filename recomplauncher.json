@@ -374,6 +374,17 @@
       "defaults": { "PAD_CROSS": "0" }
     },
     {
+      "id": "pad_swap_triggers",
+      "label": "Aim and Shoot",
+      "group": "Controls",
+      "help": "Triggers aim and shoot; what they did moves to L1 and R1. The button pictures follow. Controller only.",
+      "choices": [
+        { "label": "L1 / R1 (original)", "set": { "PAD_SWAP_TRIGGERS": "0" } },
+        { "label": "L2 / R2 (triggers)", "set": { "PAD_SWAP_TRIGGERS": "1" } }
+      ],
+      "defaults": { "PAD_SWAP_TRIGGERS": "0" }
+    },
+    {
       "id": "pad_mouse_native",
       "label": "Mouse Look",
       "group": "Controls",
