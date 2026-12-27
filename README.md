@@ -95,8 +95,7 @@ This part is dombom645's work and mostly their own description. The numbers come
   are not official icons: dombom645 drew them in the style of the game.
 - **A better picture with DLSS and DLAA:** pedestrians are no longer transparent at a distance, and trash on the water at the
   coast no longer flashes black.
-- **Triple buffering**, with double as an option (**Settings** > **Video** > **Buffering**). With VSync off, two buffers gave
-  us completely black screenshots.
+- **Triple buffering**, with double as an option (**Settings** > **Video** > **Buffering**).
 - **The USA disc** (`BCUS98119`).
 - **Much higher frame rates.** On the test PC (8-core CPU, mid-range RTX card, 1080p) the busy plaza at the
   start went from 38.5 fps in the original to about 155 fps. Other PCs will see other numbers.

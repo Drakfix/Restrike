@@ -265,3 +265,18 @@ puts the limit where it is with a film waiting (`CMD_BUF_FILM=1`). The buffers c
   the lifted code keeps the European names (`region_us.py`). New addresses in our own files go in `PGM()` and into `region_us_addr.h`.
 - **Checked without a USA disc:** its SPU steps give the same files as the European ones on a European program whose SPU part was moved to the place it
   has on the disc. No USA disc has been built or played with Restrike.
+
+Played by script (Ryzen 7 5800X3D, RTX 4060, 1080p, DLAA, no limit, street route of 40 s, two runs each; Restrike 8845c9a against the merge):
+
+| | Restrike before | With this merge |
+|---|---|---|
+| European, maximum settings (3x) | 137, 139 fps | 134, 136 fps |
+| European, default settings | 169, 168 fps | 173, 167 fps |
+| USA PlayStation Store, maximum / default (one run each) | not measured | 130 / 155 fps |
+
+- `TIGHT_ROOM` does what `REC_TIGHT` did: 6 to 9 million records less promised per 600 frames, the spill zone was never needed.
+- Objects missing for one frame (`FLICK=1`): the same as before in the picture, no more than before in the shadows. `FLICK=1` turns the draw lists off, so speed and
+  split frames cannot be measured in the same run.
+- `OBJ_MV=1`: 280 s in three runs (DLAA, DLSS Performance), no crash, no measurable cost, pictures clean. Still off: only this route was tried.
+- Icons: seen on the Controls page with the DualSense and the Xbox Series set. The large controller picture there stays the PS3 one.
+- Screenshots taken from outside are sometimes completely black, before and after the merge alike; the game's own probe (`[LUMA]`) saw no black picture.
