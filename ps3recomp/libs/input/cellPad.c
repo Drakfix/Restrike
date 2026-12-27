@@ -353,14 +353,14 @@ static float pad_camera_dt(void)
     return dt.f;
 }
 
-void ps3_pad_mouse_camera(u32 out)
+void ps3_pad_mouse_camera(u32 out_x, u32 out_y)
 {
     if (!s_look.moving || !g_pad_mouse_captured || s_pad_kbm_map_active) return;
     union { float f; u32 u; } x, y;
     x.f = s_look.x;
     y.f = s_look.y;
-    vm_write32(out, x.u);
-    vm_write32(out + 4, y.u);
+    vm_write32(out_x, x.u);
+    vm_write32(out_y, y.u);
 }
 
 void ps3_pad_mouse_inject(u32 ctrl)
@@ -2687,7 +2687,7 @@ s32 cellPadClearBuf(u32 port_no)
 
 #ifndef _WIN32
 void ps3_pad_mouse_inject(u32 ctrl) { (void)ctrl; }   /* v151: KBM is Windows-only */
-void ps3_pad_mouse_camera(u32 out) { (void)out; }
+void ps3_pad_mouse_camera(u32 out_x, u32 out_y) { (void)out_x; (void)out_y; }
 void ps3_pad_rstick_read(u32 site, u32 which, u32 kind) { (void)site; (void)which; (void)kind; }   /* v236 */
 void ps3_pad_mouse_cam_spring(u32 cam) { (void)cam; }
 int  ps3_pad_mouse_raw_turn(void) { return 0; }
