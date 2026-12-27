@@ -2,7 +2,7 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Unreleased
+## 1.2.1
 
 - **Cutscenes are no longer skipped in the USA versions.** The game often gave up on a cutscene before it could start, and
   went on as if it had ended. Tested with the PlayStation Store version. The USA disc has the same fix, not tested yet.
