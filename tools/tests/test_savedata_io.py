@@ -549,6 +549,19 @@ int main(int argc, char** argv)
     }
 #endif
 
+    /* 4. Issue #9 regression: savedata_host_str must not double-translate when
+     *    vm_base is mapped below 4 GB. */
+    {
+        uint8_t* saved_vm = vm_base;
+        vm_base = (uint8_t*)(uintptr_t)0x20000000ull;
+        const char* guest_ea = (const char*)(uintptr_t)0x007E1234ull;
+        const char* once = savedata_host_str(guest_ea);
+        const char* twice = savedata_host_str(once);
+        assert(once == (const char*)(uintptr_t)0x207E1234ull);
+        assert(twice == once);
+        vm_base = saved_vm;
+    }
+
     free(vm_base);
     printf("ALL CELLSAVEDATA TESTS OK\n");
     return 0;

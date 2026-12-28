@@ -119,11 +119,16 @@ static void build_save_path(char* buf, size_t buf_size, const char* dirName)
 
 /* The generic HLE adapter passes PPC register values raw, so string args
  * arrive as GUEST addresses (< 4GB). Translate to a host pointer once at
- * the entry point; the internal helpers all expect host char*. */
+ * the entry point; the internal helpers all expect host char*.
+ * Guard against double-translation when vm_base itself is mapped below 4GB. */
 static const char* savedata_host_str(const char* p)
 {
     uintptr_t v = (uintptr_t)p;
-    if (v && v < 0x100000000ull)
+    uintptr_t base = (uintptr_t)vm_base;
+    if (!v) return p;
+    if (base && v >= base && v < base + 0x100000000ull)
+        return p;
+    if (v < 0x100000000ull)
         return (const char*)(vm_base + (uint32_t)v);
     return p;
 }
@@ -1439,9 +1444,9 @@ s32 cellSaveDataAutoSave2(u32 version, const char* dirName,
                            CellSaveDataFileCallback funcFile,
                            u32 container, void* userdata)
 {
-    dirName = savedata_host_str(dirName);
+    const char* host_dir = savedata_host_str(dirName);
     printf("[cellSaveData] AutoSave2(version=%u, dir='%s')\n",
-           version, dirName ? dirName : "<null>");
+           version, host_dir ? host_dir : "<null>");
 
     /* Delegate to the non-_2 entry, which marshals. This used to call
      * savedata_execute(), which invokes funcStat as a HOST function pointer
