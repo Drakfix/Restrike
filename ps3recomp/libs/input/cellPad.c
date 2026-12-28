@@ -404,10 +404,13 @@ void ps3_pad_mouse_inject(u32 ctrl)
     const int captured = motion.captured;
     pad_mouse_lstick(ctrl, dx, dy, dt, captured);
     if (s_native && captured) {
-        float cam_dt = (dx || dy) ? pad_camera_dt() : 0.0f;
-        if (cam_dt > 0.0f && cam_dt < 0.004f) cam_dt = 0.004f;
-        s_look = mouse_look_frame(s_look.moving, dx, dy, cam_dt, s_speed, s_inv);
-        s_look_aim = mouse_look_frame(s_look_aim.moving, dx, dy, cam_dt, s_aim_speed, s_inv);
+        /* ps3_pad_mouse_inject accumulates dx/dy over host_dt while the camera integrates
+         * s_look * cam_dt across (host_dt / cam_dt) ticks, so dividing by host_dt makes the
+         * total turn equal dx / speed at any frame rate (only gated on cam_dt > 0 when unpaused). */
+        const float cam_dt = (dx || dy) ? pad_camera_dt() : 0.0f;
+        const float look_dt = (cam_dt > 0.0f && cam_dt <= 1.0f) ? (float)dt : 0.0f;
+        s_look = mouse_look_frame(s_look.moving, dx, dy, look_dt, s_speed, s_inv);
+        s_look_aim = mouse_look_frame(s_look_aim.moving, dx, dy, look_dt, s_aim_speed, s_inv);
         if (s_look.moving) {
             s_mouse_active_ms = GetTickCount64();
             if (s_max_set) {
