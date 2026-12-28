@@ -11,6 +11,7 @@
  * The replacement is larger than the size the game knows, so it needs its smaller levels, and the game's own sampler settings for
  * these pictures read level 0 only: pi_samp gives draws that use one a sampler with all levels (key mip = 3 in samp_table_get). */
 #define PI_SETS 7
+#define PI_MAX_SETS (PI_SETS * 2)   /* 7 normal sets + 7 swapped-trigger (_t) sets */
 #define PI_PICS 32
 #define PI_FILE 20    /* pictures in the file */
 #define PI_CROSS 19   /* the black cross behind the HUD's four buttons, ours is empty; setting PAD_CROSS (0 hidden, 1 shown) */
@@ -20,7 +21,7 @@
 typedef struct { u32 w, h, csum, W, H, nlev; u64 fnv; u32 lofs[PI_LEV]; } PiPic;
 static PiPic s_pi_pic[PI_PICS]; static int s_pi_npic = 0;
 static u16 s_pi_cell[32][4]; static int s_pi_ncell = 0;
-static struct { char name[9]; u32 at, zlen, len; u8* volatile px; volatile LONG busy; int rest; } s_pi_set[PI_SETS]; static int s_pi_nset = 0;
+static struct { char name[9]; u32 at, zlen, len; u8* volatile px; volatile LONG busy; int rest; } s_pi_set[PI_MAX_SETS]; static int s_pi_nset = 0;
 static u8* s_pi_file = NULL;
 static u8* volatile s_pi_guest = NULL;   /* the game's icon font picture, kept from its first upload */
 static int s_pi_state = 0;            /* 0 not looked for yet, 1 there, -1 not there */
@@ -29,6 +30,7 @@ static int s_pi_noglow = 0;           /* a mod replaces the L1 / R1 / L2 plates 
 extern volatile int g_ui_pad_icons;   /* rsx_ui_overlay.c: -1 env, 0 automatic, 1 original, 2.. = set + 2 */
 static int s_pi_cross = 0;            /* 1 = leave the game's cross: the player wants it, or a mod draws the four buttons */
 extern volatile int g_ui_pad_cross;   /* rsx_ui_overlay.c: -1 env, 0 hidden, 1 shown */
+extern volatile int g_ui_pad_swap;    /* cellPad.c: -1 env, 0 normal, 1 swapped triggers */
 extern volatile int g_input_pad_kind; /* cellPad.c: 0 not known, else set + 1 */
 extern int stbi_zlib_decode_buffer(char* obuffer, int olen, const char* ibuffer, int ilen);   /* libs/codec */
 
@@ -43,7 +45,7 @@ static void pi_load(void)
     if (!f) { fprintf(stderr, "[PADICONS] no assets\\pad_icons.bin -> the game's own button pictures%c", 10); return; }
     if (len < 20u || memcmp(f, "IFPADIC4", 8)) goto bad;
     memcpy(h, f + 8, 12);
-    if (h[0] > PI_SETS || h[1] != PI_FILE || h[2] > 32u || len < 20u + h[1] * 32u + h[2] * 8u + h[0] * 20u) goto bad;
+    if (h[0] > PI_MAX_SETS || h[1] != PI_FILE || h[2] > 32u || len < 20u + h[1] * 32u + h[2] * 8u + h[0] * 20u) goto bad;
     u32 o = 20, tot = 0;
     for (u32 i = 0; i < h[1]; i++, o += 32) { PiPic* p = &s_pi_pic[i]; memcpy(&p->w, f + o, 24); memcpy(&p->fnv, f + o + 24, 8);
         if (!p->w || !p->h || p->W > 4096u || p->H > 4096u || p->W < p->w || p->H < p->h || !p->nlev || p->nlev > PI_LEV || ((p->W >> (p->nlev - 1)) & 3u) || ((p->H >> (p->nlev - 1)) & 3u)) goto bad;
@@ -57,7 +59,7 @@ bad:
     fprintf(stderr, "[PADICONS] assets\\pad_icons.bin is damaged -> the game's own button pictures%c", 10); free(s_pi_file); s_pi_file = NULL;
 }
 static DWORD WINAPI pi_thread(LPVOID a);
-static int pi_set_by_name(const char* v) { for (int i = 0; i < s_pi_nset; i++) if (!_stricmp(v, s_pi_set[i].name)) return i; return -1; }
+static int pi_set_by_name(const char* v) { const int n = s_pi_nset < PI_SETS ? s_pi_nset : PI_SETS; for (int i = 0; i < n; i++) if (!_stricmp(v, s_pi_set[i].name)) return i; return -1; }
 /* once per frame, before its first texture */
 static void pi_frame(void)
 {
@@ -65,8 +67,17 @@ static void pi_frame(void)
     if (s_pi_state < 0) return;
     static int env = -2;
     if (env == -2) { const char* e = getenv("PAD_ICONS"); env = !e || !*e || !_stricmp(e, "auto") ? 0 : pi_set_by_name(e) >= 0 ? pi_set_by_name(e) + 2 : 1; }
+    static int senv = -1;
+    if (senv < 0) { const char* e = getenv("PAD_SWAP_TRIGGERS"); senv = e && *e && *e != '0'; }
     const int c = g_ui_pad_icons >= 0 ? g_ui_pad_icons : env, k = g_input_pad_kind;
-    const int want = c == 0 ? (k > 0 && k <= s_pi_nset ? k - 1 : -1) : c - 2 < s_pi_nset ? c - 2 : -1;
+    const int swap = g_ui_pad_swap >= 0 ? (g_ui_pad_swap != 0) : senv;
+    const int nbase = s_pi_nset < PI_SETS ? s_pi_nset : PI_SETS;
+    const int base = c == 0 ? (k > 0 && k <= nbase ? k - 1 : -1) : (c >= 2 && c - 2 < nbase) ? c - 2 : -1;
+    int want = base;
+    if (swap) {
+        if (s_pi_nset >= PI_SETS * 2) want = (base >= 0 ? base : 0) + PI_SETS;   /* Original (PS3) or unknown -> ds3_t */
+        else { static int warned = 0; if (!warned) { warned = 1; fprintf(stderr, "[PADICONS] no pictures for swapped triggers in assets\\pad_icons.bin%c", 10); } }
+    }
     int show = want < 0 ? -1 : s_pi_show;
     if (want >= 0) {
         if (s_pi_set[want].px) show = want;
@@ -194,7 +205,7 @@ static int pi_ix(u32 off)   /* which of our pictures is at this place, index + 1
 const char* rsx_pi_auto(void)
 {
     static const char* const nm[PI_SETS] = { "DualShock 3", "DualShock 4", "DualSense", "Xbox 360", "Xbox One", "Xbox Series", "Switch Pro" };
-    const int k = g_input_pad_kind; return s_pi_state > 0 && k > 0 && k <= s_pi_nset ? nm[k - 1] : NULL;
+    const int k = g_input_pad_kind; return s_pi_state > 0 && k > 0 && k <= PI_SETS && k <= s_pi_nset ? nm[k - 1] : NULL;
 }
 const char* rsx_pi_mod(void)   /* a mod that is on and replaces one of the button pictures */
 {
