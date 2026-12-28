@@ -2,6 +2,18 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.2.4
+
+- **AMD FSR 3 looks better:** less grain while the camera turns, and people keep clean outlines while they move. Tested on
+  an NVIDIA RTX 4060 only; if it looks wrong on your AMD or Intel card, please report it.
+- **Anti-Aliasing works:** FXAA and SMAA now change the picture as soon as you choose them in the game.
+- **DLSS and FSR settings from versions before 1.2.2** are carried over instead of being switched off.
+- **Swapped trigger buttons:** the matching button pictures now also arrive with an update, not only with a new install.
+- **Smoother minimap:** it no longer turns in steps in some camera directions (fix by dombom645).
+- **Less graphics card work at high resolutions:** a check that copied the whole picture every ninth frame now copies only a
+  few lines of it (fix by dombom645).
+- **Autosaves** get the right name on every PC, and **PCs with 24 CPU threads** use the right thread setup again.
+
 ## 1.2.3
 
 - **Aim and Shoot with triggers:** swap L1/R1 with L2/R2 (**Aim and Shoot** under Settings > Controls) with matching
