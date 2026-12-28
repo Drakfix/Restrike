@@ -418,11 +418,12 @@ void ps3_pad_mouse_inject(u32 ctrl)
             }
             /* Also populate the right-stick direction floats when no controller stick is active,
              * so tutorial prompts ("look up and to the left") and scripts that read ctrl+0x10/+0x14
-             * outside the two camera hooks still see mouse movement. */
+             * outside the two camera hooks still see mouse movement. Keep this gentle (capped at 0.65)
+             * so scripted tutorials can't overshoot; normal & aim cameras use uncapped s_look/s_look_aim. */
             if (!s_right_stick) {
-                float sx = s_look.x, sy = s_look.y;
+                float sx = s_look.x * 0.5f, sy = s_look.y * 0.5f;
                 const float sm = sqrtf(sx * sx + sy * sy);
-                if (sm > 1.0f) { sx /= sm; sy /= sm; }
+                if (sm > 0.65f) { sx *= 0.65f / sm; sy *= 0.65f / sm; }
                 union { float f; u32 u; } ux, uy;
                 ux.f = sx; uy.f = sy;
                 vm_write32(ctrl + 0x10, ux.u);
