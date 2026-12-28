@@ -367,7 +367,7 @@ void ps3_pad_mouse_camera(u32 out_x, u32 out_y, int aim)
 void ps3_pad_mouse_inject(u32 ctrl)
 {
     if (!pad_kbm_on() || !pad_mouse_direct() || !ctrl || vm_read32(ctrl + 0x20) != 0) return;
-    static int native_default = -1, invert_default;
+    static int native_default = -1, invert_default, s_max_set = 0;
     static float default_speed, default_aim_speed, s_max = 8.0f;
     if (native_default < 0) {
         native_default = pad_envi("PAD_MOUSE_NATIVE", 1);
@@ -376,10 +376,10 @@ void ps3_pad_mouse_inject(u32 ctrl)
         default_speed = e ? (float)atof(e) : 450.0f;
         if (default_speed < 10.0f) default_speed = 10.0f;
         e = getenv("PAD_MOUSE_AIM_SPEED");
-        default_aim_speed = e ? (float)atof(e) : 325.0f;
+        default_aim_speed = e ? (float)atof(e) : 650.0f;
         if (default_aim_speed < 10.0f) default_aim_speed = 10.0f;
         e = getenv("PAD_MOUSE_MAX");
-        if (e) s_max = (float)atof(e);
+        if (e && *e) { s_max = (float)atof(e); s_max_set = 1; }
         if (s_max < 1.0f) s_max = 1.0f;
     }
     extern volatile int g_ui_mouse_speed, g_ui_mouse_aim_speed;
@@ -409,10 +409,25 @@ void ps3_pad_mouse_inject(u32 ctrl)
         s_look = mouse_look_frame(s_look.moving, dx, dy, cam_dt, s_speed, s_inv);
         s_look_aim = mouse_look_frame(s_look_aim.moving, dx, dy, cam_dt, s_aim_speed, s_inv);
         if (s_look.moving) {
-            const float m = sqrtf(s_look.x * s_look.x + s_look.y * s_look.y);
-            if (m > s_max) { s_look.x *= s_max / m; s_look.y *= s_max / m; }
-            const float ma = sqrtf(s_look_aim.x * s_look_aim.x + s_look_aim.y * s_look_aim.y);
-            if (ma > s_max) { s_look_aim.x *= s_max / ma; s_look_aim.y *= s_max / ma; }
+            s_mouse_active_ms = GetTickCount64();
+            if (s_max_set) {
+                const float m = sqrtf(s_look.x * s_look.x + s_look.y * s_look.y);
+                if (m > s_max) { s_look.x *= s_max / m; s_look.y *= s_max / m; }
+                const float ma = sqrtf(s_look_aim.x * s_look_aim.x + s_look_aim.y * s_look_aim.y);
+                if (ma > s_max) { s_look_aim.x *= s_max / ma; s_look_aim.y *= s_max / ma; }
+            }
+            /* Also populate the right-stick direction floats when no controller stick is active,
+             * so tutorial prompts ("look up and to the left") and scripts that read ctrl+0x10/+0x14
+             * outside the two camera hooks still see mouse movement. */
+            if (!s_right_stick) {
+                float sx = s_look.x, sy = s_look.y;
+                const float sm = sqrtf(sx * sx + sy * sy);
+                if (sm > 1.0f) { sx /= sm; sy /= sm; }
+                union { float f; u32 u; } ux, uy;
+                ux.f = sx; uy.f = sy;
+                vm_write32(ctrl + 0x10, ux.u);
+                vm_write32(ctrl + 0x14, uy.u);
+            }
             /* Wake the manual camera branch even for one count. The two
              * magnitude fields gate input. Direction comes from the hook. */
             vm_write32(ctrl + 0x18, 0x3F800000u);
@@ -465,7 +480,7 @@ void ps3_pad_mouse_inject(u32 ctrl)
  * Controller stick unchanged. PAD_MOUSE_RAWTURN=0 = off. */
 int ps3_pad_mouse_raw_turn(void)
 {
-    if (s_native) return s_look.moving || (s_look.stopping && !s_right_stick);
+    if (s_native) return s_look.moving || (!s_right_stick && (s_look.stopping || (GetTickCount64() - s_mouse_active_ms) < 80));
     static int on = -1;
     if (on < 0) { on = pad_envi("PAD_MOUSE_RAWTURN", 1);
                   printf("[cellPad] v153 mouse raw turn (no turn acceleration / axis snap): %s\n", on ? "ON" : "off"); fflush(stdout); }
@@ -568,7 +583,7 @@ static void pad_poll_kbm(int merge)
     static float s_mx = 0.0f, s_my = 0.0f;
     static int s_sens = -1, s_inv = 0, s_dz = 0, s_walk = 0, s_run_default = 0;
     if (s_sens < 0) { s_sens = pad_envi("PAD_MOUSE_SENS", 6); s_inv = pad_envi("PAD_MOUSE_INVERT_Y", 0);
-                      s_dz = pad_envi("PAD_MOUSE_DZ", 22); s_walk = pad_envi("PAD_KBM_WALK", 64);
+                      s_dz = pad_envi("PAD_MOUSE_DZ", 22); s_walk = pad_envi("PAD_KBM_WALK", 84);
                       s_run_default = pad_envi("PAD_RUN_DEFAULT", 0) != 0; }
     { extern volatile int g_ui_run_default; if (g_ui_run_default >= 0) s_run_default = g_ui_run_default; }   /* settings menu */
     const int focused = pad_host_window_focused();

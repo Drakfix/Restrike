@@ -658,8 +658,10 @@ static MItem s_mi[] = {
     { "PAD_CROSS",       "Black Cross Behind Buttons", 0, 2, { "0", "1" }, { "Hidden", "Shown (original)" } },
     { "PAD_SWAP_TRIGGERS", "Aim and Shoot",    0, 2, { "0", "1" }, { "L1 / R1 (original)", "L2 / R2 (triggers)" } },
     { "PAD_MOUSE_NATIVE", "Mouse Look",        0, 2, { "1", "0" }, { "Native", "Stick" } },
-    { "PAD_MOUSE_SPEED", "Mouse Speed",        0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
-    { "PAD_MOUSE_AIM_SPEED", "Aim Mouse Speed", 0, 5, { "900", "650", "450", "325", "225" }, { "1 (Slow)", "2", "3", "4", "5 (Fast)" } },
+    { "PAD_MOUSE_SPEED", "Mouse Speed",        0, 11, { "3600", "2800", "2200", "1600", "1200", "900", "650", "450", "325", "225", "150" },
+                                                      { "1 (Very Slow)", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11 (Fast)" } },
+    { "PAD_MOUSE_AIM_SPEED", "Aim Mouse Speed", 0, 11, { "3600", "2800", "2200", "1600", "1200", "900", "650", "450", "325", "225", "150" },
+                                                       { "1 (Very Slow)", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11 (Fast)" } },
     { "PAD_MOUSE_INVERT_Y", "Invert Mouse Y",   0, 2, { "0", "1" }, { "Off", "On" } },
     { "PAD_RUN_DEFAULT", "Default Movement (Keyboard)", 0, 2, { "0", "1" }, { "Walk (Shift: Run)", "Run (Shift: Walk)" } },
     /* local: controller sticks (cellPad.c): the port's extra dead zone, the game's own dead zone per stick, camera turn acceleration */
@@ -899,8 +901,8 @@ static void menu_save(void)
 static int mi_default(int i)   /* the built-in default's index */
 {
     const char* k = s_mi[i].key;
-    if (!strcmp(k, "PAD_MOUSE_SPEED")) return 2;
-    if (!strcmp(k, "PAD_MOUSE_AIM_SPEED")) return 3;
+    if (!strcmp(k, "PAD_MOUSE_SPEED")) return 7;
+    if (!strcmp(k, "PAD_MOUSE_AIM_SPEED")) return 6;
     if (!strcmp(k, "FULLSCREEN")) return 1;   /* local: fullscreen by default */
     if (!strcmp(k, "PAD_DZ_RIGHT") || !strcmp(k, "PAD_DZ_LEFT")) return 7;   /* 35 %, the game's own */
     if (!strcmp(k, "LOD_CLASS_SCALE")) return 2;   /* 1.5x, as the launcher sets it */

@@ -511,11 +511,17 @@
       "group": "Controls",
       "help": "How fast the camera follows the mouse.",
       "choices": [
-        { "label": "1 (Slow)", "set": { "PAD_MOUSE_SPEED": "900" } },
-        { "label": "2", "set": { "PAD_MOUSE_SPEED": "650" } },
-        { "label": "3", "set": { "PAD_MOUSE_SPEED": "450" } },
-        { "label": "4", "set": { "PAD_MOUSE_SPEED": "325" } },
-        { "label": "5 (Fast)", "set": { "PAD_MOUSE_SPEED": "225" } }
+        { "label": "1 (Very Slow)", "set": { "PAD_MOUSE_SPEED": "3600" } },
+        { "label": "2", "set": { "PAD_MOUSE_SPEED": "2800" } },
+        { "label": "3", "set": { "PAD_MOUSE_SPEED": "2200" } },
+        { "label": "4", "set": { "PAD_MOUSE_SPEED": "1600" } },
+        { "label": "5", "set": { "PAD_MOUSE_SPEED": "1200" } },
+        { "label": "6", "set": { "PAD_MOUSE_SPEED": "900" } },
+        { "label": "7", "set": { "PAD_MOUSE_SPEED": "650" } },
+        { "label": "8", "set": { "PAD_MOUSE_SPEED": "450" } },
+        { "label": "9", "set": { "PAD_MOUSE_SPEED": "325" } },
+        { "label": "10", "set": { "PAD_MOUSE_SPEED": "225" } },
+        { "label": "11 (Fast)", "set": { "PAD_MOUSE_SPEED": "150" } }
       ],
       "defaults": { "PAD_MOUSE_SPEED": "450" }
     },
@@ -525,13 +531,19 @@
       "group": "Controls",
       "help": "Mouse sensitivity while aiming.",
       "choices": [
-        { "label": "1 (Slow)", "set": { "PAD_MOUSE_AIM_SPEED": "900" } },
-        { "label": "2", "set": { "PAD_MOUSE_AIM_SPEED": "650" } },
-        { "label": "3", "set": { "PAD_MOUSE_AIM_SPEED": "450" } },
-        { "label": "4", "set": { "PAD_MOUSE_AIM_SPEED": "325" } },
-        { "label": "5 (Fast)", "set": { "PAD_MOUSE_AIM_SPEED": "225" } }
+        { "label": "1 (Very Slow)", "set": { "PAD_MOUSE_AIM_SPEED": "3600" } },
+        { "label": "2", "set": { "PAD_MOUSE_AIM_SPEED": "2800" } },
+        { "label": "3", "set": { "PAD_MOUSE_AIM_SPEED": "2200" } },
+        { "label": "4", "set": { "PAD_MOUSE_AIM_SPEED": "1600" } },
+        { "label": "5", "set": { "PAD_MOUSE_AIM_SPEED": "1200" } },
+        { "label": "6", "set": { "PAD_MOUSE_AIM_SPEED": "900" } },
+        { "label": "7", "set": { "PAD_MOUSE_AIM_SPEED": "650" } },
+        { "label": "8", "set": { "PAD_MOUSE_AIM_SPEED": "450" } },
+        { "label": "9", "set": { "PAD_MOUSE_AIM_SPEED": "325" } },
+        { "label": "10", "set": { "PAD_MOUSE_AIM_SPEED": "225" } },
+        { "label": "11 (Fast)", "set": { "PAD_MOUSE_AIM_SPEED": "150" } }
       ],
-      "defaults": { "PAD_MOUSE_AIM_SPEED": "325" }
+      "defaults": { "PAD_MOUSE_AIM_SPEED": "650" }
     },
     {
       "id": "pad_mouse_invert_y",
