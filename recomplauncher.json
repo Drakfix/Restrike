@@ -340,6 +340,19 @@
       "defaults": { "SHADOW_DIST": "1" }
     },
     {
+      "id": "ambient_occ",
+      "label": "Ambient Occlusion",
+      "group": "Graphics",
+      "help": "Soft shade in corners and where things touch. High is finest and costs the most graphics card time.",
+      "choices": [
+        { "label": "Off (original)", "set": { "AMBIENT_OCC": "off" } },
+        { "label": "Low", "set": { "AMBIENT_OCC": "low" } },
+        { "label": "Medium", "set": { "AMBIENT_OCC": "medium" } },
+        { "label": "High", "set": { "AMBIENT_OCC": "high" } }
+      ],
+      "defaults": { "AMBIENT_OCC": "off" }
+    },
+    {
       "id": "dist_blur",
       "label": "Distance Blur",
       "group": "Graphics",

@@ -673,6 +673,7 @@ static MItem s_mi[] = {
     { "SHADOWS",         "Shadows",            0, 2, { "1", "0" }, { "On", "Off" } },
     { "SHADOW_RES",      "Shadow Quality",     0, 3, { "1024", "2048", "4096" }, { "Original", "High", "Very High" } },
     { "SHADOW_DIST",     "Shadow Distance",    0, 4, { "1", "1.5", "2", "3" }, { "Original", "1.5x", "2x", "3x" } },
+    { "AMBIENT_OCC",     "Ambient Occlusion",  0, 4, { "off", "low", "medium", "high" }, { "Off (original)", "Low", "Medium", "High" } },
     { "DIST_BLUR",       "Distance Blur",      0, 3, { "game", "nohaze", "off" }, { "Original", "No Haze", "Off" } },
     { "TEX_ANISO",       "Texture Filtering",  0, 5, { "-1", "0", "4", "8", "16" }, { "Game Default", "Bilinear", "4x Anisotropic", "8x Anisotropic", "16x Anisotropic" } },
     { "TEX_MIPS",        "Mipmaps",            0, 2, { "1", "0" }, { "On", "Off" } },
@@ -722,7 +723,7 @@ static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
 static int mi_live_gfx(const char* k)   /* the graphics settings rsx_gfxset.h switches while the game runs */
 {
-    static const char* const g[] = { "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "DIST_BLUR", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
+    static const char* const g[] = { "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "DIST_BLUR", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
     for (int i = 0; i < (int)(sizeof g / sizeof g[0]); i++) if (!strcmp(k, g[i])) return 1;
     return 0;
 }
@@ -774,6 +775,7 @@ static const char* mi_help(int i)
         { "SHADOWS",         "Off puts everything in full light. Only for comparing or very weak GPUs." },
         { "SHADOW_RES",      "Finer shadows: thin things like power lines keep theirs. Costs GPU time." },
         { "SHADOW_DIST",     "Sharper shadows reach further out. The nearer ones get coarser by the same factor, so raise Shadow Quality too. Costs CPU time." },
+        { "AMBIENT_OCC",     "Soft shade in corners and where things touch. High is finest and costs the most graphics card time." },
         { "DIST_BLUR",       "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too." },
         { "TEX_ANISO",       "Sharper ground and walls seen at a flat angle." },
         { "TEX_MIPS",        "Off = distant surfaces shimmer. Only for comparing." },

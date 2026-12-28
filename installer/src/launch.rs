@@ -365,6 +365,14 @@ const QUALITY: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "AMBIENT_OCC",
+        label: "Ambient Occlusion",
+        hint: "Soft shade in corners and where things touch. High is finest and costs the most graphics card time.",
+        vals: &["off", "low", "medium", "high"],
+        names: &["Off (original)", "Low", "Medium", "High"],
+        fallback: 0,
+    },
+    Row {
         key: "DIST_BLUR",
         label: "Distance Blur",
         hint: "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too.",
@@ -757,6 +765,7 @@ const INI_ORDER: &[&str] = &[
     "SHADOWS",
     "SHADOW_RES",
     "SHADOW_DIST",
+    "AMBIENT_OCC",
     "DIST_BLUR",
     "TEX_ANISO",
     "TEX_MIPS",

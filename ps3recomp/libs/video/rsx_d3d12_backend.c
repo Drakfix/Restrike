@@ -9021,6 +9021,7 @@ static __declspec(noinline) int pi_var_of(u32 d, int u, u32 off)
     }
     return best;
 }
+static void ao_note(const rsx_state* st, const D3D12DrawRecord* r);   /* rsx_ao.h */
 #ifdef PS3RECOMP_DLSS
 /* DLAA's share of vp_record_cb, in functions of their own that are always called: no new branch in there, or the recorded
  * optimisation profile (PORT_PGO) no longer fits it. First: every draw, also one that re-uses the constants of the one
@@ -9060,6 +9061,7 @@ static __declspec(noinline) int dlss_before(u32 slot, const rsx_state* st, const
 {
     if (!dr) return 0;
     PI_REC(st, dr);
+    ao_note(st, dr);
     if (!dlss_hooks_on()) return 0;
     const int q = rsx_dlss_draw_qualifies(st->depth_test_enable, dr->zeta_off, dr->zw, dr->zh, dr->rt_off, dr->rt_w, dr->rt_h,
                                           dr->vp_w, dr->vp_h, s_d3d.width, s_d3d.height);
@@ -9160,7 +9162,7 @@ static __declspec(noinline) void dlss_after(u32 slot, int vs_idx, const rsx_stat
 }
 #endif
 #ifndef PS3RECOMP_DLSS
-static __declspec(noinline) int pi_before(const rsx_state* st, const D3D12DrawRecord* dr) { if (dr) PI_REC(st, dr); return 0; }
+static __declspec(noinline) int pi_before(const rsx_state* st, const D3D12DrawRecord* dr) { if (dr) { PI_REC(st, dr); ao_note(st, dr); } return 0; }
 #endif
 static void vp_record_cb(u32 slot, int vs_idx, const D3D12DrawRecord* dr)
 {
@@ -11895,6 +11897,7 @@ static int rf_late_on(void)
     return v && !(rf_opt() & 4194304);
 }
 #include "rsx_smaa.h"
+#include "rsx_ao.h"
 static void render_frame_exec(void)
 {
     r11_begin();
@@ -13118,6 +13121,7 @@ static void render_frame_exec(void)
             }
 #endif
             const u32 smaa_at = smaa_on() ? smaa_find_composite() : 0xFFFFFFFFu;
+            const u32 ao_at = ao_find();
             for (u32 d = 0; d < s_rf_count && d < MAX_DRAWS; d++) {
                 rf_pf(d);
                 const D3D12DrawRecord* dr = &RFD(d);
@@ -13125,6 +13129,15 @@ static void render_frame_exec(void)
 #ifdef PS3RECOMP_DLSS
                 dlss_ov_at(d, fi, 0);
 #endif
+                if (__builtin_expect(d == ao_at, 0) && ao_run()) {   /* the scene is lit; sky, fog and effects come next (rsx_ao.h) */
+                    s_d3d.cmd_list->lpVtbl->SetDescriptorHeaps(s_d3d.cmd_list, s_d3d.samp_heap ? 2 : 1, heaps);
+                    s_d3d.cmd_list->lpVtbl->SetGraphicsRootDescriptorTable(s_d3d.cmd_list, 1, gh_base);
+                    cur_srv = gh_base.ptr;
+                    if (s_d3d.samp_heap) {
+                        s_d3d.cmd_list->lpVtbl->SetGraphicsRootDescriptorTable(s_d3d.cmd_list, 3, samp_base);
+                        cur_samp = 0;
+                    }
+                }
                 /* v73d CAP_EACH_VS=<dec vs_idx>[,..]: during an F9 pass capture, snapshot the bound
                  * targets right after every draw using one of these vertex programs (per-op view
                  * of e.g. the sky/cloud/water draws without spending the budget on everything). */
@@ -14558,6 +14571,7 @@ static void render_frame(void)
     om_flip(s_present_this_frame);
     rsx_dlss_handoff(s_present_this_frame);   /* this batch's jitter/camera -> the render thread; next frame's jitter */
 #endif
+    ao_handoff();
     if (s_present_this_frame) { s_split_recs = 0; s_split_disp = 0; s_fs_pres_tick = GetTickCount64(); }   /* v103A */
     { extern volatile u32 g_gcm_last_flip_off; extern volatile u32 g_gcm_fifo_flip_off;
       /* v62: the flip the FIFO has executed up to (marker), not the PPU's latest request */
