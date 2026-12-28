@@ -1191,7 +1191,9 @@ static void build_menu(void)
     const float half = mix(400.0f, 246.0f, sl), px0 = mix(0.0f, 14.0f, sl), px1 = mix(s_vw, 14.0f + 2.0f * 270.0f, sl);
     const float top = mix(92.0f, 40.0f, sl), bot = mix(UIOV_VW_H - 70.0f, UIOV_VW_H - 26.0f, sl), fade = 30.0f;
     const float rows_h = mix(398.0f, 440.0f, sl), rmax = mix(40.0f, 32.0f, sl);
-    const float rh = (nrow + 0.4f) * rmax <= rows_h ? rmax : rows_h / (nrow + 0.4f);
+    const int has_sep = (s_menu_tab == TAB_GRAPHICS);
+    const float extra = 0.4f + (has_sep ? 0.45f : 0.0f);
+    const float rh = (nrow + extra) * rmax <= rows_h ? rmax : rows_h / (nrow + extra);
     const float cx = (px0 + px1) * 0.5f, lsz = rh * mix(0.65f, 0.60f, sl);
     float c0[4], c1[4], wt[4], gr[4], bl[4];
     if (s_menu_quitonly) {   /* v195: "Quit Game" from the pause menu: only the confirmation */
@@ -1230,6 +1232,13 @@ static void build_menu(void)
     float y = top + mix(116.0f, 92.0f, sl);
     for (int ri = 0; ri < nrow; ri++) {
         const int r = rows[ri];
+        if (has_sep && r < MI_N && !strcmp(s_mi[r].key, "SHADOWS") && ri > 0) {
+            const float sy = y + rh * 0.225f - 4.0f;
+            float s0[4], s1[4];
+            rgba(s0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(s1, BLUE[0], BLUE[1], BLUE[2], 0.45f);
+            rect(x0 - ov, sy, cx, sy + 1.5f, s0, s1, 1); rect(cx, sy, x1 + ov, sy + 1.5f, s1, s0, 1);
+            y += rh * 0.45f;
+        }
         if (r == MR_RESET) y += rh * 0.4f;
         if (r == MR_RESET && (mod_up || mod_dn)) {
             char t[64]; if (mod_up && mod_dn) snprintf(t, sizeof t, "%d more above, %d below", mod_up, mod_dn); else snprintf(t, sizeof t, "%d more %s", mod_up + mod_dn, mod_dn ? "below" : "above");
