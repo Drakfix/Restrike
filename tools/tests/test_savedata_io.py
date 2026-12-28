@@ -549,18 +549,40 @@ int main(int argc, char** argv)
     }
 #endif
 
-    /* 4. Issue #9 regression: savedata_host_str must not double-translate when
-     *    vm_base is mapped below 4 GB. */
+    /* 4. Issue #9: with vm_base below 4 GB every guest address is translated,
+     *    also one that is as high as vm_base itself. */
     {
         uint8_t* saved_vm = vm_base;
         vm_base = (uint8_t*)(uintptr_t)0x20000000ull;
         const char* guest_ea = (const char*)(uintptr_t)0x007E1234ull;
         const char* once = savedata_host_str(guest_ea);
-        const char* twice = savedata_host_str(once);
+        const char* high = savedata_host_str((const char*)(uintptr_t)0xD0163DE0ull);
         assert(once == (const char*)(uintptr_t)0x207E1234ull);
-        assert(twice == once);
+        assert(high == (const char*)(uintptr_t)0xF0163DE0ull);
         vm_base = saved_vm;
     }
+
+#ifdef _WIN32
+    /* 5. The same with real memory below 4 GB: AutoSave2 hands the name on to
+     *    AutoSave, which must translate it once and find the right folder. */
+    {
+        uint8_t* saved_vm = vm_base;
+        uint8_t* low = NULL;
+        for (uintptr_t at = 0x20000000u; !low && at < 0x70000000u; at += 0x01000000u)
+            low = (uint8_t*)VirtualAlloc((void*)at, 0x00200000u, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        assert(low != NULL);
+        memcpy(low, vm_base, 0x00200000u);
+        vm_base = low;
+        assert(do_autosave("BLES00000_INFAMOUS_9", "(Autosave) 9. Low Memory", "GOOD_STATE_9") == CELL_OK);
+        char low_dir[1200];
+        snprintf(low_dir, sizeof(low_dir), "%s/BLES00000_INFAMOUS_9/STATE", root);
+        FILE* lf = fopen(low_dir, "rb");
+        assert(lf != NULL);
+        fclose(lf);
+        vm_base = saved_vm;
+        VirtualFree(low, 0, MEM_RELEASE);
+    }
+#endif
 
     free(vm_base);
     printf("ALL CELLSAVEDATA TESTS OK\n");

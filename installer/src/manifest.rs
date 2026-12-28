@@ -30,6 +30,23 @@ pub struct Step {
     pub versions: Vec<String>,
     /// Also run right before every build: its result depends on the port's own source.
     pub before_build: bool,
+    /// Raised when the step makes something else than it used to: an update then runs it again, also when the game
+    /// code itself is up to date. For steps whose results are `loose`; the patch set notices the others.
+    pub revision: u32,
+}
+
+impl Step {
+    /// How the install state remembers this step as done.
+    pub fn mark(&self) -> String {
+        match self.revision {
+            0 | 1 => self.id.clone(),
+            n => format!("{}@{n}", self.id),
+        }
+    }
+    /// Whether a line of the install state is about this step, in any revision.
+    pub fn is_mark(&self, mark: &str) -> bool {
+        mark.split('@').next() == Some(self.id.as_str())
+    }
 }
 
 /// `[[addon]]`: files of another maker the player may add (addons.rs).
@@ -328,6 +345,7 @@ impl Manifest {
                             "note",
                             "versions",
                             "before_build",
+                            "revision",
                         ]
                         .contains(&k)
                         {
@@ -351,6 +369,11 @@ impl Manifest {
                         note: opt_s(t, &sect, "note")?,
                         versions: list(t, &sect, "versions")?,
                         before_build: boolean(t, &sect, "before_build")?,
+                        revision: match t.get("revision") {
+                            None => 1,
+                            Some(Value::Int(n @ 1..=9999)) => *n as u32,
+                            Some(_) => crate::bail!("{sect}.revision must be a number from 1"),
+                        },
                         id,
                     });
                 }

@@ -120,14 +120,14 @@ static void build_save_path(char* buf, size_t buf_size, const char* dirName)
 /* The generic HLE adapter passes PPC register values raw, so string args
  * arrive as GUEST addresses (< 4GB). Translate to a host pointer once at
  * the entry point; the internal helpers all expect host char*.
- * Guard against double-translation when vm_base itself is mapped below 4GB. */
+ * Exactly once per string: with vm_base itself below 4GB a translated pointer
+ * looks like a guest address too, and nothing here can tell them apart (a test
+ * for "inside guest memory" also hits high guest addresses, 0xD0000000 stacks
+ * among them). So an entry point hands the ORIGINAL to another entry point. */
 static const char* savedata_host_str(const char* p)
 {
     uintptr_t v = (uintptr_t)p;
-    uintptr_t base = (uintptr_t)vm_base;
     if (!v) return p;
-    if (base && v >= base && v < base + 0x100000000ull)
-        return p;
     if (v < 0x100000000ull)
         return (const char*)(vm_base + (uint32_t)v);
     return p;

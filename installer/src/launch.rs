@@ -872,6 +872,34 @@ pub fn scan_features(exe: &Path, cache: &Path) -> Features {
 
 // ---- settings model (shared by the window and the tests) ----------------------------------------
 
+/// `UPSCALER`, the one setting versions before 1.2.2 had, as the rows that replaced it; rows that are there already count.
+/// The game does the same (rsx_old_upscaler.h).
+fn migrate_upscaler(ini: &mut BTreeMap<String, String>) {
+    let Some(old) = ini.remove("UPSCALER") else {
+        return;
+    };
+    if old.is_empty() || ini.contains_key("DLSS_UP") || ini.contains_key("FSR_UP") {
+        return;
+    }
+    let quality = |q: &str| match q {
+        "balanced" | "performance" => q.to_string(),
+        _ => "quality".to_string(),
+    };
+    let off = || "off".to_string();
+    let (dlss, fsr) = match old.split_once('_') {
+        Some(("dlss", q)) => (quality(q), off()),
+        Some(("fsr", "native")) => (off(), "native".to_string()),
+        Some(("fsr" | "fsr1", q)) => (off(), quality(q)),
+        _ if old == "dlaa" => (old.clone(), off()),
+        _ => (off(), off()),
+    };
+    ini.insert("DLSS_UP".into(), dlss);
+    ini.insert("FSR_UP".into(), fsr);
+    if old == "smaa" {
+        ini.insert("AA_MODE".into(), "smaa_high".into());
+    }
+}
+
 /// The cached exe scan, if it matches the exe (instant); `None` means a scan is needed.
 fn cached_features(exe: &Path, cache: &Path) -> Option<Features> {
     let stamp = exe_stamp(exe)?;
@@ -934,7 +962,7 @@ pub struct State {
 
 impl State {
     pub fn new(launch: Launch) -> Self {
-        let ini = std::fs::read_to_string(launch.settings_path())
+        let mut ini: BTreeMap<String, String> = std::fs::read_to_string(launch.settings_path())
             .map(|t| {
                 t.lines()
                     .filter(|l| !l.starts_with(';') && !l.starts_with('#'))
@@ -943,6 +971,7 @@ impl State {
                     .collect()
             })
             .unwrap_or_default();
+        migrate_upscaler(&mut ini);
         let features = cached_features(&launch.exe, &launch.cache_path());
         let mut s = Self {
             launch,
@@ -1195,6 +1224,44 @@ mod tests {
         assert!(!t.contains("RES_SCALE") && !t.contains("SHADOWS"));
         assert!(t.contains("SOMETHING_ELSE=7\n"));
         assert_eq!(s.get(r), 1);
+        let _ = std::fs::remove_dir_all(&s.launch.root);
+    }
+
+    #[test]
+    fn the_old_upscaler_setting_is_carried_over() {
+        // (UPSCALER, DLSS_UP, FSR_UP); tools/tests/test_old_upscaler.py checks the game's side with these lines
+        const OLD: &[(&str, &str, &str)] = &[
+            ("off", "off", "off"),
+            ("dlaa", "dlaa", "off"),
+            ("dlss_quality", "quality", "off"),
+            ("dlss_balanced", "balanced", "off"),
+            ("dlss_performance", "performance", "off"),
+            ("fsr_native", "off", "native"),
+            ("fsr_quality", "off", "quality"),
+            ("fsr_balanced", "off", "balanced"),
+            ("fsr_performance", "off", "performance"),
+            ("fsr1_ultra", "off", "quality"),
+            ("fsr1_quality", "off", "quality"),
+            ("fsr1_balanced", "off", "balanced"),
+            ("fsr1_performance", "off", "performance"),
+            ("smaa", "off", "off"),
+        ];
+        for (old, dlss, fsr) in OLD {
+            let mut s = state("oldups", &format!("UPSCALER={old}\n"));
+            s.save().unwrap();
+            let t = ini(&s);
+            assert!(
+                t.contains(&format!("DLSS_UP={dlss}\nFSR_UP={fsr}\n")),
+                "{old}: {t}"
+            );
+            assert!(!t.contains("UPSCALER"), "{old}: {t}");
+            assert_eq!(t.contains("AA_MODE=smaa_high\n"), *old == "smaa", "{t}");
+            let _ = std::fs::remove_dir_all(&s.launch.root);
+        }
+        // a choice made in the new rows is not touched
+        let mut s = state("oldups", "UPSCALER=dlaa\nDLSS_UP=off\nFSR_UP=quality\n");
+        s.save().unwrap();
+        assert!(ini(&s).contains("DLSS_UP=off\nFSR_UP=quality\n"));
         let _ = std::fs::remove_dir_all(&s.launch.root);
     }
 

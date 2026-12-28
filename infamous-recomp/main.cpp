@@ -35,6 +35,7 @@
 #endif
 #include "ppu_recomp.h"
 #include "ps3emu/region_addr.h"
+#include "../ps3recomp/libs/video/rsx_old_upscaler.h"
 #include "ps3emu/ps3_ftrace.h"   /* write a session trace on quit */
 
 /* The Win32 names -- Sleep, GetTickCount64, CreateThread, InterlockedIncrement,
@@ -585,13 +586,32 @@ static DWORD WINAPI pgo_dump_thread(LPVOID)
     return 0;
 }
 #endif
+/* UPSCALER of a settings.ini (or a launch file) from before 1.2.2 -> the rows the menu has now. Without this the menu showed
+ * them as off, kept Anti-Aliasing from working and wrote "off" over the player's choice the next time it saved.
+ * rows_in_ini: the file already has the new rows, they count. */
+static void migrate_upscaler(bool old_in_ini, bool rows_in_ini)
+{
+    const char* const old = getenv("UPSCALER");
+    if (!old || !*old) return;
+    const char* const d = getenv("DLSS_UP"); const char* const f = getenv("FSR_UP");
+    if (!rows_in_ini && (old_in_ini || (!(d && *d) && !(f && *f)))) {
+        const char *aa, *dlss, *fsr;
+        old_upscaler_split(old, &aa, &dlss, &fsr);
+        fprintf(stderr, "[settings] UPSCALER=%s is now DLSS_UP=%s, FSR_UP=%s\n", old, dlss, fsr);
+        _putenv_s("DLSS_UP", dlss); _putenv_s("FSR_UP", fsr);
+        const char* const a = getenv("AA_MODE");
+        if (!(a && *a) || (old_in_ini && strcmp(aa, "off"))) _putenv_s("AA_MODE", aa);
+    }
+    _putenv_s("UPSCALER", "");
+}
 /* v194: settings.ini (written by the in-game Settings menu, F10) -> environment, before anything reads it.
  * Overrides the launcher's values. Only the menu's keys are accepted. */
 static void load_settings_ini(void)
 {
     const char* sf = getenv("SETTINGS_FILE");   /* benches: their own settings, never the player's */
     FILE* f = fopen(sf && *sf ? sf : "settings.ini", "r");
-    if (!f) return;
+    if (!f) { migrate_upscaler(false, false); return; }
+    bool old_ups = false, new_ups = false;
     static const char* keys[] = { "FULLSCREEN", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT",
                                   "RES_SCALE", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
                                   "UPSCALER", "AA_MODE", "DLSS_UP", "FSR_UP", "FSR_FG", "PS3_LANG", "CUTSCENE_SKIP", "SKIP_INTRO",
@@ -602,11 +622,14 @@ static void load_settings_ini(void)
     while (fgets(line, sizeof line, f)) {
         char* eq = strchr(line, '='); if (!eq || line[0] == ';' || line[0] == '#') continue;
         *eq = 0; char* v = eq + 1; v[strcspn(v, "\r\n")] = 0;
+        if (!strcmp(line, "UPSCALER")) old_ups = *v != 0;
+        if (!strcmp(line, "DLSS_UP") || !strcmp(line, "FSR_UP")) new_ups = true;
         if (!strncmp(line, "MOD_", 4) || !strncmp(line, "PAD_DZ_", 7) || !strcmp(line, "PAD_PORT_DZ") || !strcmp(line, "PAD_CAM_ACCEL") || !strcmp(line, "PAD_ICONS") || !strcmp(line, "PAD_CROSS") || !strcmp(line, "PAD_SWAP_TRIGGERS")) { _putenv_s(line, v); n++; continue; }   /* local: the Mods tab, a row per picture mod; the Controls tab (the stick rows were saved but not read) */
         for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++)
             if (!strcmp(line, keys[i])) { _putenv_s(line, v); n++; break; }
     }
     fclose(f);
+    migrate_upscaler(old_ups, new_ups);
     if (!getenv("INFAMOUS_FPS_CAP_KEY")) _putenv_s("INFAMOUS_FPS_CAP_KEY", "1");   /* the frame limiter hook must exist */
     fprintf(stderr, "[settings] v194 settings.ini: %d values loaded\n", n);
 }

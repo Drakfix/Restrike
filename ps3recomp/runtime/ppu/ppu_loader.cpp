@@ -4282,17 +4282,11 @@ static int mc_reserve_for_current_thread(const char* who, int abph, int abx)
     }
     return 1;
 }
-extern "C" int ps3_maincore_reserved_cpus(void)
-{
-    DWORD_PTR t = *(volatile DWORD_PTR*)&s_mc_taken;
-    return (int)__builtin_popcountll((unsigned long long)t);
-}
 #else
 static void ps3_main_core_start(void) {}
 extern "C" void ps3_audio_core_claim(void) {}
 extern "C" void ps3_fifo_core_claim(void) {}
 extern "C" void ps3_render_core_claim(void) {}
-extern "C" int ps3_maincore_reserved_cpus(void) { return 0; }
 #endif
 /* v62 PS3_PROF_MAIN=<ms> (default off): dedicated low-overhead sampler of the MAIN guest
  * thread only (direct handle, no thread snapshots, TIME_CRITICAL). Records the exe RVA of

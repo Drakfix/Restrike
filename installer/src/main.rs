@@ -497,6 +497,7 @@ fn cmd_install(s: &Session) -> Result<()> {
 
     if ready {
         util::info("Skipping regeneration (--regen redoes it).");
+        pipeline::run_revised(&s.m, &s.root, &vars)?;
     } else {
         // An earlier run got all the way through, so files were lost or changed since. The finished
         // steps can't be skipped then; whatever comes out the same is not compiled again.

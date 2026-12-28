@@ -135,18 +135,23 @@ static struct {
     ID3D12Resource* up; int luts_done;
 } s_sm;
 
+/* What the settings menu chose while the game runs (rsx_gfxset), -1 = nothing yet: getenv() in this file is
+ * rsx_getenv_cache.h's and keeps answering what the game started with. */
+static volatile int s_aa_pick = -1;
+static int smaa_parse(const char* aa)
+{
+    return !_stricmp(aa, "fxaa") ? AA_FXAA : !_stricmp(aa, "smaa_medium") ? AA_SMAA_MED : !_stricmp(aa, "smaa_high") ? AA_SMAA_HIGH
+         : !_stricmp(aa, "smaa_ultra") ? AA_SMAA_ULTRA : AA_OFF;
+}
 static int smaa_mode(void)
 {
     static int env_on = -1;
     if (env_on < 0) { const char* e = getenv("SMAA"); env_on = (e && *e == '1') ? 1 : 0; }
     int m = AA_OFF;
     const char* aa = getenv("AA_MODE");
-    if (aa && *aa) {
-        if (!_stricmp(aa, "fxaa")) m = AA_FXAA;
-        else if (!_stricmp(aa, "smaa_medium")) m = AA_SMAA_MED;
-        else if (!_stricmp(aa, "smaa_high")) m = AA_SMAA_HIGH;
-        else if (!_stricmp(aa, "smaa_ultra")) m = AA_SMAA_ULTRA;
-    } else {
+    if (s_aa_pick >= 0) m = s_aa_pick;
+    else if (aa && *aa) m = smaa_parse(aa);
+    else {
         const char* up = getenv("UPSCALER");
         if (env_on || (up && !_stricmp(up, "smaa"))) {
             const char* q = getenv("SMAA_QUALITY");

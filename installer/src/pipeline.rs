@@ -310,6 +310,34 @@ pub fn before_build(m: &Manifest, root: &Path, vars: &Vars) -> Result<()> {
     Ok(())
 }
 
+/// The game code is up to date, but an update may have changed a step whose result the patch set doesn't cover
+/// (`Step::revision`): run those again. One that fails leaves what the player had and is tried again next time.
+pub fn run_revised(m: &Manifest, root: &Path, vars: &Vars) -> Result<()> {
+    let state_path = root.join(".installer").join("state");
+    let mut st = State::load(&state_path);
+    if st.eboot.is_none() {
+        return Ok(()); // not installed here: the maintainer's own tree
+    }
+    for step in &m.steps {
+        if step.revision < 2 || st.done.contains(&step.mark()) {
+            continue;
+        }
+        util::heading(&step.title);
+        if let Some(note) = &step.note {
+            util::info(note);
+        }
+        match run_one(step, vars, root) {
+            Ok(()) => {
+                st.done.retain(|d| !step.is_mark(d));
+                st.done.push(step.mark());
+                st.save(&state_path)?;
+            }
+            Err(e) => util::warn(&format!("step '{}' failed: {e}", step.id)),
+        }
+    }
+    Ok(())
+}
+
 /// Run the manifest's steps in `root`. Steps already done for this EBOOT are skipped until one
 /// has to run; from then on everything after it runs too. Returns the optional steps that failed.
 pub fn run_steps(
@@ -333,7 +361,7 @@ pub fn run_steps(
     let mut rerun_rest = false;
     let n = m.steps.len();
     for (i, step) in m.steps.iter().enumerate() {
-        if !rerun_rest && st.done.contains(&step.id) {
+        if !rerun_rest && st.done.contains(&step.mark()) {
             util::info(&format!("[{}/{n}] {} (already done)", i + 1, step.title));
             continue;
         }
@@ -367,8 +395,8 @@ pub fn run_steps(
         };
         match res {
             Ok(()) => {
-                st.done.retain(|d| d != &step.id);
-                st.done.push(step.id.clone());
+                st.done.retain(|d| !step.is_mark(d));
+                st.done.push(step.mark());
                 st.save(&state_path)?;
             }
             Err(e) if step.optional => {
@@ -753,6 +781,55 @@ mod tests {
                 && !d.join("CMakeCache.txt").exists()
         );
         assert_eq!(drop_wiped(&d.join("missing")), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_revised_step_runs_again_once() {
+        let m =
+            Manifest::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("infamous.toml")).unwrap();
+        let icons = m.steps.iter().find(|s| s.id == "pad-icons").unwrap();
+        assert_eq!(icons.mark(), "pad-icons@2");
+        assert!(icons.is_mark("pad-icons") && icons.is_mark("pad-icons@2"));
+        assert!(!icons.is_mark("pad-icons-more"));
+
+        let d = std::env::temp_dir().join(format!("inf-revised-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("new.bin"), b"14 sets").unwrap();
+        let mut m = m.clone();
+        m.steps.retain(|s| s.id == "pad-icons" || s.id == "ui-font");
+        for s in &mut m.steps {
+            s.run.clear();
+            s.builtin = Some("copy".into());
+            s.args = vec![
+                util::path_str(&d.join("new.bin")),
+                util::path_str(&d.join(format!("{}.bin", s.id))),
+            ];
+        }
+        let out = d.join("pad-icons.bin");
+        let vars = Vars::default();
+        // not installed here: nothing is drawn
+        run_revised(&m, &d, &vars).unwrap();
+        assert!(!out.exists());
+        // installed by an older version
+        let sp = d.join(".installer").join("state");
+        let mut st = State {
+            eboot: Some("aa".into()),
+            done: vec!["pad-icons".into(), "other".into()],
+            applied: true,
+        };
+        st.save(&sp).unwrap();
+        fs::write(&out, b"7 sets").unwrap();
+        run_revised(&m, &d, &vars).unwrap();
+        assert_eq!(fs::read(&out).unwrap(), b"14 sets");
+        st = State::load(&sp);
+        assert_eq!(st.done, ["other", "pad-icons@2"]);
+        assert!(st.applied && st.eboot.as_deref() == Some("aa"));
+        // only once
+        fs::write(&out, b"kept").unwrap();
+        run_revised(&m, &d, &vars).unwrap();
+        assert_eq!(fs::read(&out).unwrap(), b"kept");
         let _ = fs::remove_dir_all(&d);
     }
 
