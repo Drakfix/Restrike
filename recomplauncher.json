@@ -215,7 +215,7 @@
     {
       "id": "color_bright",
       "label": "Brightness",
-      "group": "Graphics",
+      "group": "Video",
       "help": "Makes midtones brighter or darker while keeping black and white in place.",
       "choices": [
         { "label": "50%", "set": { "COLOR_BRIGHT": "50" } },
@@ -245,7 +245,7 @@
     {
       "id": "color_contrast",
       "label": "Contrast",
-      "group": "Graphics",
+      "group": "Video",
       "help": "Strengthens or softens the difference between dark and bright areas.",
       "choices": [
         { "label": "50%", "set": { "COLOR_CONTRAST": "50" } },
@@ -275,7 +275,7 @@
     {
       "id": "color_sat",
       "label": "Saturation",
-      "group": "Graphics",
+      "group": "Video",
       "help": "Makes colours stronger or more muted.",
       "choices": [
         { "label": "50%", "set": { "COLOR_SAT": "50" } },

@@ -648,6 +648,9 @@ static MItem s_mi[] = {
     { "BACK_BUFFERS",    "Buffering",          0, 2, { "3", "2" }, { "Triple", "Double" } },
     { "UI_FPS_CAP",      "Frame Rate Limit",   0, 16, { "0", "240", "200", "180", "165", "144", "120", "100", "90", "82", "72", "60", "50", "45", "40", "30" },
                                                      { "Off", "240 FPS", "200 FPS", "180 FPS", "165 FPS", "144 FPS", "120 FPS", "100 FPS", "90 FPS", "82 FPS", "72 FPS", "60 FPS", "50 FPS", "45 FPS", "40 FPS", "30 FPS" } },   /* v209b: Auto removed; local: 72..240 added, stays a < > row (mi_slider) */
+    { "COLOR_BRIGHT",    "Brightness",         0, 21, COLOR21 },
+    { "COLOR_CONTRAST",  "Contrast",           0, 21, COLOR21 },
+    { "COLOR_SAT",       "Saturation",         0, 21, COLOR21 },
     { "KBM_GLYPHS",      "Button Prompts",     0, 3, { "1", "0", "2" }, { "Automatic", "Controller", "Keyboard & Mouse" } },
     /* local: our own button icons (rsx_padicons.h, tools/make_pad_icons.py), order = PAD_KIND_* in pad_sdl3.h */
     { "PAD_ICONS",       "Controller Icons",   0, 9, { "auto", "original", "ds3", "ds4", "ds5", "x360", "xone", "xser", "swpro" },
@@ -665,9 +668,6 @@ static MItem s_mi[] = {
     { "PAD_DZ_LEFT",     "Move Stick Dead Zone",   0, 21, PCT21("0% (none)", " (original)") },
     { "PAD_CAM_ACCEL",   "Camera Acceleration",    0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                            { "Off", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100% (original)" } },
-    { "COLOR_BRIGHT",    "Brightness",         0, 21, COLOR21 },
-    { "COLOR_CONTRAST",  "Contrast",           0, 21, COLOR21 },
-    { "COLOR_SAT",       "Saturation",         0, 21, COLOR21 },
     { "SHADOWS",         "Shadows",            0, 2, { "1", "0" }, { "On", "Off" } },
     { "SHADOW_RES",      "Shadow Quality",     0, 3, { "1024", "2048", "4096" }, { "Original", "High", "Very High" } },
     { "SHADOW_DIST",     "Shadow Distance",    0, 4, { "1", "1.5", "2", "3" }, { "Original", "1.5x", "2x", "3x" } },
@@ -744,8 +744,9 @@ static int mi_tab(int i)
     static const char* const video[] = { "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "FSR_FG", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP" };
     if (i >= MOD_0) return *k ? TAB_MODS : -1;
     if (!strncmp(k, "PAD_", 4) || !strcmp(k, "KBM_GLYPHS")) return TAB_CONTROLS;
+    if (!strncmp(k, "COLOR_", 6)) return TAB_VIDEO;
     for (int v = 0; v < (int)(sizeof video / sizeof video[0]); v++) if (!strcmp(k, video[v])) return TAB_VIDEO;
-    if (mi_live_gfx(k) || !strncmp(k, "COLOR_", 6) || strstr(k, "LOD") || !strcmp(k, "CAR_PARK_SCALE")) return TAB_GRAPHICS;
+    if (mi_live_gfx(k) || strstr(k, "LOD") || !strcmp(k, "CAR_PARK_SCALE")) return TAB_GRAPHICS;
     return TAB_GENERAL;
 }
 static int tab_side(int t) { return t == TAB_VIDEO || t == TAB_GRAPHICS || t == TAB_MODS; }
@@ -1191,7 +1192,7 @@ static void build_menu(void)
     const float half = mix(400.0f, 246.0f, sl), px0 = mix(0.0f, 14.0f, sl), px1 = mix(s_vw, 14.0f + 2.0f * 270.0f, sl);
     const float top = mix(92.0f, 40.0f, sl), bot = mix(UIOV_VW_H - 70.0f, UIOV_VW_H - 26.0f, sl), fade = 30.0f;
     const float rows_h = mix(398.0f, 440.0f, sl), rmax = mix(40.0f, 32.0f, sl);
-    const int has_sep = (s_menu_tab == TAB_GRAPHICS);
+    const int has_sep = (s_menu_tab == TAB_VIDEO);
     const float extra = 0.4f + (has_sep ? 0.45f : 0.0f);
     const float rh = (nrow + extra) * rmax <= rows_h ? rmax : rows_h / (nrow + extra);
     const float cx = (px0 + px1) * 0.5f, lsz = rh * mix(0.65f, 0.60f, sl);
@@ -1232,7 +1233,7 @@ static void build_menu(void)
     float y = top + mix(116.0f, 92.0f, sl);
     for (int ri = 0; ri < nrow; ri++) {
         const int r = rows[ri];
-        if (has_sep && r < MI_N && !strcmp(s_mi[r].key, "SHADOWS") && ri > 0) {
+        if (has_sep && r < MI_N && !strcmp(s_mi[r].key, "COLOR_BRIGHT") && ri > 0) {
             const float sy = y + rh * 0.225f - 4.0f;
             float s0[4], s1[4];
             rgba(s0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(s1, BLUE[0], BLUE[1], BLUE[2], 0.45f);

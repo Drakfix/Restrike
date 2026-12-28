@@ -279,6 +279,30 @@ const DISPLAY: &[Row] = &[
         ],
         fallback: 0,
     },
+    Row {
+        key: "COLOR_BRIGHT",
+        label: "Brightness",
+        hint: "Makes midtones brighter or darker while keeping black and white in place.",
+        vals: COLOR_VALS,
+        names: COLOR_NAMES,
+        fallback: 10,
+    },
+    Row {
+        key: "COLOR_CONTRAST",
+        label: "Contrast",
+        hint: "Strengthens or softens the difference between dark and bright areas.",
+        vals: COLOR_VALS,
+        names: COLOR_NAMES,
+        fallback: 10,
+    },
+    Row {
+        key: "COLOR_SAT",
+        label: "Saturation",
+        hint: "Makes colours stronger or more muted.",
+        vals: COLOR_VALS,
+        names: COLOR_NAMES,
+        fallback: 10,
+    },
 ];
 
 const AA_ROW: Row = Row {
@@ -316,30 +340,6 @@ const FRAME_GEN: Row = Row {
 };
 
 const QUALITY: &[Row] = &[
-    Row {
-        key: "COLOR_BRIGHT",
-        label: "Brightness",
-        hint: "Makes midtones brighter or darker while keeping black and white in place.",
-        vals: COLOR_VALS,
-        names: COLOR_NAMES,
-        fallback: 10,
-    },
-    Row {
-        key: "COLOR_CONTRAST",
-        label: "Contrast",
-        hint: "Strengthens or softens the difference between dark and bright areas.",
-        vals: COLOR_VALS,
-        names: COLOR_NAMES,
-        fallback: 10,
-    },
-    Row {
-        key: "COLOR_SAT",
-        label: "Saturation",
-        hint: "Makes colours stronger or more muted.",
-        vals: COLOR_VALS,
-        names: COLOR_NAMES,
-        fallback: 10,
-    },
     Row {
         key: "SHADOWS",
         label: "Shadows",
@@ -710,6 +710,9 @@ const INI_ORDER: &[&str] = &[
     "PRESENT_VSYNC",
     "BACK_BUFFERS",
     "UI_FPS_CAP",
+    "COLOR_BRIGHT",
+    "COLOR_CONTRAST",
+    "COLOR_SAT",
     "KBM_GLYPHS",
     "PAD_ICONS",
     "PAD_CROSS",
@@ -723,9 +726,6 @@ const INI_ORDER: &[&str] = &[
     "PAD_DZ_RIGHT",
     "PAD_DZ_LEFT",
     "PAD_CAM_ACCEL",
-    "COLOR_BRIGHT",
-    "COLOR_CONTRAST",
-    "COLOR_SAT",
     "SHADOWS",
     "SHADOW_RES",
     "SHADOW_DIST",
