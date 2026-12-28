@@ -317,6 +317,30 @@ const FRAME_GEN: Row = Row {
 
 const QUALITY: &[Row] = &[
     Row {
+        key: "COLOR_BRIGHT",
+        label: "Brightness",
+        hint: "Makes midtones brighter or darker while keeping black and white in place.",
+        vals: COLOR_VALS,
+        names: COLOR_NAMES,
+        fallback: 10,
+    },
+    Row {
+        key: "COLOR_CONTRAST",
+        label: "Contrast",
+        hint: "Strengthens or softens the difference between dark and bright areas.",
+        vals: COLOR_VALS,
+        names: COLOR_NAMES,
+        fallback: 10,
+    },
+    Row {
+        key: "COLOR_SAT",
+        label: "Saturation",
+        hint: "Makes colours stronger or more muted.",
+        vals: COLOR_VALS,
+        names: COLOR_NAMES,
+        fallback: 10,
+    },
+    Row {
         key: "SHADOWS",
         label: "Shadows",
         hint: "Off puts everything in full light. Only for comparing or very weak graphics cards.",
@@ -573,6 +597,33 @@ const ACCEL: &[&str] = &[
     "95%",
     "100% (original)",
 ];
+const COLOR_VALS: &[&str] = &[
+    "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100", "105", "110", "115", "120",
+    "125", "130", "135", "140", "145", "150",
+];
+const COLOR_NAMES: &[&str] = &[
+    "50%",
+    "55%",
+    "60%",
+    "65%",
+    "70%",
+    "75%",
+    "80%",
+    "85%",
+    "90%",
+    "95%",
+    "100% (original)",
+    "105%",
+    "110%",
+    "115%",
+    "120%",
+    "125%",
+    "130%",
+    "135%",
+    "140%",
+    "145%",
+    "150%",
+];
 
 const VOLUME: &[&str] = &[
     "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%",
@@ -672,6 +723,9 @@ const INI_ORDER: &[&str] = &[
     "PAD_DZ_RIGHT",
     "PAD_DZ_LEFT",
     "PAD_CAM_ACCEL",
+    "COLOR_BRIGHT",
+    "COLOR_CONTRAST",
+    "COLOR_SAT",
     "SHADOWS",
     "SHADOW_RES",
     "SHADOW_DIST",

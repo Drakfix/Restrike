@@ -61,6 +61,7 @@ static int dlss_hooks_on(void) { if (s_dlss_hk < 0) s_dlss_hk = rsx_dlss_hooks_o
 
 /* We need these GUIDs — define them here to avoid uuid.lib dependency */
 #include <initguid.h>
+#include "rsx_colorfix.h"
 
 /* Link libraries */
 #pragma comment(lib, "d3d12.lib")
@@ -13950,6 +13951,7 @@ skip_dump_consider: ;
       D3D12_CPU_DESCRIPTOR_HANDLE uh;
       RSX_D3D12_CPU_HEAP_START(s_d3d.rtv_heap)(s_d3d.rtv_heap, &uh);
       uh.ptr += fi * s_d3d.rtv_descriptor_size;
+      rsx_colorfix_apply(s_d3d.device, s_d3d.cmd_list, s_d3d.render_targets[fi], uh, BBW, BBH);
       uiov_render(s_d3d.device, s_d3d.cmd_list, uh, BBW, BBH, DXGI_FORMAT_R8G8B8A8_UNORM, s_d3d.hwnd); }
     int dumping = (s_d3d.dump_frames_left > 0 && s_d3d.readback_buf
                    && s_d3d.dump_skip_left == 0);

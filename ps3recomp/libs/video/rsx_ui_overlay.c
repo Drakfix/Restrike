@@ -621,8 +621,12 @@ typedef struct { const char* key; const char* label; int restart; int n; const c
 extern volatile int g_ui_pad_port_dz, g_ui_pad_dz_l, g_ui_pad_dz_r, g_ui_pad_cam_accel;
 /* older autosaves kept (cellSaveData.c, -1 = not set here) */
 extern volatile int g_ui_autosaves;
+/* colour correction (rsx_colorfix.h, -1 = not set here) */
+extern volatile int g_ui_color_bright, g_ui_color_contrast, g_ui_color_sat;
 #define PCT21(a, b) { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" }, \
     { a, "5%", "10%", "15%", "20%", "25%", "30%", "35%" b, "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" }
+#define COLOR21 { "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100", "105", "110", "115", "120", "125", "130", "135", "140", "145", "150" }, \
+    { "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100% (original)", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%", "145%", "150%" }
 static MItem s_mi[] = {
     { "FULLSCREEN",      "Display Mode",       0, 2, { "0", "1" }, { "Windowed", "Fullscreen" } },
     { "RES_SCALE",       "Resolution",         0, 5, { "1", "1.5", "2", "2.5", "3" }, { "720p", "1080p", "1440p", "1800p", "2160p (4K)" } },
@@ -661,6 +665,9 @@ static MItem s_mi[] = {
     { "PAD_DZ_LEFT",     "Move Stick Dead Zone",   0, 21, PCT21("0% (none)", " (original)") },
     { "PAD_CAM_ACCEL",   "Camera Acceleration",    0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                            { "Off", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100% (original)" } },
+    { "COLOR_BRIGHT",    "Brightness",         0, 21, COLOR21 },
+    { "COLOR_CONTRAST",  "Contrast",           0, 21, COLOR21 },
+    { "COLOR_SAT",       "Saturation",         0, 21, COLOR21 },
     { "SHADOWS",         "Shadows",            0, 2, { "1", "0" }, { "On", "Off" } },
     { "SHADOW_RES",      "Shadow Quality",     0, 3, { "1024", "2048", "4096" }, { "Original", "High", "Very High" } },
     { "SHADOW_DIST",     "Shadow Distance",    0, 4, { "1", "1.5", "2", "3" }, { "Original", "1.5x", "2x", "3x" } },
@@ -738,7 +745,7 @@ static int mi_tab(int i)
     if (i >= MOD_0) return *k ? TAB_MODS : -1;
     if (!strncmp(k, "PAD_", 4) || !strcmp(k, "KBM_GLYPHS")) return TAB_CONTROLS;
     for (int v = 0; v < (int)(sizeof video / sizeof video[0]); v++) if (!strcmp(k, video[v])) return TAB_VIDEO;
-    if (mi_live_gfx(k) || strstr(k, "LOD") || !strcmp(k, "CAR_PARK_SCALE")) return TAB_GRAPHICS;
+    if (mi_live_gfx(k) || !strncmp(k, "COLOR_", 6) || strstr(k, "LOD") || !strcmp(k, "CAR_PARK_SCALE")) return TAB_GRAPHICS;
     return TAB_GENERAL;
 }
 static int tab_side(int t) { return t == TAB_VIDEO || t == TAB_GRAPHICS || t == TAB_MODS; }
@@ -758,6 +765,9 @@ static const char* mi_help(int i)
         { "BACK_BUFFERS",    "Double can be a little more responsive with VSync on; triple is usually smoother." },
         { "UI_FPS_CAP",      "Highest frame rate. A limit saves power and heat." },
         { "FSR_FG",          "AMD frame generation: one made-up frame between two real ones." },
+        { "COLOR_BRIGHT",    "Makes midtones brighter or darker while keeping black and white in place." },
+        { "COLOR_CONTRAST",  "Strengthens or softens the difference between dark and bright areas." },
+        { "COLOR_SAT",       "Makes colours stronger or more muted." },
         { "SHADOWS",         "Off puts everything in full light. Only for comparing or very weak GPUs." },
         { "SHADOW_RES",      "Finer shadows: thin things like power lines keep theirs. Costs GPU time." },
         { "SHADOW_DIST",     "Sharper shadows reach further out. The nearer ones get coarser by the same factor, so raise Shadow Quality too. Costs CPU time." },
@@ -867,6 +877,9 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
     else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
     else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
+    else if (!strcmp(m->key, "COLOR_BRIGHT")) g_ui_color_bright = atoi(v);
+    else if (!strcmp(m->key, "COLOR_CONTRAST")) g_ui_color_contrast = atoi(v);
+    else if (!strcmp(m->key, "COLOR_SAT")) g_ui_color_sat = atoi(v);
     else if (mi_live_gfx(m->key)) rsx_gfxset(m->key, v, 0);
 }
 static unsigned char s_mi_own[MI_N];   /* set to something the list does not have: shown as the default, left alone until changed */
@@ -891,6 +904,7 @@ static int mi_default(int i)   /* the built-in default's index */
     if (!strcmp(k, "PAD_DZ_RIGHT") || !strcmp(k, "PAD_DZ_LEFT")) return 7;   /* 35 %, the game's own */
     if (!strcmp(k, "LOD_CLASS_SCALE")) return 2;   /* 1.5x, as the launcher sets it */
     if (!strcmp(k, "AUDIO_VOLUME")) return 20;   /* 100% by default */
+    if (!strncmp(k, "COLOR_", 6)) return 10;   /* 100% (original) */
     return 0;
 }
 static void menu_init(HWND hwnd)
