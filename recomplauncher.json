@@ -45,8 +45,8 @@
         "license": { "name": "NVIDIA RTX SDKs license", "url": "https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt" }
       },
       {
-        "id": "fsr", "label": "AMD FSR 3",
-        "note": "Better upscaling than the built-in FSR 1.0, and frame generation, on any modern graphics card. Downloads 88 MB from AMD.",
+        "id": "fsr", "label": "AMD FSR 3 / 4",
+        "note": "FSR 4 on supported AMD GPUs (RX 6000/7000/9000, Ryzen Z2) and FSR 3.1 on any other modern graphics card. Downloads 88 MB from AMD.",
         "os": ["windows"],
         "args": ["--fsr", "--accept-amd-license"],
         "license": { "name": "AMD FidelityFX SDK license", "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/docs/license.md" }
@@ -130,7 +130,7 @@
       "id": "dlss_up",
       "label": "NVIDIA DLSS",
       "group": "Video",
-      "help": "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR 3 while using DLSS.",
+      "help": "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR while using DLSS.",
       "choices": [
         { "label": "Off", "set": { "DLSS_UP": "off" } },
         { "label": "DLAA", "set": { "DLSS_UP": "dlaa" } },
@@ -142,9 +142,9 @@
     },
     {
       "id": "fsr_up",
-      "label": "AMD FSR 3",
+      "label": "AMD FSR 3 / 4",
       "group": "Video",
-      "help": "Works on any modern GPU if AMD FSR 3 was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
+      "help": "Uses FSR 4 on supported AMD GPUs (RX 6000/7000/9000, Ryzen Z2) and FSR 3.1 on other GPUs, if AMD FSR was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
       "choices": [
         { "label": "Off", "set": { "FSR_UP": "off" } },
         { "label": "Native AA", "set": { "FSR_UP": "native" } },
@@ -158,7 +158,7 @@
       "id": "fsr_fg",
       "label": "Frame Generation",
       "group": "Video",
-      "help": "Shows extra frames in between. Needs AMD FSR 3, ticked in the setup. Best from a steady 60 FPS.",
+      "help": "Shows extra frames in between. Needs AMD FSR, ticked in the setup. Best from a steady 60 FPS.",
       "choices": [
         { "label": "Off", "set": { "FSR_FG": "0" } },
         { "label": "On (FSR)", "set": { "FSR_FG": "1" } }

@@ -587,9 +587,9 @@ fn setting(m: &Manifest, group: &str, r: &Row) -> String {
     let from_game = m.launch_env.iter().find(|(k, _)| k == r.key);
     let default = from_game.and_then(|(_, v)| r.find(v)).unwrap_or(r.fallback);
     let help = match r.key {
-        "DLSS_UP" => "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR 3 while using DLSS.",
-        "FSR_UP" => "Works on any modern GPU if AMD FSR 3 was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
-        "FSR_FG" => "Shows extra frames in between. Needs AMD FSR 3, ticked in the setup. Best from a steady 60 FPS.",
+        "DLSS_UP" => "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR while using DLSS.",
+        "FSR_UP" => "Uses FSR 4 on supported AMD GPUs (RX 6000/7000/9000, Ryzen Z2) and FSR 3.1 on other GPUs, if AMD FSR was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
+        "FSR_FG" => "Shows extra frames in between. Needs AMD FSR, ticked in the setup. Best from a steady 60 FPS.",
         _ => r.hint,
     };
     let choices: Vec<String> = (0..r.vals.len())

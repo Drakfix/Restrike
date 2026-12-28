@@ -657,8 +657,8 @@ impl App {
                 let disabled = self.state.row_disabled(r.key);
                 let hint = if disabled {
                     match r.key {
-                        "DLSS_UP" => "Turn off AMD FSR 3 to enable NVIDIA DLSS.",
-                        "FSR_UP" => "Turn off NVIDIA DLSS to enable AMD FSR 3.",
+                        "DLSS_UP" => "Turn off AMD FSR to enable NVIDIA DLSS.",
+                        "FSR_UP" => "Turn off NVIDIA DLSS to enable AMD FSR.",
                         _ => "Disabled while DLSS or FSR is on (they include their own anti-aliasing).",
                     }
                 } else {

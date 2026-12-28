@@ -578,8 +578,8 @@ files = [
 
 [[addon]]
 id = "fsr"
-name = "AMD FSR 3"
-about = "Better upscaling than the built-in FSR 1.0, and frame generation, on any modern graphics card."
+name = "AMD FSR 3 / 4"
+about = "FSR 4 on supported AMD GPUs (RX 6000/7000/9000, Ryzen Z2) and FSR 3.1 on any other modern graphics card."
 maker = "AMD"
 repo = "GPUOpen-LibrariesAndSDKs/FidelityFX-SDK"
 tag = "v2.4.0"

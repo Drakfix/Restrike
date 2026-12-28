@@ -634,7 +634,7 @@ static MItem s_mi[] = {
                                                      { "Off", "DLAA", "Quality", "Balanced", "Performance" } },
 #endif
 #ifdef PS3RECOMP_FFX
-    { "FSR_UP",          "AMD FSR 3",          0, 5, { "off", "native", "quality", "balanced", "performance" },
+    { "FSR_UP",          "AMD FSR 3 / 4",      0, 5, { "off", "native", "quality", "balanced", "performance" },
                                                      { "Off", "Native AA", "Quality", "Balanced", "Performance" } },
 #endif
 #ifdef PS3RECOMP_FFX_FG   /* not in a normal build: PS3RECOMP_FSR_FG in CMakeLists.txt */
@@ -793,8 +793,8 @@ static const char* mi_help(int i)
         return t;
     }
     if (mi_disabled(i)) {
-        if (!strcmp(s_mi[i].key, "DLSS_UP")) return "Turn off AMD FSR 3 to enable NVIDIA DLSS.";
-        if (!strcmp(s_mi[i].key, "FSR_UP"))  return "Turn off NVIDIA DLSS to enable AMD FSR 3.";
+        if (!strcmp(s_mi[i].key, "DLSS_UP")) return "Turn off AMD FSR to enable NVIDIA DLSS.";
+        if (!strcmp(s_mi[i].key, "FSR_UP"))  return "Turn off NVIDIA DLSS to enable AMD FSR.";
         return "Disabled while DLSS or FSR is on (they include their own anti-aliasing).";
     }
     for (int k = 0; k < (int)(sizeof h / sizeof h[0]); k++) if (!strcmp(s_mi[i].key, h[k][0])) return h[k][1];

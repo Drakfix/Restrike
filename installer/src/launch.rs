@@ -300,8 +300,8 @@ const DLSS_ROW: Row = Row {
 };
 const FSR_ROW: Row = Row {
     key: "FSR_UP",
-    label: "AMD FSR 3",
-    hint: "Native AA or upscaling for any modern GPU. Locks Anti-Aliasing and DLSS while active.",
+    label: "AMD FSR 3 / 4",
+    hint: "Native AA or upscaling for any modern GPU (FSR 4 on supported AMD GPUs, FSR 3.1 elsewhere). Locks Anti-Aliasing and DLSS while active.",
     vals: &["off", "native", "quality", "balanced", "performance"],
     names: &["Off", "Native AA", "Quality", "Balanced", "Performance"],
     fallback: 0,
@@ -747,7 +747,7 @@ pub fn scan_features(exe: &Path, cache: &Path) -> Features {
         }
     }
     let mut f = Features::default();
-    let needles: [&[u8]; 2] = [b"NVIDIA DLSS\0", b"AMD FSR 3\0"];
+    let needles: [&[u8]; 2] = [b"NVIDIA DLSS\0", b"AMD FSR 3 / 4\0"];
     if let Ok(mut file) = std::fs::File::open(exe) {
         use std::io::Read;
         let keep = 16usize;
