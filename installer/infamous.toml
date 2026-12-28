@@ -341,7 +341,6 @@ outputs = ["infamous-recomp/assets/kbm_icons.bin"]
 
 [[step]]
 id = "pad-icons"
-revision = 2   # 14 sets: with the shoulder buttons and triggers swapped too
 title = "Controller button icons"
 note = "Draws this version's own button icons for seven controllers. Takes about a minute."
 cwd = "{port}/tools"

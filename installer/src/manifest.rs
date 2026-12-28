@@ -35,6 +35,12 @@ pub struct Step {
     pub revision: u32,
 }
 
+/// `Step::revision` where it is not 1. Not a key in infamous.toml: installers before 1.2.4 stop at a key they don't
+/// know, and one that was left behind by an interrupted update has to be able to finish it.
+const REVISED: &[(&str, u32)] = &[
+    ("pad-icons", 2), // 14 sets: with the shoulder buttons and triggers swapped too
+];
+
 impl Step {
     /// How the install state remembers this step as done.
     pub fn mark(&self) -> String {
@@ -345,7 +351,6 @@ impl Manifest {
                             "note",
                             "versions",
                             "before_build",
-                            "revision",
                         ]
                         .contains(&k)
                         {
@@ -369,11 +374,10 @@ impl Manifest {
                         note: opt_s(t, &sect, "note")?,
                         versions: list(t, &sect, "versions")?,
                         before_build: boolean(t, &sect, "before_build")?,
-                        revision: match t.get("revision") {
-                            None => 1,
-                            Some(Value::Int(n @ 1..=9999)) => *n as u32,
-                            Some(_) => crate::bail!("{sect}.revision must be a number from 1"),
-                        },
+                        revision: REVISED
+                            .iter()
+                            .find(|(step, _)| *step == id)
+                            .map_or(1, |(_, n)| *n),
                         id,
                     });
                 }
