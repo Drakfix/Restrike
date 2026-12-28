@@ -32,7 +32,10 @@
  *      (dlss_probe.txt + dlss_probe_vs_*.hlsl in the working directory) after n gameplay frames.
  *      FSR=1 AMD FSR instead: FSR 4 on Radeon RX 7000 / 9000, FSR 3.1 on other GPUs (AMD's loader picks).
  *      FSR_MODE=native|quality|balanced|performance|ultra (1x, 1.5x, 1.7x, 2x, 3x). FSR_SHARPNESS=<0..1> FSR's own
- *      sharpening (default 0, off). FSR_VERSION=<text> use the FSR provider whose name contains it (e.g. 3.1).
+ *      sharpening (default 0.25). FSR_KEYS=<velocity>,<reactiveness>,<shading>,<accumulation>,<disocclusion> FSR's own
+ *      tuning values, -9 = leave as FSR has it (default: velocity 0, less grain while the camera turns; FSR_KEYS=-9 = AMD's).
+ *      FSR_EXPOSURE=0, FSR_SRGB=0, DLSS_PHASES=<n>, DLSS_TUNE=<file of NAME=value lines, read at every switch in the
+ *      menu>: tests. FSR_VERSION=<text> use the FSR provider whose name contains it (e.g. 3.1).
  *      FSR1=ultra|quality|balanced|performance AMD FSR 1.0 instead: renders at 1/1.3, 1/1.5, 1/1.7 or 1/2 of the
  *      output size (never below 720p), then enlarges and sharpens the finished frame. Uses no earlier frame, so
  *      nothing can smear; it is not anti-aliasing. Built in (third_party/ffx_fsr1), no SDK. FSR1_SHARPNESS=<0..2>

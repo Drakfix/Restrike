@@ -59,6 +59,12 @@ struct Cfg {
     float fsr1_sharp = 0.2f; /* FSR1_SHARPNESS: RCAS stops, 0 = sharpest, 2 = soft */
     float fsr_sharp = 0.25f; /* FSR_SHARPNESS: FSR's own sharpening (RCAS), 0 off .. 1 */
     char fsr_ver[16] = {0};  /* FSR_VERSION: pick the FSR provider whose name contains this ("3.1", "4"), else the best */
+    int expo = 1, srgb = 1;  /* FSR_EXPOSURE=0 no automatic exposure; FSR_SRGB=0 colour given to FSR as if it were linear */
+    int phases = 0;          /* DLSS_PHASES: jitter positions before they repeat, 0 = from the ratio */
+    /* FSR_KEYS=velocity,reactiveness,shading,accumulation,disocclusion (ffx_upscale.h), -9 = FSR's own value.
+     * velocity 0: FSR normally leans less on earlier frames the faster the picture moves, which made wires, grass and
+     * outlines grainy and stepped in every camera turn. The camera's motion vectors are exact here, so it need not. */
+    float key[5] = { 0, -9, -9, -9, -9 };
     int fg = 0;              /* FSR_FG=1: AMD FSR frame generation (with DLSS or FSR upscaling) */
 };
 /* share of the output size each mode renders at: NVIDIA's ratios (DLSS_MODE) and AMD's (FSR_MODE: 1.5x/1.7x/2x/3x) */
@@ -118,6 +124,7 @@ void cfg_load()
         else if (!_stricmp(e, "performance")) g.up = 3;
         else if (!_stricmp(e, "ultra") || !_stricmp(e, "ultraperformance")) g.up = 4;
     }
+    if ((e = getenv("DLSS_PHASES")) && *e) g.phases = atoi(e);
     if ((e = getenv("DLSS_JSIGN")) && *e == '-') g.jsign = -1.0f;
     if ((e = getenv("DLSS_PROBE")) && *e) g.probe = atoi(e) > 0 ? atoi(e) : 1;
     if ((e = getenv("DLSS_PRESET")) && *e) {
@@ -134,6 +141,9 @@ void cfg_load()
             else if (!_stricmp(e, "ultra") || !_stricmp(e, "ultraperformance")) g.up = 4;
         }
         if ((e = getenv("FSR_SHARPNESS")) && *e) { g.fsr_sharp = (float)atof(e); if (g.fsr_sharp < 0) g.fsr_sharp = 0; if (g.fsr_sharp > 1) g.fsr_sharp = 1; }
+        if ((e = getenv("FSR_EXPOSURE")) && *e == '0') g.expo = 0;
+        if ((e = getenv("FSR_SRGB")) && *e == '0') g.srgb = 0;
+        if ((e = getenv("FSR_KEYS")) && *e) sscanf(e, "%f,%f,%f,%f,%f", &g.key[0], &g.key[1], &g.key[2], &g.key[3], &g.key[4]);
         if ((e = getenv("FSR_VERSION")) && *e) { strncpy(g.fsr_ver, e, sizeof g.fsr_ver - 1); }
     }
     /* FSR1=ultra|quality|balanced|performance: spatial upscaling of the finished frame. No history, so no jitter, no
@@ -826,7 +836,7 @@ int ffx_create()
     ffxCreateContextDescUpscale cd = {};
     cd.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE; cd.header.pNext = &ver.header;
     /* the game's colour is the finished, tone-mapped 8-bit image; depth is standard (0 near, 1 far) */
-    cd.flags = FFX_UPSCALE_ENABLE_AUTO_EXPOSURE | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE;
+    cd.flags = (g.expo ? FFX_UPSCALE_ENABLE_AUTO_EXPOSURE : 0) | (g.srgb ? FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE : 0);
     cd.maxRenderSize.width = s_render_w; cd.maxRenderSize.height = s_render_h;
     cd.maxUpscaleSize.width = s_out_w; cd.maxUpscaleSize.height = s_out_h;
     cd.fpMessage = ffx_message;
@@ -860,6 +870,13 @@ int ffx_create()
     ffxQueryGetProviderVersion pv = {};
     pv.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
     if (p_ffxQuery(&s_ffx, &pv.header) == FFX_API_RETURN_OK && pv.versionName) s_ffx_provider = pv.versionName;
+    for (int i = 0; i < 5; i++) {
+        if (g.key[i] <= -9.0f) continue;
+        ffxConfigureDescUpscaleKeyValue kv = {};
+        kv.header.type = FFX_API_CONFIGURE_DESC_TYPE_UPSCALE_KEYVALUE; kv.key = (uint64_t)i; kv.ptr = &g.key[i];
+        const ffxReturnCode_t kr = p_ffxConfigure(&s_ffx, &kv.header);
+        fprintf(stderr, "[FSR] key %d = %.3f%s%c", i, g.key[i], kr == FFX_API_RETURN_OK ? "" : " refused", 10);
+    }
     s_feat_w = s_render_w; s_feat_h = s_render_h; s_feat_mode = mode;
     fprintf(stderr, "[FSR] %s %ux%u -> %ux%u created (provider %s, sharpening %.2f)%c", kFsrName[mode], s_render_w, s_render_h,
             s_out_w, s_out_h, s_ffx_provider, g.fsr_sharp, 10);
@@ -946,6 +963,7 @@ void rsx_dlss_device_init(ID3D12Device* dev, uint32_t render_w, uint32_t render_
         if (!g.mipbias_set) g.mipbias = 0.0f;
         const float ph = 8.0f / (ratio * ratio);
         s_jphases = ph > 64.0f ? 64u : ph < 16.0f ? 16u : (uint32_t)ceilf(ph);
+        if (g.phases > 0) s_jphases = (uint32_t)g.phases;
     }
     if (g.probe) { s_pskip = g.probe; fprintf(stderr, "[DLSS] probe armed: frame after %d gameplay frames%c", g.probe, 10); }
     if (!g.mode || !dev || s_ngx_ok || s_ffx_ok || s_fsr1_ok || s_failed) return;
@@ -1447,7 +1465,7 @@ int dlss_frame(ID3D12GraphicsCommandList* cl, ID3D12Resource* bb)
         d.frameTimeDelta = dt_ms; d.preExposure = 1.0f; d.reset = reset != 0;
         d.cameraNear = nearp; d.cameraFar = farp; d.cameraFovAngleVertical = fov;
         d.viewSpaceToMetersFactor = 0.01f;   /* the game works in centimetres */
-        d.flags = FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
+        d.flags = g.srgb ? FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB : 0;
         const ffxReturnCode_t r = p_ffxDispatch(&s_ffx, &d.header);
         if (r != FFX_API_RETURN_OK) {
             static int n = 0; if (n++ < 5) fprintf(stderr, "[FSR] dispatch failed (%u)%c", (unsigned)r, 10);
@@ -1728,6 +1746,16 @@ extern "C" void rsx_dlss_reload(void)
     /* what UPSCALER had been turned into, or the launcher's own choice: the menu's word counts now */
     static const char* const k[] = { "DLSS", "DLSS_MODE", "FSR", "FSR_MODE", "FSR1" };
     for (const char* e : k) _putenv_s(e, "");
+    if (const char* tf = getenv("DLSS_TUNE")) {   /* test: a file of NAME=value lines, read at every switch in the menu */
+        if (FILE* f = fopen(tf, "r")) {
+            char l[256];
+            while (fgets(l, sizeof l, f)) {
+                l[strcspn(l, "\r\n")] = 0;
+                if (char* q = strchr(l, '=')) { *q = 0; _putenv_s(l, q + 1); fprintf(stderr, "[DLSS] tune %s=%s%c", l, q + 1, 10); }
+            }
+            fclose(f);
+        }
+    }
     const int probe = g.probe;
     g = Cfg(); g_cfg_loaded = 0; cfg_load();
     g.probe = probe; g.fg = rsx_dlss_fg_on();
