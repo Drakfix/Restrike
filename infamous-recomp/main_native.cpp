@@ -450,6 +450,7 @@ extern "C" extern PPU_THREAD_LOCAL ppu_context* g_active_ctx;   /* ppu_loader.cp
 #include "main_debris.h"
 #include "main_draw.h"
 #include "main_cmdbuf.h"
+#include "main_sound.h"
 #include "main_scene.h"
 #include "main_list.h"
 #include "main_anim.h"
