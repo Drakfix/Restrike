@@ -348,14 +348,14 @@ static u32 smaa_find_composite(void)
     const u32 n = s_rf_count < MAX_DRAWS ? s_rf_count : MAX_DRAWS, gw = s_d3d.width, gh = s_d3d.height;
     u32 at = n, found = 0xFFFFFFFFu; int scene = 0;
     while (at > 0) {
-        const D3D12DrawRecord* r = &s_rf_draws[at - 1];
+        const D3D12DrawRecord* r = &RFD(at - 1);
         if (r->is_vp && !r->is_clear && r->rt_off && r->rt_w == gw && r->rt_h == gh && r->zeta_off && r->zw == gw && r->zh == gh &&
             (r->cull & 0x100u) && (!r->vp_w || (r->vp_w == gw && r->vp_h == gh))) { scene = 1; break; }
         at--;
     }
     if (scene || s_scene_open)
         for (u32 i = at; i < n; i++) {
-            const D3D12DrawRecord* r = &s_rf_draws[i];
+            const D3D12DrawRecord* r = &RFD(i);
             if (r->is_vp && !r->is_clear && !r->rt_off && !r->blend && !(r->cull & 0x100u) && r->vertex_count >= 3 && r->vertex_count <= 6 &&
                 r->vp_w == gw && r->vp_h == gh) { found = i; break; }
         }
@@ -400,6 +400,10 @@ static int smaa_run(ID3D12Resource* res, D3D12_RESOURCE_STATES* st)
     smaa_barrier(res, st, D3D12_RESOURCE_STATE_COPY_DEST);
     cl->lpVtbl->CopyResource(cl, res, s_sm.t[SMT_OUT]);
     smaa_barrier(res, st, orig);
-    if (s_sm.logged != mode) { s_sm.logged = mode; fprintf(stderr, "[AA] %s active, %ux%u%c", mode == AA_FXAA ? "FXAA" : "SMAA", w, h, 10); }
+    if (s_sm.logged != mode) {
+        static const char* const nm[] = { "Off", "FXAA", "SMAA Medium", "SMAA High", "SMAA Ultra" };
+        s_sm.logged = mode;
+        fprintf(stderr, "[AA] %s active, %ux%u%c", nm[mode], w, h, 10);
+    }
     return 1;
 }
