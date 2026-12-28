@@ -66,6 +66,7 @@ struct Cfg {
      * outlines grainy and stepped in every camera turn. The camera's motion vectors are exact here, so it need not. */
     float key[5] = { 0, -9, -9, -9, -9 };
     float mask = 0.9f;       /* FSR_MASK: how far FSR forgets earlier frames on people and moving objects, 0 off .. 1 */
+    int people = 1;          /* PEOPLE_MV: people's own motion vectors (rsx_peoplemv.h), 0 off, 1 with FSR, 2 with DLSS too */
     int fg = 0;              /* FSR_FG=1: AMD FSR frame generation (with DLSS or FSR upscaling) */
 };
 /* share of the output size each mode renders at: NVIDIA's ratios (DLSS_MODE) and AMD's (FSR_MODE: 1.5x/1.7x/2x/3x) */
@@ -148,6 +149,7 @@ void cfg_load()
         if ((e = getenv("FSR_KEYS")) && *e) sscanf(e, "%f,%f,%f,%f,%f", &g.key[0], &g.key[1], &g.key[2], &g.key[3], &g.key[4]);
         if ((e = getenv("FSR_VERSION")) && *e) { strncpy(g.fsr_ver, e, sizeof g.fsr_ver - 1); }
     }
+    if ((e = getenv("PEOPLE_MV")) && *e) g.people = atoi(e);
     /* FSR1=ultra|quality|balanced|performance: spatial upscaling of the finished frame. No history, so no jitter, no
      * motion vectors and none of the per-draw hooks. */
     if ((e = getenv("FSR1")) && *e && *e != '0' && _stricmp(e, "off") != 0) {
@@ -531,12 +533,13 @@ const char* kCS =
     "  float z = zt.Load(int3(id.xy, 0));\n"
     "  dz[id.xy] = z;\n"
     "  mv[id.xy] = opt.x > 0.5 ? pick(id.xy, z).xy : float2(0, 0);\n"
-    /* outd.w = FSR_MASK: a moving object and the pixel around it. People bend, and no vector here says how: with
-       earlier frames mixed in they wobble. */
+    /* outd.w = FSR_MASK: a moving object without a vector of its own, and the pixel around it. With earlier frames mixed
+       in it would wobble. */
     "  if (outd.w > 0.0) {\n"
     "    float m = 0.0;\n"
-    "    if (outd.z > 0.5) { [unroll] for (int k = 0; k < 9; k++)\n"
-    "      if (om.Load(int3(clamp(int2(id.xy) + int2(k % 3 - 1, k / 3 - 1), int2(0, 0), int2(dims.xy) - 1), 0)).x < 30000.0) m = outd.w; }\n"
+    "    if (outd.z > 0.5 && om.Load(int3(id.xy, 0)).x > 16384.0) { [unroll] for (int k = 0; k < 9; k++) {\n"
+    "      float a = om.Load(int3(clamp(int2(id.xy) + int2(k % 3 - 1, k / 3 - 1), int2(0, 0), int2(dims.xy) - 1), 0)).x;\n"
+    "      if (a > 16384.0 && a < 30000.0) m = outd.w; } }\n"
     "    rc[id.xy] = m;\n"
     "  }\n"
     "}\n";
@@ -1783,6 +1786,7 @@ extern "C" ID3D12Resource* rsx_dlss_objmv_depth(ID3D12GraphicsCommandList* cl)
 }
 extern "C" void rsx_dlss_objmv_set(ID3D12Resource* mv) { s_objmv = mv; }
 extern "C" int rsx_dlss_mask_on(void) { cfg_load(); return rsx_dlss_hooks_on() && g.backend == 1 && g.mask > 0.0f; }
+extern "C" int rsx_dlss_people_on(void) { cfg_load(); return rsx_dlss_hooks_on() && g.mv && g.backend != 2 && g.people >= (g.backend == 1 ? 1 : 2); }
 extern "C" int rsx_dlss_jitter_on(void) { return rsx_dlss_hooks_on() && g.jitter; }
 
 extern "C" void rsx_dlss_reload(void)

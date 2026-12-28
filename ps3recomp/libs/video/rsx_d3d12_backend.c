@@ -11149,6 +11149,7 @@ static void vc_exec_copies(int par); static void vc_report(void);
 static ID3D12Resource* vc_resource(u64* size); static void vc_reset_parity(int par);
 #ifdef PS3RECOMP_DLSS
 static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl); static void om_flip(int present);   /* rsx_objmv.h */
+static void pm_old(const rsx_state* st, u32 first, u32 count);   /* rsx_peoplemv.h */
 #endif
 /* ---- v103A BLACK_PROBE ------------------------------------------------------------------------------
  * Every BLACK_PROBE-th presented frame (default 8, 0 = off) the image handed to Present is copied into a
@@ -18964,6 +18965,9 @@ static void d3d12_draw_indexed(void* ud, u32 primitive, u32 first, u32 count)
     fadeprobe_draw(BC->current_rsx_state);   /* v252 probe */
     fademesh_draw(BC->current_rsx_state, 1);
     if (s_inst_log) inst_log_draw(BC->current_rsx_state, 1, primitive, first, count);
+#ifdef PS3RECOMP_DLSS
+    if (s_om_state > 0 && (s_om_state & 4)) pm_old(BC->current_rsx_state, first, count);
+#endif
     if (count <= 256u) { d3d12_draw_indexed_one(ud, primitive, first, count); return; }
     const rsx_state* st = BC->current_rsx_state;
     s_dc_runs++; s_dc_idx += count;

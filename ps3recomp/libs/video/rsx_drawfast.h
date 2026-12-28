@@ -184,6 +184,7 @@ static int wf_build(BackendCtx* bc, WfCtx* W, const rsx_state* st)
     return 1;
 }
 
+static void pm_note(BackendCtx* bc, const WfCtx* W, const rsx_state* st, const u32* L, u32 count, u32 nb);   /* rsx_peoplemv.h */
 /* ---- index list, vertex cache job ---- */
 /* guest indices -> host, with the range of each 256 */
 static void wf_indices(const u8* q, int is16, u32 n, u32* dst, u32* bmn, u32* bmx)
@@ -328,6 +329,9 @@ static void wf_draw(rsx_state* st, u32 first, u32 count)
     u32* const L = R->arena + R->arena_used; const int is16 = ((st->index_array_dma >> 4) & 0xFu) == 1u;
     wf_indices(vm_base + cellGcmResolveLocated((st->index_array_dma & 0xFu) == 0, st->index_array_offset) + (u64)first * (is16 ? 2u : 4u), is16, count, L, bc->dc_bmn, bc->dc_bmx);
     R->arena_used += count;
+#ifdef PS3RECOMP_DLSS
+    if (s_om_state > 0 && (s_om_state & 4) && W->note) pm_note(bc, W, st, L, count, nb);
+#endif
     if (count <= 256u) {
         if (!wf_piece(bc, W, st, R, L, first, count, bc->dc_bmn[0], bc->dc_bmx[0])) { W->ok = 0; W->n_old++; wf_note_flush(W); d3d12_draw_indexed_one(NULL, st->primitive_type, first, count); }
         else W->n_fast++;

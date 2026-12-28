@@ -9,7 +9,7 @@
  *                         only where it is visible (depth equal), into a buffer of its own that holds the motion in pixels
  *
  * The scene's programs place an object with c256..c259 (camera-relative) and project with c263..c266, or do both at once with
- * c263..c266. Either way one matrix per object; people's vertices come out of the SPU skinning, so they move as a whole here.
+ * c263..c266. Either way one matrix per object; people's vertices come out of the SPU skinning, so for them see rsx_peoplemv.h.
  * Draws of the picture lists (rsx_picdraw.h) never move and are not noted. OBJ_MV=1 on, OBJ_MV_LOG=1 a line every 600 frames.
  *
  * FSR's mask (FSR_MASK, on by itself with FSR): people are drawn with their points in the world already and c256..c259 = the whole
@@ -22,13 +22,13 @@ typedef struct { OmNote* v[2]; u32 n[2], cap[2]; } OmList;
 #define OM_TAB 16384u
 static OmList s_om_all[OM_LISTS]; static volatile LONG s_om_nl; static __thread OmList* t_om;
 static int s_om_w; static u8 s_om_batch, s_om_last; static int s_om_present;
-static __declspec(noinline) int om_init(void) { const char* e = getenv("OBJ_MV"); return s_om_state = dlss_hooks_on() ? (e && *e == '1' ? 1 : 0) | (rsx_dlss_mask_on() ? 2 : 0) : 0; }   /* 1 motion, 2 mask */
+static __declspec(noinline) int om_init(void) { const char* e = getenv("OBJ_MV"); return s_om_state = dlss_hooks_on() ? (e && *e == '1' ? 1 : 0) | (rsx_dlss_mask_on() ? 2 : 0) | (rsx_dlss_people_on() ? 4 : 0) : 0; }   /* 1 motion, 2 mask, 4 people's motion (rsx_peoplemv.h) */
 static __forceinline int om_on(void) { return s_om_state < 0 ? om_init() : s_om_state; }
 
 /* recording: any thread */
 static __declspec(noinline) void om_note(const VPVSEntry* ve, const float (*c)[4], const D3D12DrawRecord* dr, u32 slot)
 {
-    if ((dr->cull & 0x8300u) != 0x8300u || dr->blend || !ve || !ve->cvalid || ve->crel || !om_on()) return;
+    if ((dr->cull & 0x8300u) != 0x8300u || dr->blend || !ve || !ve->cvalid || ve->crel || !(om_on() & 3)) return;
     const u32 u = ve->cuse[8]; int form;
     if ((u & 0x7FFu) == 15u && c[259][3] != 1.0f && (om_on() & 2)) form = 2; else
     if ((u >> 7 & 15u) != 15u) return; else                 /* c263..c266 */
@@ -46,12 +46,13 @@ static __declspec(noinline) void om_note(const VPVSEntry* ve, const float (*c)[4
     if (!form) for (int k = 0; k < 4; k++) { n->m[3 * k] = c[256 + k][0]; n->m[3 * k + 1] = c[256 + k][1]; n->m[3 * k + 2] = c[256 + k][2]; }
     else       for (int k = 0; k < 4; k++) { n->m[3 * k] = c[263 + k][0]; n->m[3 * k + 1] = c[263 + k][1]; n->m[3 * k + 2] = c[263 + k][3]; }
 }
+#include "rsx_peoplemv.h"
 /* every recording thread and the render thread idle */
 static void om_flip(int present)
 {
     s_om_last = s_om_batch; s_om_present = present;
     if (!present) { s_om_batch++; return; }
-    s_om_w ^= 1; s_om_batch = 0;
+    s_om_w ^= 1; s_om_batch = 0; pm_frame_end();
     for (int i = 0; i < OM_LISTS; i++) s_om_all[i].n[s_om_w] = 0;
 }
 
@@ -164,12 +165,26 @@ static int om_draw(ID3D12GraphicsCommandList* cl, const D3D12DrawRecord* dr, D3D
     cl->lpVtbl->IASetIndexBuffer(cl, &ib); cl->lpVtbl->DrawIndexedInstanced(cl, dr->index_count, 1, 0, 0, 0);
     return 1;
 }
+/* binds the motion buffer, cleared, and the scene's depth; 0 = no depth */
+static int om_bind(ID3D12GraphicsCommandList* cl, const float* jw)
+{
+    ID3D12Resource* const z = rsx_dlss_objmv_depth(cl); if (!z) return 0;
+    D3D12_RESOURCE_BARRIER b; memset(&b, 0, sizeof b); b.Transition.pResource = s_om_rt; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE; b.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET; cl->lpVtbl->ResourceBarrier(cl, 1, &b);
+    D3D12_CPU_DESCRIPTOR_HANDLE rh, dh; RSX_D3D12_CPU_HEAP_START(s_om_rtvh)(s_om_rtvh, &rh); RSX_D3D12_CPU_HEAP_START(s_om_dsvh)(s_om_dsvh, &dh);
+    D3D12_DEPTH_STENCIL_VIEW_DESC dd; memset(&dd, 0, sizeof dd); dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; dd.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    s_d3d.device->lpVtbl->CreateRenderTargetView(s_d3d.device, s_om_rt, NULL, rh); s_d3d.device->lpVtbl->CreateDepthStencilView(s_d3d.device, z, &dd, dh);
+    const float none[4] = { 32768.0f, 32768.0f, 0, 0 }; cl->lpVtbl->ClearRenderTargetView(cl, rh, none, 0, NULL); cl->lpVtbl->OMSetRenderTargets(cl, 1, &rh, FALSE, &dh);
+    const D3D12_RECT sc = { 0, 0, (LONG)jw[0], (LONG)jw[1] }; cl->lpVtbl->RSSetScissorRects(cl, 1, &sc);
+    cl->lpVtbl->SetGraphicsRootSignature(cl, s_d3d.vp_root_sig); cl->lpVtbl->IASetPrimitiveTopology(cl, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    return 1;
+}
 /* before the upscaler: the motion buffer, or NULL */
 static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
 {
     if (!om_on() || !s_om_present || !s_d3d.vp_fpcb) return NULL;
     const u64 t0 = __rdtsc(); const int w = s_om_w ^ 1;
-    float cam[16], pcam[16], d[3], jw[4]; ID3D12Resource* z = NULL;
+    float cam[16], pcam[16], d[3], jw[4]; int bound = 0;
     const int ok = rsx_dlss_objmv_state(cam, pcam, d, jw);
     /* this frame's objects, camera-relative */
     u32 total = 0; for (int i = 0; i < OM_LISTS; i++) total += s_om_all[i].n[w];
@@ -204,16 +219,7 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
         const D3D12DrawRecord* dr = &s_rf_draws[q->slot]; ID3D12PipelineState* const p = om_pso(dr); if (!p) { wait++; continue; }
         double M[16] = { 0 }, T[16]; if (!mark && !om_delta(o->m, best->m, M)) continue;
         M[15] = 1.0;
-        if (!drawn) {                                       /* the first one */
-            if (!(z = rsx_dlss_objmv_depth(cl))) return NULL;
-            D3D12_RESOURCE_BARRIER b; memset(&b, 0, sizeof b); b.Transition.pResource = s_om_rt; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-            b.Transition.StateBefore = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE; b.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET; cl->lpVtbl->ResourceBarrier(cl, 1, &b);
-            D3D12_CPU_DESCRIPTOR_HANDLE rh, dh; RSX_D3D12_CPU_HEAP_START(s_om_rtvh)(s_om_rtvh, &rh); RSX_D3D12_CPU_HEAP_START(s_om_dsvh)(s_om_dsvh, &dh);
-            D3D12_DEPTH_STENCIL_VIEW_DESC dd; memset(&dd, 0, sizeof dd); dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; dd.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-            s_d3d.device->lpVtbl->CreateRenderTargetView(s_d3d.device, s_om_rt, NULL, rh); s_d3d.device->lpVtbl->CreateDepthStencilView(s_d3d.device, z, &dd, dh);
-            const float none[4] = { 32768.0f, 32768.0f, 0, 0 }; cl->lpVtbl->ClearRenderTargetView(cl, rh, none, 0, NULL); cl->lpVtbl->OMSetRenderTargets(cl, 1, &rh, FALSE, &dh);
-            const D3D12_RECT sc = { 0, 0, (LONG)jw[0], (LONG)jw[1] }; cl->lpVtbl->RSSetScissorRects(cl, 1, &sc);
-            cl->lpVtbl->SetGraphicsRootSignature(cl, s_d3d.vp_root_sig); cl->lpVtbl->IASetPrimitiveTopology(cl, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST); }
+        if (!bound && !(bound = om_bind(cl, jw))) return NULL;
         for (int r = 0; r < 4; r++) for (int k = 0; k < 4; k++) T[4 * r + k] = M[4 * r] * inv[k] + M[4 * r + 1] * inv[4 + k] + M[4 * r + 2] * inv[8 + k] + M[4 * r + 3] * inv[12 + k];
         const u32 at = ((u32)s_rf_parity * OM_MAX + moving - 1u) * 256u; float* const cb = (float*)(s_om_upp + at);
         for (int r = 0; r < 4; r++) for (int k = 0; k < 4; k++) cb[4 * r + k] = (float)(pc[4 * r] * T[k] + pc[4 * r + 1] * T[4 + k] + pc[4 * r + 2] * T[8 + k] + pc[4 * r + 3] * T[12 + k]);
@@ -228,9 +234,13 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
             ID3D12PipelineState* const p2 = om_pso(dr); if (!p2) { wait++; continue; }
             if (p2 != cp) { cl->lpVtbl->SetPipelineState(cl, p2); cp = p2; }
             drawn += (u32)om_draw(cl, dr, &vb); }
-        if (!drawn) drawn = 1;                              /* the target is bound: nothing drawn is a cleared buffer */
     }
-    if (drawn) { D3D12_RESOURCE_BARRIER b; memset(&b, 0, sizeof b); b.Transition.pResource = s_om_rt; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    if (om_on() & 4) {
+        if (!s_pm_ready) pm_init();
+        if (s_pm_ready == 1) { u32 pn = 0; for (int i = 0; i < OM_LISTS; i++) pn += s_pm_all[i].n[w];
+            const int pgo = ok == 3 && pn && s_pm_np && om_resources((u32)jw[0], (u32)jw[1]) && (bound || (bound = om_bind(cl, jw)));
+            const u32 k = pm_pass(cl, jw, pgo); if (bound) drawn += k + 1u; } }
+    if (bound) { D3D12_RESOURCE_BARRIER b; memset(&b, 0, sizeof b); b.Transition.pResource = s_om_rt; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         b.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET; b.Transition.StateAfter = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE; cl->lpVtbl->ResourceBarrier(cl, 1, &b); }
     /* this frame's objects become the last one's */
     { OmObj* const t = s_om_prev; const u32 c = s_om_capp; s_om_prev = s_om_cur; s_om_capp = s_om_capc; s_om_cur = t; s_om_capc = c; }
@@ -240,5 +250,5 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
       tt += __rdtsc() - t0; sn += n; sm += moving; sd += drawn; sw += wait;
       if (++fr == 600u) { if (lg) fprintf(stderr, "[OBJ_MV] per frame: %.0f noted, last one %u found again, %.1f moving, %.1f draws, %.2f waiting, %.0f kcycles; %d pipelines%c",
                                           sn / 600.0, found, sm / 600.0, sd / 600.0, sw / 600.0, tt / 600000.0, s_om_npso, 10); fr = 0; tt = sn = sm = sd = sw = 0; } }
-    return drawn ? s_om_rt : NULL;
+    return bound ? s_om_rt : NULL;
 }

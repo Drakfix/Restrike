@@ -35,6 +35,7 @@
  *      sharpening (default 0.25). FSR_KEYS=<velocity>,<reactiveness>,<shading>,<accumulation>,<disocclusion> FSR's own
  *      tuning values, -9 = leave as FSR has it (default: velocity 0, less grain while the camera turns; FSR_KEYS=-9 = AMD's).
  *      FSR_MASK=<0..1> how far FSR forgets earlier frames on people and moving objects (default 0.9, 0 = off).
+ *      PEOPLE_MV=0|1|2 people's own motion vectors: off, with FSR (default), with DLSS too.
  *      FSR_EXPOSURE=0, FSR_SRGB=0, DLSS_PHASES=<n>, DLSS_TUNE=<file of NAME=value lines, read at every switch in the
  *      menu>: tests. FSR_VERSION=<text> use the FSR provider whose name contains it (e.g. 3.1).
  *      FSR1=ultra|quality|balanced|performance AMD FSR 1.0 instead: renders at 1/1.3, 1/1.5, 1/1.7 or 1/2 of the
@@ -110,6 +111,7 @@ void  rsx_dlss_note_many(uint32_t n, uint32_t last_index, uint32_t zeta_off);   
 
 /* render_frame: the batch just handed to the render thread; present = it ends with a Present. */
 void  rsx_dlss_handoff(int present);
+int   rsx_dlss_people_on(void);  /* people's own motion vectors (rsx_peoplemv.h) are wanted */
 int   rsx_dlss_mask_on(void);    /* FSR with FSR_MASK: the moving objects (rsx_objmv.h) are wanted */
 int   rsx_dlss_hooks_on(void);   /* v243K: DLSS / FSR / probe configured (per-draw hooks needed) */
 int  rsx_dlss_jitter_on(void);   /* the picture is moved by parts of a pixel each frame */
