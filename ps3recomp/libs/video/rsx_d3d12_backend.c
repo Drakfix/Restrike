@@ -11171,6 +11171,10 @@ static int black_probe_every(void)
                         " captures BLACK_CAP=%s%c", v, getenv("BLACK_CAP") ? getenv("BLACK_CAP") : "2 (default)", 10); }
     return v;
 }
+/* Only the lines the check looks at are copied, one below the other. It used to be the whole picture: 23 MB at 3200x1800, about 3.5 ms of
+ * GPU time (most of it the way over the PCIe bus) in every ninth frame -- a small regular hitch. (dombom645, inFAMOUSreborn Tuned) */
+static u32 bp_step(void) { return s_bp_h / 45u ? s_bp_h / 45u : 1u; }
+static u32 bp_lines(void) { const u32 y0 = s_bp_h / 90u; return s_bp_h > y0 ? (s_bp_h - y0 + bp_step() - 1u) / bp_step() : 0u; }
 static int black_probe_want(void)
 {
     static u32 n = 0;
@@ -11182,7 +11186,7 @@ static int black_probe_want(void)
         s_bp_w = BBW; s_bp_h = BBH; s_bp_pitch = (s_bp_w * 4u + 255u) & ~255u;
         D3D12_HEAP_PROPERTIES hp = {0}; hp.Type = D3D12_HEAP_TYPE_READBACK;
         D3D12_RESOURCE_DESC rd = {0};
-        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; rd.Width = (u64)s_bp_pitch * s_bp_h; rd.Height = 1;
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; rd.Width = (u64)s_bp_pitch * bp_lines(); rd.Height = 1;
         rd.DepthOrArraySize = 1; rd.MipLevels = 1; rd.SampleDesc.Count = 1; rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
         if (!s_bp_w || !s_bp_h || FAILED(s_d3d.device->lpVtbl->CreateCommittedResource(s_d3d.device, &hp, D3D12_HEAP_FLAG_NONE, &rd,
                 D3D12_RESOURCE_STATE_COPY_DEST, NULL, &IID_ID3D12Resource, (void**)&s_bp_buf)) || !s_bp_buf) {
@@ -11217,10 +11221,10 @@ static void black_probe_read(void)
 {
     if (!s_bp_pending || !s_bp_buf) return;
     s_bp_pending = 0;
-    void* mp = NULL; D3D12_RANGE rr = {0, (SIZE_T)s_bp_pitch * s_bp_h};
+    void* mp = NULL; D3D12_RANGE rr = {0, (SIZE_T)s_bp_pitch * bp_lines()};
     if (FAILED(s_bp_buf->lpVtbl->Map(s_bp_buf, 0, &rr, &mp)) || !mp) return;
     u64 sum = 0; u32 mx = 0, lit = 0, cnt = 0;
-    for (u32 y = s_bp_h / 90u; y < s_bp_h; y += (s_bp_h / 45u ? s_bp_h / 45u : 1u))
+    for (u32 y = 0; y < bp_lines(); y++)
         for (u32 x = s_bp_w / 160u; x < s_bp_w; x += (s_bp_w / 80u ? s_bp_w / 80u : 1u)) {
             const u8* q = (const u8*)mp + (u64)y * s_bp_pitch + (u64)x * 4u;
             u32 l = ((u32)q[0] + q[1] + q[2]) / 3u;
@@ -14012,11 +14016,14 @@ skip_dump_consider: ;
             bd.PlacedFootprint.Offset = 0;
             bd.PlacedFootprint.Footprint.Format   = DXGI_FORMAT_R8G8B8A8_UNORM;
             bd.PlacedFootprint.Footprint.Width    = s_bp_w;
-            bd.PlacedFootprint.Footprint.Height   = s_bp_h;
+            bd.PlacedFootprint.Footprint.Height   = bp_lines();
             bd.PlacedFootprint.Footprint.Depth    = 1;
             bd.PlacedFootprint.Footprint.RowPitch = s_bp_pitch;
             bs.pResource = s_d3d.render_targets[fi]; bs.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; bs.SubresourceIndex = 0;
-            cl_copy_tex(__LINE__, &bd, 0, 0, 0, &bs, NULL);
+            for (u32 i = 0; i < bp_lines(); i++) {
+                const u32 y = s_bp_h / 90u + i * bp_step(); const D3D12_BOX bx = { 0, y, 0, s_bp_w, y + 1u, 1 };
+                cl_copy_tex(__LINE__, &bd, 0, i, 0, &bs, &bx);
+            }
             barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
             barrier.Transition.StateAfter  = D3D12_RESOURCE_STATE_PRESENT;
             cl_barrier(__LINE__, 1, &barrier);
