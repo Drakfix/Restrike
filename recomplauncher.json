@@ -119,6 +119,7 @@
       "help": "DLSS and DLAA need an NVIDIA RTX card. They and FSR 3 only work if you ticked them in the setup. FSR 1.0 is always there.",
       "choices": [
         { "label": "Off", "set": { "UPSCALER": "off" } },
+        { "label": "SMAA", "set": { "UPSCALER": "smaa" } },
         { "label": "NVIDIA DLAA", "set": { "UPSCALER": "dlaa" } },
         { "label": "DLSS Quality", "set": { "UPSCALER": "dlss_quality" } },
         { "label": "DLSS Balanced", "set": { "UPSCALER": "dlss_balanced" } },
@@ -126,11 +127,7 @@
         { "label": "FSR 3 Native AA", "set": { "UPSCALER": "fsr_native" } },
         { "label": "FSR 3 Quality", "set": { "UPSCALER": "fsr_quality" } },
         { "label": "FSR 3 Balanced", "set": { "UPSCALER": "fsr_balanced" } },
-        { "label": "FSR 3 Performance", "set": { "UPSCALER": "fsr_performance" } },
-        { "label": "FSR 1.0 Ultra Quality", "set": { "UPSCALER": "fsr1_ultra" } },
-        { "label": "FSR 1.0 Quality", "set": { "UPSCALER": "fsr1_quality" } },
-        { "label": "FSR 1.0 Balanced", "set": { "UPSCALER": "fsr1_balanced" } },
-        { "label": "FSR 1.0 Performance", "set": { "UPSCALER": "fsr1_performance" } }
+        { "label": "FSR 3 Performance", "set": { "UPSCALER": "fsr_performance" } }
       ],
       "defaults": { "UPSCALER": "off" }
     },

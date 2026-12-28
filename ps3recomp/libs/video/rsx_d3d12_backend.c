@@ -11888,6 +11888,7 @@ static int rf_late_on(void)
         fprintf(stderr, "[RF_LATE] list recorded %s (RF_LATEWAIT)%c", v ? "while the GPU finishes the previous frame" : "after the previous frame", 10); }
     return v && !(rf_opt() & 4194304);
 }
+#include "rsx_smaa.h"
 static void render_frame_exec(void)
 {
     r11_begin();
@@ -13110,6 +13111,7 @@ static void render_frame_exec(void)
                 dlss_ov_begin();
             }
 #endif
+            const u32 smaa_at = smaa_on() ? smaa_find_composite() : 0xFFFFFFFFu;
             for (u32 d = 0; d < s_rf_count && d < MAX_DRAWS; d++) {
                 rf_pf(d);
                 const D3D12DrawRecord* dr = &RFD(d);
@@ -13583,6 +13585,26 @@ static void render_frame_exec(void)
                     }
                 }
 #endif
+                if (__builtin_expect(d == smaa_at, 0)) {   /* scene on the display buffer, HUD not drawn yet */
+                    int ran = 0;
+                    if (cur_rt >= 0 && cur_rt < MAX_OFF_RTS && s_d3d.off_rt[cur_rt].res && s_d3d.off_rt[cur_rt].w == RBW &&
+                        s_d3d.off_rt[cur_rt].h == RBH && s_d3d.off_rt[cur_rt].dxgi == (u32)DXGI_FORMAT_R8G8B8A8_UNORM)
+                        ran = smaa_run(s_d3d.off_rt[cur_rt].res, &s_d3d.off_rt[cur_rt].st);
+                    else if (cur_rt == -1 && BBW == RBW && BBH == RBH) {
+                        D3D12_RESOURCE_STATES bst = D3D12_RESOURCE_STATE_RENDER_TARGET;
+                        ran = smaa_run(s_d3d.render_targets[fi], &bst);
+                    }
+                    if (ran) {   /* it used its own descriptor heap: bind ours and every graphics table again */
+                        s_d3d.cmd_list->lpVtbl->SetDescriptorHeaps(s_d3d.cmd_list, s_d3d.samp_heap ? 2 : 1, heaps);
+                        s_d3d.cmd_list->lpVtbl->SetGraphicsRootDescriptorTable(s_d3d.cmd_list, 1, gh_base);
+                        cur_srv = gh_base.ptr;
+                        if (s_d3d.samp_heap) {
+                            s_d3d.cmd_list->lpVtbl->SetGraphicsRootDescriptorTable(s_d3d.cmd_list, 3, samp_base);
+                            cur_samp = 0;
+                        }
+                        gq_mark(((u64)((u32)RBW & 0xFFFFF) << 44) | ((u64)((u32)RBH & 0xFFFFF) << 24) | (1ull << 8) | 0x10u);
+                    }
+                }
                 /* Conversion stores depth only, not stencil. Read-only particles
                  * must not force a full-screen conversion before the next particle. */
                 if (cur_zs >= 0 && (!(dr->cull & 0x8000u) || (dr->cull & 0x300u) == 0x300u))

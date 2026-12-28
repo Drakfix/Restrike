@@ -52,12 +52,12 @@ struct Cfg {
     int mode = 0;            /* 0 off, 1 on */
     int up = 0;              /* DLSS_MODE: 0 DLAA, 1 Quality, 2 Balanced, 3 Performance, 4 Ultra Performance */
     int jitter = 1, mv = 1, mvfix = 1, debug_mv = 0, probe = 0;
-    float mipbias = -1.0f, jsign = 1.0f;
-    int mipbias_set = 0;     /* DLSS_MIPBIAS given (else log2(render / output) - 1) */
+    float mipbias = 0.0f, jsign = 1.0f;
+    int mipbias_set = 0;     /* DLSS_MIPBIAS given (else 0.0) */
     int preset = 0;          /* NVSDK_NGX_DLSS_Hint_Render_Preset value, 0 = default */
     int backend = 0;         /* 0 NVIDIA DLSS (NGX), 1 AMD FSR (FSR API), 2 AMD FSR 1.0 (spatial: this frame only, built in) */
     float fsr1_sharp = 0.2f; /* FSR1_SHARPNESS: RCAS stops, 0 = sharpest, 2 = soft */
-    float fsr_sharp = 0.0f;  /* FSR_SHARPNESS: FSR's own sharpening (RCAS), 0 off .. 1 */
+    float fsr_sharp = 0.25f; /* FSR_SHARPNESS: FSR's own sharpening (RCAS), 0 off .. 1 */
     char fsr_ver[16] = {0};  /* FSR_VERSION: pick the FSR provider whose name contains this ("3.1", "4"), else the best */
     int fg = 0;              /* FSR_FG=1: AMD FSR frame generation (with DLSS or FSR upscaling) */
 };
@@ -928,9 +928,10 @@ void rsx_dlss_device_init(ID3D12Device* dev, uint32_t render_w, uint32_t render_
     cfg_load();
     s_render_w = render_w; s_render_h = render_h;
     s_out_w = out_w ? out_w : render_w; s_out_h = out_h ? out_h : render_h;
-    {   /* NVIDIA's guidance: texture LOD bias log2(render / output) - 1, and 8 x (output / render)^2 jitter phases */
+    {   /* Default mip bias is 0.0 (negative bias caused texture grain in DLSS Quality/Performance);
+         * DLSS_MIPBIAS still overrides. Jitter phases: 8 x (output / render)^2, at least 16. */
         const float ratio = s_out_w ? (float)s_render_w / (float)s_out_w : 1.0f;
-        if (!g.mipbias_set) g.mipbias = log2f(ratio) - (g.backend == 2 ? 0.0f : 1.0f);   /* FSR 1.0: no history to average the extra detail */
+        if (!g.mipbias_set) g.mipbias = 0.0f;
         const float ph = 8.0f / (ratio * ratio);
         s_jphases = ph > 64.0f ? 64u : ph < 16.0f ? 16u : (uint32_t)ceilf(ph);
     }

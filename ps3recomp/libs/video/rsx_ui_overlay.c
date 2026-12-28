@@ -629,17 +629,17 @@ static MItem s_mi[] = {
     /* v243K (from PR #25): DLSS / FSR upscaling and FSR frame generation -- rows exist only in a build made with the
      * NVIDIA DLSS SDK (PS3RECOMP_NGX) and/or the AMD FSR SDK (PS3RECOMP_FFX); rsx_dlss.cpp reads UPSCALER / FSR_FG. */
 #if defined(PS3RECOMP_NGX) && defined(PS3RECOMP_FFX)
-    { "UPSCALER",        "Upscaling",          0, 13, { "off", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance", "fsr1_ultra", "fsr1_quality", "fsr1_balanced", "fsr1_performance" },
-                                                     { "Off", "NVIDIA DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance", "FSR Native AA", "FSR Quality", "FSR Balanced", "FSR Performance", "FSR 1.0 Ultra Quality", "FSR 1.0 Quality", "FSR 1.0 Balanced", "FSR 1.0 Performance" } },
+    { "UPSCALER",        "Upscaling",          0, 10, { "off", "smaa", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance" },
+                                                      { "Off", "SMAA", "NVIDIA DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance", "FSR Native AA", "FSR Quality", "FSR Balanced", "FSR Performance" } },
 #elif defined(PS3RECOMP_NGX)
-    { "UPSCALER",        "Upscaling",          0, 9, { "off", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "fsr1_ultra", "fsr1_quality", "fsr1_balanced", "fsr1_performance" },
-                                                     { "Off", "NVIDIA DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance", "FSR 1.0 Ultra Quality", "FSR 1.0 Quality", "FSR 1.0 Balanced", "FSR 1.0 Performance" } },
+    { "UPSCALER",        "Upscaling",          0, 6, { "off", "smaa", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance" },
+                                                     { "Off", "SMAA", "NVIDIA DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance" } },
 #elif defined(PS3RECOMP_FFX)
-    { "UPSCALER",        "Upscaling",          0, 9, { "off", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance", "fsr1_ultra", "fsr1_quality", "fsr1_balanced", "fsr1_performance" },
-                                                     { "Off", "FSR Native AA", "FSR Quality", "FSR Balanced", "FSR Performance", "FSR 1.0 Ultra Quality", "FSR 1.0 Quality", "FSR 1.0 Balanced", "FSR 1.0 Performance" } },
-#elif defined(PS3RECOMP_DLSS)   /* FSR 1.0 needs no SDK */
-    { "UPSCALER",        "Upscaling",          0, 5, { "off", "fsr1_ultra", "fsr1_quality", "fsr1_balanced", "fsr1_performance" },
-                                                     { "Off", "FSR 1.0 Ultra Quality", "FSR 1.0 Quality", "FSR 1.0 Balanced", "FSR 1.0 Performance" } },
+    { "UPSCALER",        "Upscaling",          0, 6, { "off", "smaa", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance" },
+                                                     { "Off", "SMAA", "FSR Native AA", "FSR Quality", "FSR Balanced", "FSR Performance" } },
+#else   /* SMAA needs no SDK */
+    { "UPSCALER",        "Upscaling",          0, 2, { "off", "smaa" },
+                                                     { "Off", "SMAA" } },
 #endif
 #ifdef PS3RECOMP_FFX_FG   /* not in a normal build: PS3RECOMP_FSR_FG in CMakeLists.txt */
     { "FSR_FG",          "Frame Generation",   1, 2, { "0", "1" }, { "Off", "On (FSR)" } },
