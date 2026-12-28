@@ -2,6 +2,19 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.2.3
+
+- **Aim and Shoot with triggers:** swap L1/R1 with L2/R2 (**Aim and Shoot** under Settings > Controls) with matching
+  swapped controller button icons across prompts, tutorials and menus.
+- **Anti-Aliasing, DLSS and AMD FSR 3 / 4:** separate **Anti-Aliasing** (FXAA / SMAA presets), **NVIDIA DLSS** and
+  **AMD FSR 3 / 4** controls under Settings > Video, replacing FSR 1.0 with SMAA.
+- **Colour correction:** live **Brightness**, **Contrast** and **Saturation** sliders under Settings > Video.
+- **Keyboard and mouse improvements:** expanded **Mouse Speed** and **Aim Mouse Speed** to 11-step sliders for high-DPI
+  mice, fixed Native mouse high-FPS speed scaling and opening camera tutorial support, and raised keyboard walk deflection
+  so aiming strafe and quick aim-release stay responsive.
+- **Autosave and 20-CPU stability fixes:** fixed a double-translated autosave path crash when guest memory maps below
+  4 GB, and fixed stuttering / audio convoying on 20-thread CPUs.
+
 ## 1.2.2
 
 - **Save and load list, and autosave backups:** pick saves in-game from an on-screen list sorted newest first, keep older
