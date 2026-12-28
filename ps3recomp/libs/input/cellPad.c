@@ -413,21 +413,14 @@ void ps3_pad_mouse_inject(u32 ctrl)
         s_look_aim = mouse_look_frame(s_look_aim.moving, dx, dy, look_dt, s_aim_speed, s_inv);
         if (s_look.moving) {
             s_mouse_active_ms = GetTickCount64();
-            if (s_max_set) {
-                const float m = sqrtf(s_look.x * s_look.x + s_look.y * s_look.y);
-                if (m > s_max) { s_look.x *= s_max / m; s_look.y *= s_max / m; }
-                const float ma = sqrtf(s_look_aim.x * s_look_aim.x + s_look_aim.y * s_look_aim.y);
-                if (ma > s_max) { s_look_aim.x *= s_max / ma; s_look_aim.y *= s_max / ma; }
-            }
-            /* Also populate the right-stick direction floats when no controller stick is active,
-             * so tutorial prompts ("look up and to the left") and scripts that read ctrl+0x10/+0x14
-             * outside the two camera hooks still see mouse movement. Use Stick mode's sqrt curve
-             * clamped to 1.0 (normal PS3 stick max) so slow moves clear the dead zone without
-             * overshooting; normal & aim cameras still use uncapped s_look/s_look_aim. */
+            /* Also populate the right-stick direction floats and proportional magnitude
+             * when no controller stick is active, matching Stick mode's sqrt curve so
+             * tutorial prompts ("look up and to the left") behave cleanly while normal &
+             * aim cameras still use uncapped s_look/s_look_aim. */
+            const float m = sqrtf(s_look.x * s_look.x + s_look.y * s_look.y);
             if (!s_right_stick) {
                 float sx = s_look.x, sy = s_look.y;
-                const float sm = sqrtf(sx * sx + sy * sy);
-                if (sm > 1.0f) { sx /= sm; sy /= sm; }
+                if (m > 1.0f) { sx /= m; sy /= m; }
                 sx = (sx >= 0.0f ? 1.0f : -1.0f) * sqrtf(fabsf(sx));
                 sy = (sy >= 0.0f ? 1.0f : -1.0f) * sqrtf(fabsf(sy));
                 union { float f; u32 u; } ux, uy;
@@ -435,10 +428,10 @@ void ps3_pad_mouse_inject(u32 ctrl)
                 vm_write32(ctrl + 0x10, ux.u);
                 vm_write32(ctrl + 0x14, uy.u);
             }
-            /* Wake the manual camera branch even for one count. The two
-             * magnitude fields gate input. Direction comes from the hook. */
-            vm_write32(ctrl + 0x18, 0x3F800000u);
-            vm_write32(ctrl + 0x1F4, 0x3F800000u);
+            union { float f; u32 u; } cm;
+            cm.f = m >= 1.0f ? 1.0f : (m > 0.01f ? sqrtf(m) : 0.1f);
+            vm_write32(ctrl + 0x18, cm.u);
+            vm_write32(ctrl + 0x1F4, cm.u);
         }
         return;
     }
