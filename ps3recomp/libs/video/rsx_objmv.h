@@ -10,7 +10,11 @@
  *
  * The scene's programs place an object with c256..c259 (camera-relative) and project with c263..c266, or do both at once with
  * c263..c266. Either way one matrix per object; people's vertices come out of the SPU skinning, so they move as a whole here.
- * Draws of the picture lists (rsx_picdraw.h) never move and are not noted. OBJ_MV=1 on (the launcher sets it), OBJ_MV_LOG=1 a line every 600 frames. */
+ * Draws of the picture lists (rsx_picdraw.h) never move and are not noted. OBJ_MV=1 on, OBJ_MV_LOG=1 a line every 600 frames.
+ *
+ * FSR's mask (FSR_MASK, on by itself with FSR): people are drawn with their points in the world already and c256..c259 = the whole
+ * camera, so there is no matrix that says how they moved (form 2). They, and every object that moved, are drawn into the same buffer
+ * with OM_MARK instead of a motion: rsx_dlss.cpp makes FSR's mask of it. */
 typedef struct { u64 key; u32 slot; u8 batch, form; u16 pad; float m[12]; } OmNote;      /* m: three columns and the place; form 1: rows x, y, w of the whole matrix */
 typedef struct { OmNote* v[2]; u32 n[2], cap[2]; } OmList;
 #define OM_LISTS 64
@@ -18,7 +22,7 @@ typedef struct { OmNote* v[2]; u32 n[2], cap[2]; } OmList;
 #define OM_TAB 16384u
 static OmList s_om_all[OM_LISTS]; static volatile LONG s_om_nl; static __thread OmList* t_om;
 static int s_om_w; static u8 s_om_batch, s_om_last; static int s_om_present;
-static __declspec(noinline) int om_init(void) { const char* e = getenv("OBJ_MV"); return s_om_state = e && *e == '1' && dlss_hooks_on(); }
+static __declspec(noinline) int om_init(void) { const char* e = getenv("OBJ_MV"); return s_om_state = dlss_hooks_on() ? (e && *e == '1' ? 1 : 0) | (rsx_dlss_mask_on() ? 2 : 0) : 0; }   /* 1 motion, 2 mask */
 static __forceinline int om_on(void) { return s_om_state < 0 ? om_init() : s_om_state; }
 
 /* recording: any thread */
@@ -26,7 +30,8 @@ static __declspec(noinline) void om_note(const VPVSEntry* ve, const float (*c)[4
 {
     if ((dr->cull & 0x8300u) != 0x8300u || dr->blend || !ve || !ve->cvalid || ve->crel || !om_on()) return;
     const u32 u = ve->cuse[8]; int form;
-    if ((u >> 7 & 15u) != 15u) return;                      /* c263..c266 */
+    if ((u & 0x7FFu) == 15u && c[259][3] != 1.0f && (om_on() & 2)) form = 2; else
+    if ((u >> 7 & 15u) != 15u) return; else                 /* c263..c266 */
     if ((u & 15u) == 15u) { if (c[259][3] != 1.0f) return; form = 0; } else if (!(u & 8u)) form = 1; else return;
     OmList* L = t_om;
     if (!L) { const LONG i = InterlockedIncrement(&s_om_nl) - 1; if (i >= OM_LISTS) return; L = t_om = &s_om_all[i]; }
@@ -37,6 +42,7 @@ static __declspec(noinline) void om_note(const VPVSEntry* ve, const float (*c)[4
     OmNote* const n = &L->v[w][L->n[w]++];
     n->key = vc_mix(vc_mix((u64)ve->hash << 32 | dr->vertex_count, (u64)dr->tex[0].off << 32 | dr->tex[1].off), form);
     n->slot = slot; n->batch = s_om_batch; n->form = (u8)form;
+    if (form == 2) return;
     if (!form) for (int k = 0; k < 4; k++) { n->m[3 * k] = c[256 + k][0]; n->m[3 * k + 1] = c[256 + k][1]; n->m[3 * k + 2] = c[256 + k][2]; }
     else       for (int k = 0; k < 4; k++) { n->m[3 * k] = c[263 + k][0]; n->m[3 * k + 1] = c[263 + k][1]; n->m[3 * k + 2] = c[263 + k][3]; }
 }
@@ -120,6 +126,7 @@ static int om_resources(u32 w, u32 h)
     fprintf(stderr, "[OBJ_MV] moving objects get their own motion vectors (%ux%u)%c", w, h, 10);
     return 1;
 }
+#define OM_MARK 26000.0f                                    /* less than the cleared buffer's 32768, more than any motion */
 static int om_inv3(const double* a, double* o)              /* rows */
 {
     const double c0 = a[4] * a[8] - a[5] * a[7], c1 = a[5] * a[6] - a[3] * a[8], c2 = a[3] * a[7] - a[4] * a[6], det = a[0] * c0 + a[1] * c1 + a[2] * c2;
@@ -175,7 +182,8 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
     if (go && !om_resources((u32)jw[0], (u32)jw[1])) return NULL;      /* first: the pipelines are made from its shader */
     for (int i = 0; i < 16; i++) pc[i] = pcam[i];
     for (int i = 0; i < OM_LISTS; i++) for (u32 j = 0; j < s_om_all[i].n[w]; j++) {
-        const OmNote* const q = &s_om_all[i].v[w][j]; OmObj* const o = &s_om_cur[n];
+        const OmNote* const q = &s_om_all[i].v[w][j]; OmObj* const o = &s_om_cur[n]; const OmObj* best = NULL; int mark = !(om_on() & 1);
+        if (q->form == 2) { if (!go) continue; mark = 1; moving++; goto draw; }
         if (q->form) {                                      /* camera x object: take the camera out */
             if (!cok) continue;
             for (int k = 0; k < 4; k++) { const double x = q->m[3 * k] - (k == 3 ? cam[3] : 0.0f), y = q->m[3 * k + 1] - (k == 3 ? cam[7] : 0.0f), v = q->m[3 * k + 2] - (k == 3 ? cam[15] : 0.0f);
@@ -183,7 +191,7 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
         } else memcpy(o->m, q->m, sizeof o->m);
         o->key = q->key; n++;
         if (!go) continue;
-        const float ex = o->m[9] + d[0], ey = o->m[10] + d[1], ez = o->m[11] + d[2]; const OmObj* best = NULL; float bd = 200.0f * 200.0f;
+        const float ex = o->m[9] + d[0], ey = o->m[10] + d[1], ez = o->m[11] + d[2]; float bd = 200.0f * 200.0f;
         for (u32 h = s_om_head[om_h(q->key)]; h; h = s_om_prev[h - 1].next) { const OmObj* const p = &s_om_prev[h - 1]; if (p->key != q->key) continue;
             const float x = p->m[9] - ex, y = p->m[10] - ey, y2 = p->m[11] - ez, s = x * x + y * y + y2 * y2; if (s < bd) { bd = s; best = p; } }
         if (!best) continue;
@@ -191,9 +199,10 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
         float rot = 0; for (int k = 0; k < 9; k++) rot += fabsf(best->m[k] - o->m[k]);
         if (bd < 0.36f && rot < 0.004f) continue;           /* where the camera's movement puts it: 0.6 cm */
         moving++;
+    draw:
         if (q->batch != s_om_last || moving > OM_MAX) continue;
         const D3D12DrawRecord* dr = &s_rf_draws[q->slot]; ID3D12PipelineState* const p = om_pso(dr); if (!p) { wait++; continue; }
-        double M[16] = { 0 }, T[16]; if (!om_delta(o->m, best->m, M)) continue;
+        double M[16] = { 0 }, T[16]; if (!mark && !om_delta(o->m, best->m, M)) continue;
         M[15] = 1.0;
         if (!drawn) {                                       /* the first one */
             if (!(z = rsx_dlss_objmv_depth(cl))) return NULL;
@@ -208,6 +217,7 @@ static ID3D12Resource* om_pass(ID3D12GraphicsCommandList* cl)
         for (int r = 0; r < 4; r++) for (int k = 0; k < 4; k++) T[4 * r + k] = M[4 * r] * inv[k] + M[4 * r + 1] * inv[4 + k] + M[4 * r + 2] * inv[8 + k] + M[4 * r + 3] * inv[12 + k];
         const u32 at = ((u32)s_rf_parity * OM_MAX + moving - 1u) * 256u; float* const cb = (float*)(s_om_upp + at);
         for (int r = 0; r < 4; r++) for (int k = 0; k < 4; k++) cb[4 * r + k] = (float)(pc[4 * r] * T[k] + pc[4 * r + 1] * T[4 + k] + pc[4 * r + 2] * T[8 + k] + pc[4 * r + 3] * T[12 + k]);
+        if (mark) { memset(cb, 0, 64); cb[3] = 2.0f * OM_MARK / jw[0] - 1.0f; cb[15] = 1.0f; }
         memcpy(cb + 16, jw, 16);
         const D3D12_VIEWPORT vp = { 0, 0, jw[0], jw[1], dr->zmin, dr->zmax > 0.0f || dr->zmin > 0.0f ? dr->zmax : 1.0f }; cl->lpVtbl->RSSetViewports(cl, 1, &vp);
         cl->lpVtbl->SetGraphicsRootConstantBufferView(cl, 0, s_d3d.vp_cb->lpVtbl->GetGPUVirtualAddress(s_d3d.vp_cb) + ((u64)s_rf_parity * s_max_draws + q->slot) * VP_CB_STRIDE);

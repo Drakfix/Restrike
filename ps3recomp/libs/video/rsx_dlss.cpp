@@ -65,6 +65,7 @@ struct Cfg {
      * velocity 0: FSR normally leans less on earlier frames the faster the picture moves, which made wires, grass and
      * outlines grainy and stepped in every camera turn. The camera's motion vectors are exact here, so it need not. */
     float key[5] = { 0, -9, -9, -9, -9 };
+    float mask = 0.9f;       /* FSR_MASK: how far FSR forgets earlier frames on people and moving objects, 0 off .. 1 */
     int fg = 0;              /* FSR_FG=1: AMD FSR frame generation (with DLSS or FSR upscaling) */
 };
 /* share of the output size each mode renders at: NVIDIA's ratios (DLSS_MODE) and AMD's (FSR_MODE: 1.5x/1.7x/2x/3x) */
@@ -141,6 +142,7 @@ void cfg_load()
             else if (!_stricmp(e, "ultra") || !_stricmp(e, "ultraperformance")) g.up = 4;
         }
         if ((e = getenv("FSR_SHARPNESS")) && *e) { g.fsr_sharp = (float)atof(e); if (g.fsr_sharp < 0) g.fsr_sharp = 0; if (g.fsr_sharp > 1) g.fsr_sharp = 1; }
+        if ((e = getenv("FSR_MASK")) && *e) { g.mask = (float)atof(e); if (!(g.mask >= 0)) g.mask = 0; if (g.mask > 1) g.mask = 1; }
         if ((e = getenv("FSR_EXPOSURE")) && *e == '0') g.expo = 0;
         if ((e = getenv("FSR_SRGB")) && *e == '0') g.srgb = 0;
         if ((e = getenv("FSR_KEYS")) && *e) sscanf(e, "%f,%f,%f,%f,%f", &g.key[0], &g.key[1], &g.key[2], &g.key[3], &g.key[4]);
@@ -434,6 +436,8 @@ void probe_draw(const rsx_dlss_draw_info* di, int q)
 ID3D12Resource *s_in = nullptr, *s_out = nullptr, *s_mv = nullptr, *s_dz = nullptr, *s_hud = nullptr;
 D3D12_RESOURCE_STATES s_in_st, s_out_st, s_mv_st, s_dz_st, s_hud_st;
 ID3D12Resource* s_pdz = nullptr;           /* last frame's s_dz: checks the camera's motion vectors */
+ID3D12Resource* s_reac = nullptr;          /* FSR's reactive mask (render size): moving objects (rsx_objmv.h) */
+D3D12_RESOURCE_STATES s_reac_st;
 ID3D12Resource* s_prev = nullptr;          /* DLSS_DEBUG=warp/nowarp only: last frame's s_in */
 D3D12_RESOURCE_STATES s_prev_st, s_pdz_st;
 float s_prev_jx = 0.0f, s_prev_jy = 0.0f;
@@ -521,18 +525,27 @@ const char* kCS =
     "Texture2D<float> zt : register(t0);\n"
     "RWTexture2D<float2> mv : register(u0);\n"
     "RWTexture2D<float> dz : register(u1);\n"
+    "RWTexture2D<unorm float> rc : register(u3);\n"
     "[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) {\n"
     "  if (id.x >= (uint)dims.x || id.y >= (uint)dims.y) return;\n"
     "  float z = zt.Load(int3(id.xy, 0));\n"
     "  dz[id.xy] = z;\n"
     "  mv[id.xy] = opt.x > 0.5 ? pick(id.xy, z).xy : float2(0, 0);\n"
+    /* outd.w = FSR_MASK: a moving object and the pixel around it. People bend, and no vector here says how: with
+       earlier frames mixed in they wobble. */
+    "  if (outd.w > 0.0) {\n"
+    "    float m = 0.0;\n"
+    "    if (outd.z > 0.5) { [unroll] for (int k = 0; k < 9; k++)\n"
+    "      if (om.Load(int3(clamp(int2(id.xy) + int2(k % 3 - 1, k / 3 - 1), int2(0, 0), int2(dims.xy) - 1), 0)).x < 30000.0) m = outd.w; }\n"
+    "    rc[id.xy] = m;\n"
+    "  }\n"
     "}\n";
 
 /* DLSS_DEBUG=mv: motion vectors as colour (red = x, green = y, 8 px = full); DLSS_DEBUG=depth: the depth DLSS
  * gets (bright = near); DLSS_DEBUG=warp: |this frame - last frame fetched along the motion vectors| x4 (black where
  * the vectors are right), nowarp: the same without the vectors, for comparison; zcheck: which vector each pixel got
  * (green = the camera's, consistent with last frame's depth; cyan = zero motion, an object moving with the camera;
- * red = nothing fits, e.g. an animated character; orange = newly visible; blue = sky). Written over DLSS's output,
+ * white = in FSR's mask; red = nothing fits, e.g. an animated character; orange = newly visible; blue = sky). Written over DLSS's output,
  * which is the output size: each output pixel shows the render pixel under it. */
 const char* kCSDbg =
     DLSS_HLSL_COMMON
@@ -551,6 +564,7 @@ const char* kCSDbg =
     "    const float3 cols[5] = { float3(0, 1, 0), float3(0, 0.8, 1), float3(1, 0, 0), float3(1, 0.6, 0), float3(1, 0, 1) };\n"
     "    float3 c = opt.x > 0.5 ? cols[(int)pick(r, z).z] : float3(1, 1, 1);\n"
     "    float lum = dot(sc.Load(int3(r, 0)).rgb, float3(0.3, 0.5, 0.2));\n"
+    "    if (outd.z > 0.5) { float mk = om.Load(int3(r, 0)).x; if (mk > 16384.0 && mk < 30000.0) c = float3(1, 1, 1); }\n"
     "    o[id.xy] = float4(c * (0.35 + 0.65 * lum), 1);\n"
     "    return;\n"
     "  }\n"
@@ -635,16 +649,20 @@ int build_fsr1()
     return 1;
 }
 const UINT OM_SLOT = 15 + 7 * RSX_DLSS_OVL_MAX;
+const UINT REAC_SLOT = OM_SLOT + 1;
 ID3D12Resource *s_objmv = nullptr, *s_objmv_for = nullptr; int s_objmv_srv = 0;   /* this frame's; what the descriptor shows */
 int build_pipeline()
 {
     if (s_pso_mv && s_heap) return g.backend != 2 || build_fsr1();
-    /* root: [0] 44 constants b0, [1] SRV t0, [2] UAVs u0..u2, [3] SRVs t1..t4, [4] SRV t5 (moving objects) */
+    /* root: [0] 44 constants b0, [1] SRV t0, [2] UAVs u0..u2, [3] SRVs t1..t4, [4] SRV t5 (moving objects), [5] UAV u3 (FSR's mask) */
     D3D12_DESCRIPTOR_RANGE r0 = {}; r0.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; r0.NumDescriptors = 1;
     D3D12_DESCRIPTOR_RANGE r1 = {}; r1.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV; r1.NumDescriptors = 3;
     D3D12_DESCRIPTOR_RANGE r2 = {}; r2.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; r2.NumDescriptors = 4; r2.BaseShaderRegister = 1;
     D3D12_DESCRIPTOR_RANGE r3 = {}; r3.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; r3.NumDescriptors = 1; r3.BaseShaderRegister = 5;
-    D3D12_ROOT_PARAMETER p[5] = {};
+    D3D12_DESCRIPTOR_RANGE r4 = {}; r4.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV; r4.NumDescriptors = 1; r4.BaseShaderRegister = 3;
+    D3D12_ROOT_PARAMETER p[6] = {};
+    p[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; p[5].DescriptorTable.NumDescriptorRanges = 1;
+    p[5].DescriptorTable.pDescriptorRanges = &r4; p[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; p[4].DescriptorTable.NumDescriptorRanges = 1;
     p[4].DescriptorTable.pDescriptorRanges = &r3; p[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; p[0].Constants.Num32BitValues = 44;
@@ -655,7 +673,7 @@ int build_pipeline()
     p[2].DescriptorTable.pDescriptorRanges = &r1; p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; p[3].DescriptorTable.NumDescriptorRanges = 1;
     p[3].DescriptorTable.pDescriptorRanges = &r2; p[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_ROOT_SIGNATURE_DESC rsd = {}; rsd.NumParameters = 5; rsd.pParameters = p;
+    D3D12_ROOT_SIGNATURE_DESC rsd = {}; rsd.NumParameters = 6; rsd.pParameters = p;
     D3D12_STATIC_SAMPLER_DESC ss = {};   /* s0: linear, clamp (FSR 1.0's gathers) */
     ss.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; ss.AddressU = ss.AddressV = ss.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
     ss.MaxLOD = D3D12_FLOAT32_MAX; ss.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER; ss.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -685,7 +703,7 @@ int build_pipeline()
         if (FAILED(hr)) return 0;
     }
     if (g.backend == 2 && !build_fsr1()) return 0;
-    D3D12_DESCRIPTOR_HEAP_DESC hd = {}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = OM_SLOT + 1;   /* 8.. FSR 1.0, 15.. overlays, then the moving objects */
+    D3D12_DESCRIPTOR_HEAP_DESC hd = {}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = REAC_SLOT + 1;   /* 8.. FSR 1.0, 15.. overlays, then the moving objects */
     hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(s_dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&s_heap)))) return 0;
     s_heap_inc = s_dev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -701,11 +719,15 @@ int ensure_resources()
     if (!w || !h || !ow || !oh) return 0;
     if (s_in && s_res_w == w && s_res_h == h && s_res_ow == ow && s_res_oh == oh) return 1;
     rsx_late_wait();   /* the previous frame may still use the old ones (RF_LATEWAIT) */
-    release(s_in); release(s_out); release(s_mv); release(s_dz); release(s_hud); release(s_prev); release(s_pdz);
+    release(s_in); release(s_out); release(s_mv); release(s_dz); release(s_hud); release(s_prev); release(s_pdz); release(s_reac);
     s_csnap = 0;
     if (g.debug_mv == 3 || g.debug_mv == 4) {
         s_prev = make_tex(DXGI_FORMAT_R8G8B8A8_UNORM, w, h, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST);
         s_prev_st = D3D12_RESOURCE_STATE_COPY_DEST;
+    }
+    if (g.backend == 1 && g.mask > 0.0f) {
+        s_reac = make_tex(DXGI_FORMAT_R8_UNORM, w, h, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        s_reac_st = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     }
     s_pdz = make_tex(DXGI_FORMAT_R32_FLOAT, w, h, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST);
     s_pdz_st = D3D12_RESOURCE_STATE_COPY_DEST;
@@ -751,6 +773,11 @@ int ensure_resources()
     u.Format = DXGI_FORMAT_R16G16_FLOAT; c.ptr += s_heap_inc; s_dev->CreateUnorderedAccessView(s_mv, nullptr, &u, c);
     u.Format = DXGI_FORMAT_R32_FLOAT;    c.ptr += s_heap_inc; s_dev->CreateUnorderedAccessView(s_dz, nullptr, &u, c);
     u.Format = DXGI_FORMAT_R8G8B8A8_UNORM; c.ptr += s_heap_inc; s_dev->CreateUnorderedAccessView(s_out, nullptr, &u, c);
+    {   /* FSR's mask (an empty view when there is none) */
+        D3D12_CPU_DESCRIPTOR_HANDLE rc = s_heap->GetCPUDescriptorHandleForHeapStart(); rc.ptr += REAC_SLOT * (SIZE_T)s_heap_inc;
+        D3D12_UNORDERED_ACCESS_VIEW_DESC ru = {}; ru.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D; ru.Format = DXGI_FORMAT_R8_UNORM;
+        s_dev->CreateUnorderedAccessView(s_reac, nullptr, &ru, rc);
+    }
     if (g.backend == 2) {   /* 8..10 = u0..u2 with s_mid as the target, 11..14 = t1..t4 with s_mid as t1 */
         release(s_mid);
         s_mid = make_tex(DXGI_FORMAT_R8G8B8A8_UNORM, ow, oh, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -1270,6 +1297,7 @@ void bind_compute(ID3D12GraphicsCommandList* cl, const float* k)
     cl->SetComputeRootDescriptorTable(2, g1);
     cl->SetComputeRootDescriptorTable(3, g4);
     g0.ptr += OM_SLOT * (UINT64)s_heap_inc; cl->SetComputeRootDescriptorTable(4, g0);
+    g0.ptr += s_heap_inc; cl->SetComputeRootDescriptorTable(5, g0);
 }
 
 void out_to_backbuffer(ID3D12GraphicsCommandList* cl, ID3D12Resource* bb)
@@ -1319,6 +1347,32 @@ int fsr1_frame(ID3D12GraphicsCommandList* cl, ID3D12Resource* bb)
     cl->Dispatch((s_out_w + 7) / 8, (s_out_h + 7) / 8, 1);
     out_to_backbuffer(cl, bb);
     return 1;
+}
+
+/* FSR's mask at full strength costs people their smoothing: their outlines flicker while they stand. So it is a third of FSR_MASK at rest
+ * and all of it once the player runs. The camera follows the player: what it travels beyond a turn around a point 1.5 to 6 m in front of
+ * it is the player's own way. */
+float mask_now(int mv_on, float dt_ms)
+{
+    static float v = 0.0f;                                  /* cm per second, a little smoothed */
+    float now = 0.0f;
+    if (mv_on && dt_ms > 0.5f) {
+        const float *d = s_exec.delta, *a = s_exec.cam + 12, *b = s_prev_cam + 12;
+        const float la = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), lb = sqrtf(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+        if (la > 1e-6f && lb > 1e-6f) {
+            float f[3], ff = 0.0f, df = 0.0f, e = 0.0f;
+            for (int i = 0; i < 3; i++) { f[i] = a[i] / la - b[i] / lb; ff += f[i] * f[i]; df += d[i] * f[i]; }
+            float R = ff > 1e-10f ? -df / ff : 150.0f;
+            R = R < 150.0f ? 150.0f : R > 600.0f ? 600.0f : R;
+            for (int i = 0; i < 3; i++) { const float x = d[i] + R * f[i]; e += x * x; }
+            now = sqrtf(e) * 1000.0f / dt_ms;
+        }
+    }
+    const float k = dt_ms / (dt_ms + 50.0f);
+    v += (now - v) * (dt_ms > 0.0f ? k : 0.0f);
+    const float t = (v - 100.0f) / 200.0f;
+    if (g.debug_mv == 5) { static int n = 0; if (n++ % 30 == 0) fprintf(stderr, "[FSR] mask: player %.0f cm/s%c", v, 10); }
+    return g.mask * (t <= 0.0f ? 1.0f / 3.0f : t >= 1.0f ? 1.0f : 1.0f / 3.0f + t * 2.0f / 3.0f);
 }
 
 /* One DLSS frame into the backbuffer. Returns 0 when DLSS did not run (nothing written to the backbuffer). */
@@ -1428,11 +1482,14 @@ int dlss_frame(ID3D12GraphicsCommandList* cl, ID3D12Resource* bb)
     k[32] = (float)w; k[33] = (float)h; k[34] = s_exec.jx; k[35] = s_exec.jy;
     k[36] = mv_on ? (g.mvfix ? 2.0f : 1.0f) : 0.0f; k[37] = (float)g.debug_mv; k[38] = s_prev_jx; k[39] = s_prev_jy;
     k[40] = (float)ow; k[41] = (float)oh; k[42] = omv ? 1.0f : 0.0f;
+    k[43] = s_reac ? mask_now(mv_on, s_last_dt) : 0.0f;
+    if (s_reac) barrier(cl, s_reac, s_reac_st, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     barrier(cl, s_pdz, s_pdz_st, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);   /* last frame's depth */
     bind_compute(cl, k);
     cl->SetPipelineState(s_pso_mv);
     cl->Dispatch((w + 7) / 8, (h + 7) / 8, 1);
     uav_barrier(cl, s_mv); uav_barrier(cl, s_dz);
+    if (s_reac) { uav_barrier(cl, s_reac); barrier(cl, s_reac, s_reac_st, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE); }
     barrier(cl, s_mv, s_mv_st, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     barrier(cl, s_dz, s_dz_st, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
@@ -1456,6 +1513,7 @@ int dlss_frame(ID3D12GraphicsCommandList* cl, ID3D12Resource* bb)
         d.color = ffxApiGetResourceDX12(s_in, FFX_API_RESOURCE_STATE_COMPUTE_READ);
         d.depth = ffxApiGetResourceDX12(s_dz, FFX_API_RESOURCE_STATE_COMPUTE_READ);
         d.motionVectors = ffxApiGetResourceDX12(s_mv, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        if (s_reac) d.reactive = ffxApiGetResourceDX12(s_reac, FFX_API_RESOURCE_STATE_COMPUTE_READ);
         d.output = ffxApiGetResourceDX12(s_out, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
         d.jitterOffset.x = g.jsign * s_exec.jx; d.jitterOffset.y = g.jsign * s_exec.jy;
         d.motionVectorScale.x = 1.0f; d.motionVectorScale.y = 1.0f;
@@ -1724,6 +1782,7 @@ extern "C" ID3D12Resource* rsx_dlss_objmv_depth(ID3D12GraphicsCommandList* cl)
     return s_zcopy;
 }
 extern "C" void rsx_dlss_objmv_set(ID3D12Resource* mv) { s_objmv = mv; }
+extern "C" int rsx_dlss_mask_on(void) { cfg_load(); return rsx_dlss_hooks_on() && g.backend == 1 && g.mask > 0.0f; }
 extern "C" int rsx_dlss_jitter_on(void) { return rsx_dlss_hooks_on() && g.jitter; }
 
 extern "C" void rsx_dlss_reload(void)
