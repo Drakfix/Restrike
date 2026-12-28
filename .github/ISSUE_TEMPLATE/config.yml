@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Setup help, supported copies and known issues
+    url: https://github.com/Drakfix/Restrike#readme
+    about: Check the README (compatible game versions, Setup, RecompLauncher, DLSS/FSR, picture mods) before opening an issue.

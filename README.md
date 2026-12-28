@@ -24,7 +24,7 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 > **Work in progress.**
 >
-> Please report problems [here](https://github.com/Drakfix/Restrike/issues), not to dombom645 or whompay.
+> Please report problems [here](https://github.com/Drakfix/Restrike/issues) ([what to include](#reporting-a-problem)), not to dombom645 or whompay.
 
 ## What Restrike adds
 
@@ -340,6 +340,21 @@ keep them.
 
 If you already put a `dlss-sdk` or `fsr-sdk` folder next to `infamous-recomp` by hand, that keeps working, and the launcher
 leaves that folder alone.
+
+## Reporting a problem
+
+Before opening an [issue](https://github.com/Drakfix/Restrike/issues), update to the latest release (**Updates and repair** in
+the launcher, or the latest zip in RecompLauncher) and check whether the problem still happens.
+
+Please use the bug report form and attach your log file right after the problem occurs (or explain why you cannot provide one):
+
+- **Game problems (Setup install):** `infamous-recomp\play.err.log` — if you already started the game again, the previous run is
+  kept in `infamous-recomp\play.err.prev.log`.
+- **Game problems (RecompLauncher):** `recompdata\logs\play.err.log` (or `recompdata\logs\play.err.prev.log`).
+- **Setup, build or update problems:** `infamous-recomp\build-install.log`, or the error text shown in Setup.
+
+Mention your game version (`BCES00220`, `BCUS98119` or `NPUA80480`), your CPU/GPU, which mission or area you were in, and any
+upscaler or mods you have enabled.
 
 ## How it works
 

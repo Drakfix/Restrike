@@ -1,0 +1,103 @@
+name: Bug report
+description: Something does not work, crashes, or looks wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report! Please attach your log file below — reports without a log are much harder to investigate.
+
+        **Please update first.** Many problems are already fixed in the latest release. Open **Updates and repair** in the Restrike launcher (or update your zip in RecompLauncher) and check whether the problem still happens.
+
+        Please report Restrike problems here, not to dombom645 (Tuned) or whompay (inFAMOUSreborn).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I updated to the [latest release](https://github.com/Drakfix/Restrike/releases/latest) and the problem still happens
+          required: true
+        - label: I searched the [existing issues](https://github.com/Drakfix/Restrike/issues)
+          required: true
+  - type: dropdown
+    id: game_version
+    attributes:
+      label: Game version
+      options:
+        - European disc (BCES00220)
+        - USA disc (BCUS98119)
+        - USA PlayStation Store (NPUA80480)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it was installed
+      options:
+        - Restrike-Setup.exe
+        - RecompLauncher
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: specs
+    attributes:
+      label: PC specs and Windows version
+      description: CPU, GPU, RAM, and Windows version.
+      placeholder: "Example: Ryzen 5 5600, RTX 3060, 16 GB RAM, Windows 11 24H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Setup, build or updater
+        - Crash or freeze
+        - Graphics or visuals
+        - Performance or stuttering
+        - Controls or camera
+        - Audio
+        - Saves or launcher
+        - Picture mods
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you expected and what actually happened. A screenshot or short video helps a lot for visual or UI problems.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Where in the game (mission, island, Good or Evil playthrough), what you did, and whether it happens every time.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: extras
+    attributes:
+      label: Upscaling, mods or custom settings
+      description: DLSS / DLAA / FSR 3 / Frame Generation, picture mods, ReShade or overlays (RTSS, Steam, etc.), or custom settings.ini / environment variables. Leave empty if none.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file
+      description: |
+        **Drag the log file into this box**, copied right after the problem happens (it is overwritten on the next start, though the previous run is saved as `.prev.log`).
+        - **Game problem (Setup install):** `infamous-recomp\play.err.log` (or `infamous-recomp\play.err.prev.log` if you already restarted)
+        - **Game problem (RecompLauncher):** `recompdata\logs\play.err.log` (or `recompdata\logs\play.err.prev.log`)
+        - **Setup, build or update problem:** `infamous-recomp\build-install.log` (or paste the error lines shown in Setup)
+
+        If you really cannot attach a log, explain why here instead (for example, Setup never opened or the game crashed before creating a log).
+      placeholder: Drag your log file here, or explain why you cannot provide one.
+    validations:
+      required: true
