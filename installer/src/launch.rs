@@ -281,87 +281,29 @@ const DISPLAY: &[Row] = &[
     },
 ];
 
-const UPSCALER_BOTH: Row = Row {
-    key: "UPSCALER",
-    label: "Upscaling",
-    hint: "SMAA works on any GPU with no ghosting; NVIDIA DLSS needs an RTX card; AMD FSR works on any modern GPU.",
-    vals: &[
-        "off",
-        "smaa",
-        "dlaa",
-        "dlss_quality",
-        "dlss_balanced",
-        "dlss_performance",
-        "fsr_native",
-        "fsr_quality",
-        "fsr_balanced",
-        "fsr_performance",
-    ],
-    names: &[
-        "Off",
-        "SMAA",
-        "NVIDIA DLAA",
-        "DLSS Quality",
-        "DLSS Balanced",
-        "DLSS Performance",
-        "FSR Native AA",
-        "FSR Quality",
-        "FSR Balanced",
-        "FSR Performance",
-    ],
+const AA_ROW: Row = Row {
+    key: "AA_MODE",
+    label: "Anti-Aliasing",
+    hint:
+        "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting.",
+    vals: &["off", "fxaa", "smaa_medium", "smaa_high", "smaa_ultra"],
+    names: &["Off", "FXAA", "SMAA Medium", "SMAA High", "SMAA Ultra"],
     fallback: 0,
 };
-const UPSCALER_DLSS: Row = Row {
-    key: "UPSCALER",
-    label: "Upscaling",
-    hint: "SMAA works on any GPU with no ghosting; NVIDIA DLSS needs an RTX graphics card.",
-    vals: &[
-        "off",
-        "smaa",
-        "dlaa",
-        "dlss_quality",
-        "dlss_balanced",
-        "dlss_performance",
-    ],
-    names: &[
-        "Off",
-        "SMAA",
-        "NVIDIA DLAA",
-        "DLSS Quality",
-        "DLSS Balanced",
-        "DLSS Performance",
-    ],
+const DLSS_ROW: Row = Row {
+    key: "DLSS_UP",
+    label: "NVIDIA DLSS",
+    hint: "DLAA or upscaling for NVIDIA RTX cards. Locks Anti-Aliasing and FSR while active.",
+    vals: &["off", "dlaa", "quality", "balanced", "performance"],
+    names: &["Off", "DLAA", "Quality", "Balanced", "Performance"],
     fallback: 0,
 };
-const UPSCALER_FSR: Row = Row {
-    key: "UPSCALER",
-    label: "Upscaling",
-    hint: "SMAA works on any GPU with no ghosting; AMD FSR 3 upscales on any modern GPU.",
-    vals: &[
-        "off",
-        "smaa",
-        "fsr_native",
-        "fsr_quality",
-        "fsr_balanced",
-        "fsr_performance",
-    ],
-    names: &[
-        "Off",
-        "SMAA",
-        "FSR Native AA",
-        "FSR Quality",
-        "FSR Balanced",
-        "FSR Performance",
-    ],
-    fallback: 0,
-};
-/// SMAA is built in: it needs no SDK.
-const UPSCALER_FSR1: Row = Row {
-    key: "UPSCALER",
-    label: "Upscaling",
-    hint: "SMAA edge anti-aliasing works on any graphics card with no ghosting. DLSS and FSR can be added.",
-    vals: &["off", "smaa"],
-    names: &["Off", "SMAA"],
+const FSR_ROW: Row = Row {
+    key: "FSR_UP",
+    label: "AMD FSR 3",
+    hint: "Native AA or upscaling for any modern GPU. Locks Anti-Aliasing and DLSS while active.",
+    vals: &["off", "native", "quality", "balanced", "performance"],
+    names: &["Off", "Native AA", "Quality", "Balanced", "Performance"],
     fallback: 0,
 };
 const FRAME_GEN: Row = Row {
@@ -710,7 +652,9 @@ const GAME: &[Row] = &[
 const INI_ORDER: &[&str] = &[
     "FULLSCREEN",
     "RES_SCALE",
-    "UPSCALER",
+    "AA_MODE",
+    "DLSS_UP",
+    "FSR_UP",
     "FSR_FG",
     "PRESENT_VSYNC",
     "BACK_BUFFERS",
@@ -803,7 +747,7 @@ pub fn scan_features(exe: &Path, cache: &Path) -> Features {
         }
     }
     let mut f = Features::default();
-    let needles: [&[u8]; 2] = [b"DLSS Quality\0", b"FSR Quality\0"];
+    let needles: [&[u8]; 2] = [b"NVIDIA DLSS\0", b"AMD FSR 3\0"];
     if let Ok(mut file) = std::fs::File::open(exe) {
         use std::io::Read;
         let keep = 16usize;
@@ -869,14 +813,13 @@ fn cached_features(exe: &Path, cache: &Path) -> Option<Features> {
 fn groups(features: Option<Features>) -> Vec<(&'static str, Vec<&'static Row>)> {
     let (size, sync) = DISPLAY.split_at(2);
     let mut video: Vec<&'static Row> = size.iter().collect();
+    video.push(&AA_ROW);
     if let Some(f) = features {
-        match (f.dlss, f.fsr) {
-            (true, true) => video.push(&UPSCALER_BOTH),
-            (true, false) => video.push(&UPSCALER_DLSS),
-            (false, true) => video.push(&UPSCALER_FSR),
-            _ => video.push(&UPSCALER_FSR1),
+        if f.dlss {
+            video.push(&DLSS_ROW);
         }
         if f.fsr {
+            video.push(&FSR_ROW);
             video.push(&FRAME_GEN);
         }
     }
@@ -1000,6 +943,17 @@ impl State {
             .min(r.vals.len() - 1)
     }
 
+    /// Whether a row is mutually excluded by another active upscaler setting.
+    pub fn row_disabled(&self, key: &str) -> bool {
+        let active = |k: &str| self.cur.get(k).copied().unwrap_or(0) != 0;
+        match key {
+            "DLSS_UP" => active("FSR_UP"),
+            "FSR_UP" => active("DLSS_UP"),
+            "AA_MODE" => active("DLSS_UP") || active("FSR_UP"),
+            _ => false,
+        }
+    }
+
     pub fn dirty(&self) -> bool {
         self.cur
             .iter()
@@ -1059,11 +1013,17 @@ impl State {
         };
         let mut parts = Vec::new();
         parts.extend(name("RES_SCALE").map(str::to_string));
-        parts.extend(
-            name("UPSCALER")
-                .filter(|n| *n != "Off")
-                .map(|n| n.trim_start_matches("NVIDIA ").to_string()),
-        );
+        if let Some(n) = name("DLSS_UP").filter(|n| *n != "Off") {
+            parts.push(if n == "DLAA" {
+                "DLAA".to_string()
+            } else {
+                format!("DLSS {n}")
+            });
+        } else if let Some(n) = name("FSR_UP").filter(|n| *n != "Off") {
+            parts.push(format!("FSR {n}"));
+        } else if let Some(n) = name("AA_MODE").filter(|n| *n != "Off") {
+            parts.push(n.to_string());
+        }
         parts.extend(name("UI_FPS_CAP").map(|n| {
             if n == "Off" {
                 "no frame rate limit".to_string()
@@ -1166,12 +1126,7 @@ mod tests {
         let menu = &c[a..a + c[a..].find("\n};").unwrap()];
         let macro_at = c.find("#define PCT21").unwrap();
         let known = format!("{}{menu}", &c[macro_at..a]);
-        let upscalers = [
-            &UPSCALER_BOTH,
-            &UPSCALER_DLSS,
-            &UPSCALER_FSR,
-            &UPSCALER_FSR1,
-        ];
+        let upscalers = [&AA_ROW, &DLSS_ROW, &FSR_ROW];
         let mut rows: Vec<&Row> = DISPLAY
             .iter()
             .chain(QUALITY)

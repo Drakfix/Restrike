@@ -646,13 +646,31 @@ impl App {
         let mut remove = None;
         ui::scroll(ui, groups[self.tab].0, 48.0, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            let last_aa = groups[self.tab]
+                .1
+                .iter()
+                .rev()
+                .find(|r| matches!(r.key, "AA_MODE" | "DLSS_UP" | "FSR_UP"))
+                .map(|r| r.key);
             for r in &groups[self.tab].1 {
                 let i = self.state.get(r);
-                if let Some(n) = ui::option_row(ui, r.label, r.hint, r.names, i) {
-                    self.state.set(r, n);
-                    changed = true;
-                }
-                if r.key == "UPSCALER" {
+                let disabled = self.state.row_disabled(r.key);
+                let hint = if disabled {
+                    match r.key {
+                        "DLSS_UP" => "Turn off AMD FSR 3 to enable NVIDIA DLSS.",
+                        "FSR_UP" => "Turn off NVIDIA DLSS to enable AMD FSR 3.",
+                        _ => "Disabled while DLSS or FSR is on (they include their own anti-aliasing).",
+                    }
+                } else {
+                    r.hint
+                };
+                ui.add_enabled_ui(!disabled, |ui| {
+                    if let Some(n) = ui::option_row(ui, r.label, hint, r.names, i) {
+                        self.state.set(r, n);
+                        changed = true;
+                    }
+                });
+                if last_aa == Some(r.key) {
                     for a in &missing {
                         if ui::action_row(ui, &a.name, &a.about, "Add", !busy) {
                             self.adding = Some(a.id.clone());

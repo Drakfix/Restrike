@@ -113,23 +113,46 @@
       "defaults": { "RES_SCALE": "1.5" }
     },
     {
-      "id": "upscaler",
-      "label": "Upscaling",
+      "id": "aa_mode",
+      "label": "Anti-Aliasing",
       "group": "Video",
-      "help": "DLSS and DLAA need an NVIDIA RTX card. They and FSR 3 only work if you ticked them in the setup. FSR 1.0 is always there.",
+      "help": "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting.",
       "choices": [
-        { "label": "Off", "set": { "UPSCALER": "off" } },
-        { "label": "SMAA", "set": { "UPSCALER": "smaa" } },
-        { "label": "NVIDIA DLAA", "set": { "UPSCALER": "dlaa" } },
-        { "label": "DLSS Quality", "set": { "UPSCALER": "dlss_quality" } },
-        { "label": "DLSS Balanced", "set": { "UPSCALER": "dlss_balanced" } },
-        { "label": "DLSS Performance", "set": { "UPSCALER": "dlss_performance" } },
-        { "label": "FSR 3 Native AA", "set": { "UPSCALER": "fsr_native" } },
-        { "label": "FSR 3 Quality", "set": { "UPSCALER": "fsr_quality" } },
-        { "label": "FSR 3 Balanced", "set": { "UPSCALER": "fsr_balanced" } },
-        { "label": "FSR 3 Performance", "set": { "UPSCALER": "fsr_performance" } }
+        { "label": "Off", "set": { "AA_MODE": "off" } },
+        { "label": "FXAA", "set": { "AA_MODE": "fxaa" } },
+        { "label": "SMAA Medium", "set": { "AA_MODE": "smaa_medium" } },
+        { "label": "SMAA High", "set": { "AA_MODE": "smaa_high" } },
+        { "label": "SMAA Ultra", "set": { "AA_MODE": "smaa_ultra" } }
       ],
-      "defaults": { "UPSCALER": "off" }
+      "defaults": { "AA_MODE": "off" }
+    },
+    {
+      "id": "dlss_up",
+      "label": "NVIDIA DLSS",
+      "group": "Video",
+      "help": "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR 3 while using DLSS.",
+      "choices": [
+        { "label": "Off", "set": { "DLSS_UP": "off" } },
+        { "label": "DLAA", "set": { "DLSS_UP": "dlaa" } },
+        { "label": "Quality", "set": { "DLSS_UP": "quality" } },
+        { "label": "Balanced", "set": { "DLSS_UP": "balanced" } },
+        { "label": "Performance", "set": { "DLSS_UP": "performance" } }
+      ],
+      "defaults": { "DLSS_UP": "off" }
+    },
+    {
+      "id": "fsr_up",
+      "label": "AMD FSR 3",
+      "group": "Video",
+      "help": "Works on any modern GPU if AMD FSR 3 was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
+      "choices": [
+        { "label": "Off", "set": { "FSR_UP": "off" } },
+        { "label": "Native AA", "set": { "FSR_UP": "native" } },
+        { "label": "Quality", "set": { "FSR_UP": "quality" } },
+        { "label": "Balanced", "set": { "FSR_UP": "balanced" } },
+        { "label": "Performance", "set": { "FSR_UP": "performance" } }
+      ],
+      "defaults": { "FSR_UP": "off" }
     },
     {
       "id": "fsr_fg",

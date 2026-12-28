@@ -78,15 +78,27 @@ void cfg_load()
 {
     if (g_cfg_loaded) return;
     g_cfg_loaded = 1;
-    /* v243K: the in-game Settings menu stores one UPSCALER=<off|dlaa|dlss_quality|dlss_balanced|dlss_performance|
-     * fsr_native|fsr_quality|fsr_balanced|fsr_performance> (settings.ini); explicit DLSS / FSR env still wins. */
-    {   const char* u = getenv("UPSCALER");
-        const char* d0 = getenv("DLSS"); const char* f0 = getenv("FSR");
-        if (u && *u && !(d0 && *d0) && !(f0 && *f0)) {
-            const char* m = strchr(u, '_');
-            if (!_strnicmp(u, "fsr1", 4)) { _putenv_s("FSR1", m ? m + 1 : "quality"); }
-            else if (!_stricmp(u, "dlaa") || !_strnicmp(u, "dlss", 4)) { _putenv_s("DLSS", "1"); if (m) _putenv_s("DLSS_MODE", m + 1); }
-            else if (!_strnicmp(u, "fsr", 3)) { _putenv_s("FSR", "1"); if (m && _stricmp(m + 1, "native")) _putenv_s("FSR_MODE", m + 1); }
+    /* The in-game Settings menu stores DLSS_UP=<off|dlaa|quality|balanced|performance> and
+     * FSR_UP=<off|native|quality|balanced|performance> (plus legacy UPSCALER=...); explicit DLSS / FSR env still wins. */
+    {   const char* d0 = getenv("DLSS"); const char* f0 = getenv("FSR");
+        if (!(d0 && *d0) && !(f0 && *f0)) {
+            const char* du = getenv("DLSS_UP");
+            const char* fu = getenv("FSR_UP");
+            if (du && *du && *du != '0' && _stricmp(du, "off") != 0) {
+                _putenv_s("DLSS", "1");
+                if (_stricmp(du, "dlaa") != 0) _putenv_s("DLSS_MODE", du);
+            } else if (fu && *fu && *fu != '0' && _stricmp(fu, "off") != 0) {
+                _putenv_s("FSR", "1");
+                if (_stricmp(fu, "native") != 0) _putenv_s("FSR_MODE", fu);
+            } else if ((!du || !*du) && (!fu || !*fu)) {
+                const char* u = getenv("UPSCALER");
+                if (u && *u) {
+                    const char* m = strchr(u, '_');
+                    if (!_strnicmp(u, "fsr1", 4)) { _putenv_s("FSR1", m ? m + 1 : "quality"); }
+                    else if (!_stricmp(u, "dlaa") || !_strnicmp(u, "dlss", 4)) { _putenv_s("DLSS", "1"); if (m) _putenv_s("DLSS_MODE", m + 1); }
+                    else if (!_strnicmp(u, "fsr", 3)) { _putenv_s("FSR", "1"); if (m && _stricmp(m + 1, "native")) _putenv_s("FSR_MODE", m + 1); }
+                }
+            }
         }
     }
     const char* e = getenv("DLSS");

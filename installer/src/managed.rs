@@ -587,23 +587,16 @@ fn setting(m: &Manifest, group: &str, r: &Row) -> String {
     let from_game = m.launch_env.iter().find(|(k, _)| k == r.key);
     let default = from_game.and_then(|(_, v)| r.find(v)).unwrap_or(r.fallback);
     let help = match r.key {
-        "UPSCALER" => "DLSS and DLAA need an NVIDIA RTX card. They and FSR 3 only work if you ticked them in the setup. FSR 1.0 is always there.",
+        "DLSS_UP" => "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR 3 while using DLSS.",
+        "FSR_UP" => "Works on any modern GPU if AMD FSR 3 was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
         "FSR_FG" => "Shows extra frames in between. Needs AMD FSR 3, ticked in the setup. Best from a steady 60 FPS.",
         _ => r.hint,
     };
     let choices: Vec<String> = (0..r.vals.len())
         .map(|i| {
-            // Without its number, "FSR Quality" could be either of the two.
-            let name = if r.key == "UPSCALER" && r.names[i].starts_with("FSR ") {
-                r.names[i]
-                    .replace("FSR ", "FSR 3 ")
-                    .replace("FSR 3 1.0", "FSR 1.0")
-            } else {
-                r.names[i].to_string()
-            };
             format!(
                 "        {{ \"label\": {}, \"set\": {} }}",
-                js(&name),
+                js(r.names[i]),
                 set(i)
             )
         })

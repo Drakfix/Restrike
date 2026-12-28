@@ -67,30 +67,105 @@ static const char s_smaa_post[] =
     "  oColor[id.xy] = float4(pow(r, 1.0 / 2.2), c.a);\n"
     "}\n";
 
+/* FXAA 3.11-style quality compute pass: single pass from tColor (t0) to oColor (u2), before HUD. */
+static const char s_fxaa_cs[] =
+    "cbuffer K : register(b0) { float4 rt; float4 opt; };\n"
+    "SamplerState LinearSampler : register(s0);\n"
+    "Texture2D<float4> tColor : register(t0);\n"
+    "RWTexture2D<unorm float4> oColor : register(u2);\n"
+    "float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }\n"
+    "float3 samp(float2 uv) { return tColor.SampleLevel(LinearSampler, uv, 0).rgb; }\n"
+    "[numthreads(8, 8, 1)] void fxaa_cs(uint3 id : SV_DispatchThreadID) {\n"
+    "  if (id.x >= (uint)rt.z || id.y >= (uint)rt.w) return;\n"
+    "  float2 uv = (float2(id.xy) + 0.5) * rt.xy;\n"
+    "  float4 c0 = tColor.Load(int3(id.xy, 0));\n"
+    "  if (opt.x > 0.5 && id.x < (uint)(rt.z * 0.5)) { oColor[id.xy] = c0; return; }\n"
+    "  float lM = luma(c0.rgb);\n"
+    "  float lN = luma(samp(uv + float2(0, -rt.y)));\n"
+    "  float lS = luma(samp(uv + float2(0,  rt.y)));\n"
+    "  float lW = luma(samp(uv + float2(-rt.x, 0)));\n"
+    "  float lE = luma(samp(uv + float2( rt.x, 0)));\n"
+    "  float lMin = min(lM, min(min(lN, lS), min(lW, lE)));\n"
+    "  float lMax = max(lM, max(max(lN, lS), max(lW, lE)));\n"
+    "  float range = lMax - lMin;\n"
+    "  if (range < max(0.0312, lMax * 0.125)) { oColor[id.xy] = c0; return; }\n"
+    "  float lNW = luma(samp(uv + float2(-rt.x, -rt.y)));\n"
+    "  float lNE = luma(samp(uv + float2( rt.x, -rt.y)));\n"
+    "  float lSW = luma(samp(uv + float2(-rt.x,  rt.y)));\n"
+    "  float lSE = luma(samp(uv + float2( rt.x,  rt.y)));\n"
+    "  float lNS = lN + lS, lWE = lW + lE;\n"
+    "  float sub = saturate(abs(0.25 * (lNS + lWE) - lM) / range);\n"
+    "  sub = (-2.0 * sub + 3.0) * sub * sub;\n"
+    "  float subBlend = sub * sub * 0.75;\n"
+    "  float edgeH = abs(-2.0 * lW + lNW + lSW) + abs(-2.0 * lM + lNS) * 2.0 + abs(-2.0 * lE + lNE + lSE);\n"
+    "  float edgeV = abs(-2.0 * lN + lNW + lNE) + abs(-2.0 * lM + lWE) * 2.0 + abs(-2.0 * lS + lSW + lSE);\n"
+    "  bool isH = edgeH >= edgeV;\n"
+    "  float stepLen = isH ? rt.y : rt.x;\n"
+    "  float l1 = isH ? lN : lW, l2 = isH ? lS : lE;\n"
+    "  float g1 = abs(l1 - lM), g2 = abs(l2 - lM);\n"
+    "  if (g1 >= g2) stepLen = -stepLen;\n"
+    "  float lLocal = 0.5 * ((g1 >= g2 ? l1 : l2) + lM);\n"
+    "  float gScaled = 0.25 * max(g1, g2);\n"
+    "  float2 posB = uv + (isH ? float2(0, stepLen * 0.5) : float2(stepLen * 0.5, 0));\n"
+    "  float2 off = isH ? float2(rt.x, 0) : float2(0, rt.y);\n"
+    "  float2 uv1 = posB - off, uv2 = posB + off;\n"
+    "  float lEnd1 = luma(samp(uv1)) - lLocal, lEnd2 = luma(samp(uv2)) - lLocal;\n"
+    "  bool done1 = abs(lEnd1) >= gScaled, done2 = abs(lEnd2) >= gScaled;\n"
+    "  [unroll] for (int it = 0; it < 6; it++) {\n"
+    "    if (!done1) { uv1 -= off; lEnd1 = luma(samp(uv1)) - lLocal; done1 = abs(lEnd1) >= gScaled; }\n"
+    "    if (!done2) { uv2 += off; lEnd2 = luma(samp(uv2)) - lLocal; done2 = abs(lEnd2) >= gScaled; }\n"
+    "  }\n"
+    "  float d1 = isH ? (uv.x - uv1.x) : (uv.y - uv1.y);\n"
+    "  float d2 = isH ? (uv2.x - uv.x) : (uv2.y - uv.y);\n"
+    "  bool d1Closer = d1 < d2;\n"
+    "  float dMin = min(d1, d2);\n"
+    "  bool goodSpan = (d1Closer ? lEnd1 : lEnd2) < 0.0 != (lM - lLocal < 0.0);\n"
+    "  float edgeBlend = goodSpan ? (0.5 - dMin / max(d1 + d2, 1e-5)) : 0.0;\n"
+    "  float blend = max(edgeBlend, subBlend);\n"
+    "  float2 fuv = uv + (isH ? float2(0, stepLen * blend) : float2(stepLen * blend, 0));\n"
+    "  oColor[id.xy] = float4(samp(fuv), c0.a);\n"
+    "}\n";
+
+enum { AA_OFF = 0, AA_FXAA = 1, AA_SMAA_MED = 2, AA_SMAA_HIGH = 3, AA_SMAA_ULTRA = 4 };
 enum { SMT_IN, SMT_EDGES, SMT_BLEND, SMT_OUT, SMT_AREA, SMT_SEARCH, SMT_N };
 static struct {
-    int init, split, logged; u32 w, h; UINT inc;
-    ID3D12RootSignature* rs; ID3D12PipelineState* pso[3]; ID3D12DescriptorHeap* heap;
+    int init, split, logged, smaa_preset; u32 w, h; UINT inc;
+    ID3D12RootSignature* rs; ID3D12PipelineState* pso[3]; ID3D12PipelineState* pso_fxaa; ID3D12DescriptorHeap* heap;
     ID3D12Resource* t[SMT_N]; D3D12_RESOURCE_STATES st[SMT_N];
     ID3D12Resource* up; int luts_done;
 } s_sm;
 
-static int smaa_on(void)
+static int smaa_mode(void)
 {
     static int env_on = -1;
     if (env_on < 0) { const char* e = getenv("SMAA"); env_on = (e && *e == '1') ? 1 : 0; }
-    const char* up = getenv("UPSCALER");
-    const int on = env_on || (up && !_stricmp(up, "smaa"));
+    int m = AA_OFF;
+    const char* aa = getenv("AA_MODE");
+    if (aa && *aa) {
+        if (!_stricmp(aa, "fxaa")) m = AA_FXAA;
+        else if (!_stricmp(aa, "smaa_medium")) m = AA_SMAA_MED;
+        else if (!_stricmp(aa, "smaa_high")) m = AA_SMAA_HIGH;
+        else if (!_stricmp(aa, "smaa_ultra")) m = AA_SMAA_ULTRA;
+    } else {
+        const char* up = getenv("UPSCALER");
+        if (env_on || (up && !_stricmp(up, "smaa"))) {
+            const char* q = getenv("SMAA_QUALITY");
+            if (q && !_stricmp(q, "medium")) m = AA_SMAA_MED;
+            else if (q && !_stricmp(q, "ultra")) m = AA_SMAA_ULTRA;
+            else m = AA_SMAA_HIGH;
+        }
+    }
 #ifdef PS3RECOMP_DLSS
-    if (on && rsx_dlss_active()) return 0;
+    if (m && rsx_dlss_active()) return AA_OFF;
 #endif
-    if (on) {   /* SMAA_PHASE=0/1: only in that PS3_AB phase */
+    if (m) {   /* SMAA_PHASE=0/1: only in that PS3_AB phase */
         extern volatile int g_ab_phase; static int ph = -2;
         if (ph == -2) { const char* p = getenv("SMAA_PHASE"); ph = (p && *p) ? (atoi(p) & 1) : -1; }
-        if (ph >= 0 && (g_ab_phase & 1) != ph) return 0;
+        if (ph >= 0 && (g_ab_phase & 1) != ph) return AA_OFF;
     }
-    return on && s_sm.init >= 0;
+    return s_sm.init >= 0 ? m : AA_OFF;
 }
+static int smaa_on(void) { return smaa_mode() != AA_OFF; }
 static void smaa_barrier(ID3D12Resource* r, D3D12_RESOURCE_STATES* cur, D3D12_RESOURCE_STATES to)
 {
     D3D12_RESOURCE_BARRIER b; memset(&b, 0, sizeof b);
@@ -112,12 +187,27 @@ static int smaa_tex(int i, DXGI_FORMAT f, u32 w, u32 h, int uav, D3D12_RESOURCE_
     s_sm.st[i] = st;
     return 1;
 }
-static int smaa_shaders(void)
+static int smaa_build_fxaa(void)
 {
-    const char* q = getenv("SMAA_QUALITY"); const char* ps = "HIGH";
-    if (q && !_stricmp(q, "low")) ps = "LOW"; else if (q && !_stricmp(q, "medium")) ps = "MEDIUM";
-    else if (q && !_stricmp(q, "ultra")) ps = "ULTRA";
+    if (s_sm.pso_fxaa) return 1;
+    ID3DBlob *cs = NULL, *err = NULL;
+    int ok = SUCCEEDED(D3DCompile(s_fxaa_cs, sizeof s_fxaa_cs - 1, "fxaa", NULL, NULL, "fxaa_cs", "cs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &cs, &err)) && cs;
+    if (!ok && err) fprintf(stderr, "[FXAA] %s%c", (const char*)err->lpVtbl->GetBufferPointer(err), 10);
+    if (err) err->lpVtbl->Release(err);
+    if (!ok) return 0;
+    D3D12_COMPUTE_PIPELINE_STATE_DESC pd; memset(&pd, 0, sizeof pd);
+    pd.pRootSignature = s_sm.rs; pd.CS.pShaderBytecode = cs->lpVtbl->GetBufferPointer(cs); pd.CS.BytecodeLength = cs->lpVtbl->GetBufferSize(cs);
+    ok = SUCCEEDED(s_d3d.device->lpVtbl->CreateComputePipelineState(s_d3d.device, &pd, &IID_ID3D12PipelineState, (void**)&s_sm.pso_fxaa));
+    cs->lpVtbl->Release(cs);
+    return ok;
+}
+static int smaa_shaders(int preset)
+{
+    const char* ps = preset == AA_SMAA_MED ? "MEDIUM" : preset == AA_SMAA_ULTRA ? "ULTRA" : "HIGH";
     { const char* e = getenv("SMAA_SPLIT"); s_sm.split = e && *e == '1'; }
+    for (int k = 0; k < 3; k++) {
+        if (s_sm.pso[k]) { s_sm.pso[k]->lpVtbl->Release(s_sm.pso[k]); s_sm.pso[k] = NULL; }
+    }
     const size_t cap = sizeof s_smaa_pre + sizeof s_smaa_lib + sizeof s_smaa_post + 64;
     char* src = (char*)malloc(cap);
     if (!src) return 0;
@@ -136,7 +226,7 @@ static int smaa_shaders(void)
         cs->lpVtbl->Release(cs);
     }
     free(src);
-    if (ok) fprintf(stderr, "[SMAA] ON (quality %s)%c", ps, 10);
+    if (ok) { s_sm.smaa_preset = preset; fprintf(stderr, "[SMAA] ON (quality %s)%c", ps, 10); }
     return ok;
 }
 static int smaa_root(void)
@@ -212,21 +302,31 @@ static int smaa_alloc_size(u32 w, u32 h)
     s_sm.w = w; s_sm.h = h;
     return 1;
 }
-static int smaa_init(u32 w, u32 h)
+static int smaa_init(u32 w, u32 h, int mode)
 {
+    if (s_sm.init < 0) return 0;
     if (s_sm.init > 0) {
-        if (s_sm.w == w && s_sm.h == h) return 1;
-        rsx_late_wait();
-        if (!smaa_alloc_size(w, h)) { s_sm.init = -1; return 0; }
+        if (s_sm.w != w || s_sm.h != h) {
+            rsx_late_wait();
+            if (!smaa_alloc_size(w, h)) { s_sm.init = -1; return 0; }
+        }
+        if (mode == AA_FXAA) return smaa_build_fxaa();
+        if (mode >= AA_SMAA_MED && s_sm.smaa_preset != mode) {
+            rsx_late_wait();
+            if (!smaa_shaders(mode)) { s_sm.init = -1; return 0; }
+        }
         return 1;
     }
-    if (s_sm.init < 0) return 0;
     s_sm.init = -1;
     D3D12_DESCRIPTOR_HEAP_DESC hd; memset(&hd, 0, sizeof hd);
     hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 8; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-    if (!smaa_root() || !smaa_shaders() ||
+    if (!smaa_root() || !smaa_build_fxaa() ||
         FAILED(s_d3d.device->lpVtbl->CreateDescriptorHeap(s_d3d.device, &hd, &IID_ID3D12DescriptorHeap, (void**)&s_sm.heap)) ||
         !smaa_luts()) {
+        fprintf(stderr, "[SMAA] could not be set up -- off%c", 10);
+        return 0;
+    }
+    if (mode >= AA_SMAA_MED && !smaa_shaders(mode)) {
         fprintf(stderr, "[SMAA] could not be set up -- off%c", 10);
         return 0;
     }
@@ -269,14 +369,13 @@ static int smaa_run(ID3D12Resource* res, D3D12_RESOURCE_STATES* st)
 {
     ID3D12GraphicsCommandList* cl = s_d3d.cmd_list;
     const u32 w = RBW, h = RBH;
-    if (!smaa_init(w, h)) return 0;
+    const int mode = smaa_mode();
+    if (!mode || !smaa_init(w, h, mode)) return 0;
     const D3D12_RESOURCE_STATES orig = *st, rd = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, ua = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     smaa_barrier(res, st, D3D12_RESOURCE_STATE_COPY_SOURCE);
     smaa_barrier(s_sm.t[SMT_IN], &s_sm.st[SMT_IN], D3D12_RESOURCE_STATE_COPY_DEST);
     cl->lpVtbl->CopyResource(cl, s_sm.t[SMT_IN], res);
     smaa_barrier(s_sm.t[SMT_IN], &s_sm.st[SMT_IN], rd);
-    smaa_barrier(s_sm.t[SMT_EDGES], &s_sm.st[SMT_EDGES], ua);
-    smaa_barrier(s_sm.t[SMT_BLEND], &s_sm.st[SMT_BLEND], ua);
     smaa_barrier(s_sm.t[SMT_OUT], &s_sm.st[SMT_OUT], ua);
     ID3D12DescriptorHeap* hs[1] = { s_sm.heap };
     cl->lpVtbl->SetDescriptorHeaps(cl, 1, hs);
@@ -285,15 +384,22 @@ static int smaa_run(ID3D12Resource* res, D3D12_RESOURCE_STATES* st)
     cl->lpVtbl->SetComputeRoot32BitConstants(cl, 0, 8, k, 0);
     D3D12_GPU_DESCRIPTOR_HANDLE g; RSX_D3D12_GPU_HEAP_START(s_sm.heap)(s_sm.heap, &g);
     cl->lpVtbl->SetComputeRootDescriptorTable(cl, 1, g);
-    for (int p = 0; p < 3; p++) {
-        cmd_pso(s_sm.pso[p]);
+    if (mode == AA_FXAA) {
+        cmd_pso(s_sm.pso_fxaa);
         cl->lpVtbl->Dispatch(cl, (w + 7) / 8, (h + 7) / 8, 1);
-        if (p < 2) smaa_barrier(s_sm.t[SMT_EDGES + p], &s_sm.st[SMT_EDGES + p], rd);
+    } else {
+        smaa_barrier(s_sm.t[SMT_EDGES], &s_sm.st[SMT_EDGES], ua);
+        smaa_barrier(s_sm.t[SMT_BLEND], &s_sm.st[SMT_BLEND], ua);
+        for (int p = 0; p < 3; p++) {
+            cmd_pso(s_sm.pso[p]);
+            cl->lpVtbl->Dispatch(cl, (w + 7) / 8, (h + 7) / 8, 1);
+            if (p < 2) smaa_barrier(s_sm.t[SMT_EDGES + p], &s_sm.st[SMT_EDGES + p], rd);
+        }
     }
     smaa_barrier(s_sm.t[SMT_OUT], &s_sm.st[SMT_OUT], D3D12_RESOURCE_STATE_COPY_SOURCE);
     smaa_barrier(res, st, D3D12_RESOURCE_STATE_COPY_DEST);
     cl->lpVtbl->CopyResource(cl, res, s_sm.t[SMT_OUT]);
     smaa_barrier(res, st, orig);
-    if (!s_sm.logged) { s_sm.logged = 1; fprintf(stderr, "[SMAA] first frame, %ux%u%c", w, h, 10); }
+    if (s_sm.logged != mode) { s_sm.logged = mode; fprintf(stderr, "[AA] %s active, %ux%u%c", mode == AA_FXAA ? "FXAA" : "SMAA", w, h, 10); }
     return 1;
 }

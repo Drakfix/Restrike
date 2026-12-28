@@ -626,20 +626,16 @@ extern volatile int g_ui_autosaves;
 static MItem s_mi[] = {
     { "FULLSCREEN",      "Display Mode",       0, 2, { "0", "1" }, { "Windowed", "Fullscreen" } },
     { "RES_SCALE",       "Resolution",         0, 5, { "1", "1.5", "2", "2.5", "3" }, { "720p", "1080p", "1440p", "1800p", "2160p (4K)" } },
-    /* v243K (from PR #25): DLSS / FSR upscaling and FSR frame generation -- rows exist only in a build made with the
-     * NVIDIA DLSS SDK (PS3RECOMP_NGX) and/or the AMD FSR SDK (PS3RECOMP_FFX); rsx_dlss.cpp reads UPSCALER / FSR_FG. */
-#if defined(PS3RECOMP_NGX) && defined(PS3RECOMP_FFX)
-    { "UPSCALER",        "Upscaling",          0, 10, { "off", "smaa", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance" },
-                                                      { "Off", "SMAA", "NVIDIA DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance", "FSR Native AA", "FSR Quality", "FSR Balanced", "FSR Performance" } },
-#elif defined(PS3RECOMP_NGX)
-    { "UPSCALER",        "Upscaling",          0, 6, { "off", "smaa", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance" },
-                                                     { "Off", "SMAA", "NVIDIA DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance" } },
-#elif defined(PS3RECOMP_FFX)
-    { "UPSCALER",        "Upscaling",          0, 6, { "off", "smaa", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance" },
-                                                     { "Off", "SMAA", "FSR Native AA", "FSR Quality", "FSR Balanced", "FSR Performance" } },
-#else   /* SMAA needs no SDK */
-    { "UPSCALER",        "Upscaling",          0, 2, { "off", "smaa" },
-                                                     { "Off", "SMAA" } },
+    /* Anti-aliasing (FXAA / SMAA, built in) + separate NVIDIA DLSS and AMD FSR 3 rows (when built with those SDKs). */
+    { "AA_MODE",         "Anti-Aliasing",      0, 5, { "off", "fxaa", "smaa_medium", "smaa_high", "smaa_ultra" },
+                                                     { "Off", "FXAA", "SMAA Medium", "SMAA High", "SMAA Ultra" } },
+#ifdef PS3RECOMP_NGX
+    { "DLSS_UP",         "NVIDIA DLSS",        0, 5, { "off", "dlaa", "quality", "balanced", "performance" },
+                                                     { "Off", "DLAA", "Quality", "Balanced", "Performance" } },
+#endif
+#ifdef PS3RECOMP_FFX
+    { "FSR_UP",          "AMD FSR 3",          0, 5, { "off", "native", "quality", "balanced", "performance" },
+                                                     { "Off", "Native AA", "Quality", "Balanced", "Performance" } },
 #endif
 #ifdef PS3RECOMP_FFX_FG   /* not in a normal build: PS3RECOMP_FSR_FG in CMakeLists.txt */
     { "FSR_FG",          "Frame Generation",   1, 2, { "0", "1" }, { "Off", "On (FSR)" } },
@@ -717,14 +713,28 @@ static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
 static int mi_live_gfx(const char* k)   /* the graphics settings rsx_gfxset.h switches while the game runs */
 {
-    static const char* const g[] = { "RES_SCALE", "UPSCALER", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "DIST_BLUR", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
+    static const char* const g[] = { "RES_SCALE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "DIST_BLUR", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
     for (int i = 0; i < (int)(sizeof g / sizeof g[0]); i++) if (!strcmp(k, g[i])) return 1;
+    return 0;
+}
+static int mi_key_cur(const char* k)
+{
+    for (int i = 0; i < MOD_0; i++) if (!strcmp(s_mi[i].key, k)) return s_mi[i].cur;
+    return 0;
+}
+static int mi_disabled(int i)
+{
+    if (i < 0 || i >= MI_N) return 0;
+    const char* k = s_mi[i].key;
+    if (!strcmp(k, "DLSS_UP")) return mi_key_cur("FSR_UP") != 0;
+    if (!strcmp(k, "FSR_UP"))  return mi_key_cur("DLSS_UP") != 0;
+    if (!strcmp(k, "AA_MODE")) return mi_key_cur("DLSS_UP") != 0 || mi_key_cur("FSR_UP") != 0;
     return 0;
 }
 static int mi_tab(int i)
 {
     const char* k = s_mi[i].key;
-    static const char* const video[] = { "FULLSCREEN", "RES_SCALE", "UPSCALER", "FSR_FG", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP" };
+    static const char* const video[] = { "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "FSR_FG", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP" };
     if (i >= MOD_0) return *k ? TAB_MODS : -1;
     if (!strncmp(k, "PAD_", 4) || !strcmp(k, "KBM_GLYPHS")) return TAB_CONTROLS;
     for (int v = 0; v < (int)(sizeof video / sizeof video[0]); v++) if (!strcmp(k, video[v])) return TAB_VIDEO;
@@ -734,14 +744,16 @@ static int mi_tab(int i)
 static int tab_side(int t) { return t == TAB_VIDEO || t == TAB_GRAPHICS || t == TAB_MODS; }
 static int mi_restart(int i)   /* resolution and upscaler wait for the next start while FSR frame generation runs */
 {
-    return s_mi[i].restart || ((!strcmp(s_mi[i].key, "RES_SCALE") || !strcmp(s_mi[i].key, "UPSCALER") || !strcmp(s_mi[i].key, "BACK_BUFFERS")) && rsx_gfxset_fixed());
+    return s_mi[i].restart || ((!strcmp(s_mi[i].key, "RES_SCALE") || !strcmp(s_mi[i].key, "DLSS_UP") || !strcmp(s_mi[i].key, "FSR_UP") || !strcmp(s_mi[i].key, "BACK_BUFFERS")) && rsx_gfxset_fixed());
 }
 /* a few lines under the rows of the Video and Graphics tabs, for the selected one */
 static const char* mi_help(int i)
 {
     static const char* const h[][2] = {
         { "RES_SCALE",       "Output size of the picture. Costs GPU time only." },
-        { "UPSCALER",        "Renders smaller and rebuilds the full picture. DLAA, Native AA and DLSS / FSR also smooth edges." },
+        { "AA_MODE",         "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting." },
+        { "DLSS_UP",         "DLAA or upscaling for NVIDIA RTX cards. Locks Anti-Aliasing and FSR while active." },
+        { "FSR_UP",          "Native AA or upscaling for any modern GPU. Locks Anti-Aliasing and DLSS while active." },
         { "PRESENT_VSYNC",   "Waits for the screen: no torn pictures, but never faster than its refresh rate." },
         { "BACK_BUFFERS",    "Double can be a little more responsive with VSync on; triple is usually smoother." },
         { "UI_FPS_CAP",      "Highest frame rate. A limit saves power and heat." },
@@ -779,6 +791,11 @@ static const char* mi_help(int i)
         else if (f >= n) snprintf(t, sizeof t, "Replaces %d picture%s. With two mods for the same picture the upper one counts.", f, f == 1 ? "" : "s");
         else snprintf(t, sizeof t, "Replaces %d of the mod's %d pictures; the others were not recognised.", f, n);
         return t;
+    }
+    if (mi_disabled(i)) {
+        if (!strcmp(s_mi[i].key, "DLSS_UP")) return "Turn off AMD FSR 3 to enable NVIDIA DLSS.";
+        if (!strcmp(s_mi[i].key, "FSR_UP"))  return "Turn off NVIDIA DLSS to enable AMD FSR 3.";
+        return "Disabled while DLSS or FSR is on (they include their own anti-aliasing).";
     }
     for (int k = 0; k < (int)(sizeof h / sizeof h[0]); k++) if (!strcmp(s_mi[i].key, h[k][0])) return h[k][1];
     return "";
@@ -923,7 +940,7 @@ static void menu_change(int i, int d, HWND hwnd);
 /* local: Reset to Defaults -- the current tab's settings go back to their built-in defaults */
 static void menu_reset_tab(HWND hwnd)
 {
-    for (int i = 0; i < MI_N; i++) if (mi_tab(i) == s_menu_tab) {
+    for (int i = MI_N - 1; i >= 0; i--) if (mi_tab(i) == s_menu_tab) {
         const int k = mi_default(i);
         if (s_mi[i].cur != k) menu_change(i, k - s_mi[i].cur, hwnd);
     }
@@ -931,6 +948,7 @@ static void menu_reset_tab(HWND hwnd)
 }
 static void menu_change(int i, int d, HWND hwnd)
 {
+    if (mi_disabled(i)) return;
     MItem* m = &s_mi[i];
     const int was = m->cur;
     if (mi_slider(i)) { m->cur += d; if (m->cur < 0) m->cur = 0; if (m->cur >= m->n) m->cur = m->n - 1; }   /* local: sliders stop at the ends */
@@ -1203,11 +1221,13 @@ static void build_menu(void)
             char t[64]; if (mod_up && mod_dn) snprintf(t, sizeof t, "%d more above, %d below", mod_up, mod_dn); else snprintf(t, sizeof t, "%d more %s", mod_up + mod_dn, mod_dn ? "below" : "above");
             text_draw(t, (int)strlen(t), x1 - text_width(t, (int)strlen(t), lsz * 0.8f), y, lsz * 0.8f, gr); }
         const int on = (r == s_menu_sel) && !s_menu_confirm;
+        const int dis = (r < MI_N) && mi_disabled(r);
+        float dim[4]; rgba(dim, 0.36f, 0.36f, 0.36f, 1.0f);
         s_row_y0[r] = y - 4.0f; s_row_y1[r] = y + rh - 4.0f;
-        if (on) { rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.22f);
+        if (on) { rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(c1, BLUE[0], BLUE[1], BLUE[2], dis ? 0.08f : 0.22f);
                   rect(x0 - ov, y - 4.0f, cx, y + rh - 6.0f, c0, c1, 1); rect(cx, y - 4.0f, x1 + ov, y + rh - 6.0f, c1, c0, 1);
-                  rect(x0 - ov, y + rh - 6.0f, x1 + ov, y + rh - 4.0f, bl, bl, 0); }
-        const float* col = on ? wt : gr;
+                  if (!dis) rect(x0 - ov, y + rh - 6.0f, x1 + ov, y + rh - 4.0f, bl, bl, 0); }
+        const float* col = dis ? dim : (on ? wt : gr);
         if (r < MI_N) {
             const MItem* m = &s_mi[r]; const char* const vn = mi_shown(r);
             int ll = (int)strlen(m->label);
@@ -1228,8 +1248,8 @@ static void build_menu(void)
                 const char* nm = m->name[m->cur];
                 text_draw(nm, (int)strlen(nm), x1 - text_width(nm, (int)strlen(nm), lsz), y, lsz, on ? wt : gr);
             } else {
-            char v[96]; snprintf(v, sizeof v, "%s   %s   %s", on ? "<" : " ", s_mi_own[r] && getenv(m->key) && *getenv(m->key) ? getenv(m->key) : vn, on ? ">" : " ");
-            text_draw(v, (int)strlen(v), x1 - text_width(v, (int)strlen(v), lsz), y, lsz, on ? wt : gr);
+            char v[96]; snprintf(v, sizeof v, "%s   %s   %s", (on && !dis) ? "<" : " ", s_mi_own[r] && getenv(m->key) && *getenv(m->key) ? getenv(m->key) : vn, (on && !dis) ? ">" : " ");
+            text_draw(v, (int)strlen(v), x1 - text_width(v, (int)strlen(v), lsz), y, lsz, dis ? dim : (on ? wt : gr));
             }
         } else {
             const char* t = r == MR_RESET ? "Reset to Defaults" : r == MR_RESUME ? "Back" : "Quit Game";

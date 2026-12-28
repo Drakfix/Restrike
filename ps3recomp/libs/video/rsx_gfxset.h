@@ -29,7 +29,7 @@ static volatile int s_gs_shadows = -1;       /* SHADOWS asked for */
 static volatile u32 s_gs_shdim = 1024;       /* SHADOW_RES asked for; s_shd_dim = in use */
 static volatile float s_gs_shdist = 1.0f;    /* SHADOW_DIST */
 static int s_gs_lit0 = 0;                    /* SHADOW_LIT as started */
-static char s_gs_up[32];                     /* UPSCALER and RES_SCALE as last asked for (render thread) */
+static char s_gs_up[32], s_gs_dlss[32], s_gs_fsr[32];   /* upscaler settings as last asked for (render thread) */
 static volatile u32 s_gs_nbuf = 3;           /* BACK_BUFFERS asked for; s_nbuf = in use */
 static float s_gs_rs = 0.0f;
 
@@ -323,10 +323,14 @@ void rsx_gfxset(const char* key, const char* v, int boot)
     else if (!strcmp(key, "BACK_BUFFERS")) { if (rsx_gfxset_fixed()) return; s_gs_nbuf = atoi(v) == 2 ? 2u : 3u; InterlockedOr(&s_gs_pend, GS_BUFS); }
     else if (!strcmp(key, "TEX_ANISO")) { int a = atoi(v); if (a > 16) a = 16; if (a != s_samp_fa && s_samp_fa != -2) { s_samp_fa = a; InterlockedOr(&s_gs_pend, GS_SAMP); } }
     else if (!strcmp(key, "TEX_MIPS")) { const float m = atoi(v) ? D3D12_FLOAT32_MAX : 0.0f; if (m != s_samp_maxlod) { s_samp_maxlod = m; InterlockedOr(&s_gs_pend, GS_SAMP); } }
-    else if (!strcmp(key, "RES_SCALE") || !strcmp(key, "UPSCALER")) {
+    else if (!strcmp(key, "RES_SCALE") || !strcmp(key, "UPSCALER") || !strcmp(key, "DLSS_UP") || !strcmp(key, "FSR_UP")) {
         if (rsx_gfxset_fixed()) return;
         if (key[0] == 'R') { const float k = (float)atof(v); if (fabsf(k - s_gs_rs) < 0.01f) return; s_gs_rs = s_gs_res = k; }
-        else { if (!strcmp(s_gs_up, v)) return; snprintf(s_gs_up, sizeof s_gs_up, "%s", v); }
+        else {
+            char* dst = key[0] == 'D' ? s_gs_dlss : key[0] == 'F' ? s_gs_fsr : s_gs_up;
+            if (!strcmp(dst, v)) return;
+            snprintf(dst, 32, "%s", v);
+        }
         s_gs_res_ms = GetTickCount64(); InterlockedOr(&s_gs_pend, GS_RES);
     }
 }
@@ -336,6 +340,8 @@ static void gfxset_boot(void)
     for (int i = 0; i < 3; i++) { const char* e = getenv(keys[i]); if (e && *e) rsx_gfxset(keys[i], e, 1); }
     { const char* e = getenv("TEX_MIPS"); if (e && *e == '0') s_samp_maxlod = 0.0f; }
     { const char* e = getenv("UPSCALER"); snprintf(s_gs_up, sizeof s_gs_up, "%s", e ? e : ""); }
+    { const char* e = getenv("DLSS_UP");  snprintf(s_gs_dlss, sizeof s_gs_dlss, "%s", e ? e : ""); }
+    { const char* e = getenv("FSR_UP");   snprintf(s_gs_fsr, sizeof s_gs_fsr, "%s", e ? e : ""); }
     s_gs_rs = s_gs_res = s_out_scale > 1.0f ? s_out_scale : s_res_scale;
     s_gs_lit0 = shadow_lit_on();
     if (!shadows_on()) s_shadow_lit_v = 1;   /* no shadow maps = everything lit, not the leftover of another texture */
