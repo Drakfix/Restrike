@@ -353,6 +353,19 @@
       "defaults": { "AMBIENT_OCC": "off" }
     },
     {
+      "id": "bounce_light",
+      "label": "Bounced Light",
+      "group": "Graphics",
+      "help": "Lit things and signs cast their colour on what is near them. Looks best with Ambient Occlusion. Costs graphics card time.",
+      "choices": [
+        { "label": "Off (original)", "set": { "BOUNCE_LIGHT": "off" } },
+        { "label": "Low", "set": { "BOUNCE_LIGHT": "low" } },
+        { "label": "Medium", "set": { "BOUNCE_LIGHT": "medium" } },
+        { "label": "High", "set": { "BOUNCE_LIGHT": "high" } }
+      ],
+      "defaults": { "BOUNCE_LIGHT": "off" }
+    },
+    {
       "id": "dist_blur",
       "label": "Distance Blur",
       "group": "Graphics",

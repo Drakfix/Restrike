@@ -373,6 +373,14 @@ const QUALITY: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "BOUNCE_LIGHT",
+        label: "Bounced Light",
+        hint: "Lit things and signs cast their colour on what is near them. Looks best with Ambient Occlusion. Costs graphics card time.",
+        vals: &["off", "low", "medium", "high"],
+        names: &["Off (original)", "Low", "Medium", "High"],
+        fallback: 0,
+    },
+    Row {
         key: "DIST_BLUR",
         label: "Distance Blur",
         hint: "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too.",
@@ -766,6 +774,7 @@ const INI_ORDER: &[&str] = &[
     "SHADOW_RES",
     "SHADOW_DIST",
     "AMBIENT_OCC",
+    "BOUNCE_LIGHT",
     "DIST_BLUR",
     "TEX_ANISO",
     "TEX_MIPS",

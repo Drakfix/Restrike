@@ -12,7 +12,7 @@
  *                               coarser by the same factor: made for SHADOW_RES 2048 and up.
  *   SHADOW_RES=1024|2048|4096   size of the shadow maps (the game: 1024)
  *   BACK_BUFFERS=3|2            picture buffers: 2 = the GPU waits for the screen, a frame longer than one refresh costs two
- *   AA_MODE, AMBIENT_OCC, SHADOWS, TEX_ANISO, TEX_MIPS, RES_SCALE, UPSCALER   as at start-up, now also live
+ *   AA_MODE, AMBIENT_OCC, BOUNCE_LIGHT, SHADOWS, TEX_ANISO, TEX_MIPS, RES_SCALE, UPSCALER   as at start-up, now also live
  *
  * RES_SCALE / UPSCALER stay start-up settings while FSR frame generation runs (its swap chain is AMD's). */
 
@@ -321,6 +321,7 @@ void rsx_gfxset(const char* key, const char* v, int boot)
     else if (boot) return;
     else if (!strcmp(key, "AA_MODE")) s_aa_pick = smaa_parse(v);   /* rsx_smaa.h asks for it every frame */
     else if (!strcmp(key, "AMBIENT_OCC")) s_ao_pick = ao_parse(v);   /* rsx_ao.h, the same */
+    else if (!strcmp(key, "BOUNCE_LIGHT")) s_gi_pick = ao_parse(v);
     else if (!strcmp(key, "SHADOWS")) { const int on = atoi(v) != 0; if (on != shadows_on() || (s_gs_pend & GS_SHADOW)) { s_gs_shadows = on; InterlockedOr(&s_gs_pend, GS_SHADOW); } }
     else if (!strcmp(key, "BACK_BUFFERS")) { if (rsx_gfxset_fixed()) return; s_gs_nbuf = atoi(v) == 2 ? 2u : 3u; InterlockedOr(&s_gs_pend, GS_BUFS); }
     else if (!strcmp(key, "TEX_ANISO")) { int a = atoi(v); if (a > 16) a = 16; if (a != s_samp_fa && s_samp_fa != -2) { s_samp_fa = a; InterlockedOr(&s_gs_pend, GS_SAMP); } }

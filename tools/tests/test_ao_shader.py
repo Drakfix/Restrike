@@ -1,4 +1,4 @@
-"""The ambient occlusion shader (rsx_ao.h) compiles: the game only does it when a player turns the setting on."""
+"""The shaders of ambient occlusion and bounced light (rsx_ao.h) compile: the game only does it when a player turns the setting on."""
 import ctypes
 import re
 import sys
@@ -20,7 +20,7 @@ class AoShader(unittest.TestCase):
     def test_compiles(self):
         compiler = ctypes.WinDLL("d3dcompiler_47.dll")
         source = shader_source()
-        for entry in (b"ao_cs", b"apply_cs"):
+        for entry in (b"ao_cs", b"apply_cs", b"pre_cs", b"gi_cs", b"blur_cs"):
             code, errors = ctypes.c_void_p(), ctypes.c_void_p()
             result = compiler.D3DCompile(source, ctypes.c_size_t(len(source)), b"ao", None, None, entry, b"cs_5_0",
                                          1 << 15, 0, ctypes.byref(code), ctypes.byref(errors))
