@@ -60,7 +60,7 @@ text main_world2.h | rd32(R - 0x7F70) + 4) | rd32(R - 0x7F94) + 4)
 text main_world2.h | rd32(R - 0x7E60) | rd32(R - 0x7E5C)
 text main_world2.h | rdf(R - 0x7F24) | rdf(R - 0x7F48)
 # 002B3418 is built differently in this version: the game keeps its own
-text main_native.cpp | func_002B3418, n_2B3418 | func_002B3418, func_002B3418
+text main_native.cpp | func_002B3418, n_2B3418 | func_002B3F70, func_002B3F70
 
 # ---- data, object ids and addresses inside functions ----
 addr 00018859 00018862  # ui_select_toplevel
