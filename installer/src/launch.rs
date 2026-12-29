@@ -347,14 +347,6 @@ const FSR_ROW: Row = Row {
     names: &["Off", "Native AA", "Quality", "Balanced", "Performance"],
     fallback: 0,
 };
-const FRAME_GEN: Row = Row {
-    key: "FSR_FG",
-    label: "Frame Generation",
-    hint: "Shows extra frames in between (AMD FSR). Best from a steady 60 FPS.",
-    vals: &["0", "1"],
-    names: &["Off", "On (FSR)"],
-    fallback: 0,
-};
 
 const QUALITY: &[Row] = &[
     Row {
@@ -791,7 +783,6 @@ const INI_ORDER: &[&str] = &[
     "AA_MODE",
     "DLSS_UP",
     "FSR_UP",
-    "FSR_FG",
     "PRESENT_VSYNC",
     "BACK_BUFFERS",
     "UI_FPS_CAP",
@@ -994,7 +985,6 @@ fn groups(features: Option<Features>) -> Vec<(&'static str, Vec<&'static Row>)> 
         }
         if f.fsr {
             video.push(&FSR_ROW);
-            video.push(&FRAME_GEN);
         }
     }
     video.extend(sync.iter());
@@ -1347,7 +1337,6 @@ mod tests {
             .chain(GAME)
             .collect();
         rows.extend(upscalers);
-        rows.push(&FRAME_GEN);
         for r in &rows {
             assert!(menu.contains(&format!("{{ \"{}\"", r.key)), "{}", r.key);
             assert_eq!(r.vals.len(), r.names.len(), "{}", r.key);

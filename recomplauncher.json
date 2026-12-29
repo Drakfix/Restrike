@@ -155,17 +155,6 @@
       "defaults": { "FSR_UP": "off" }
     },
     {
-      "id": "fsr_fg",
-      "label": "Frame Generation",
-      "group": "Video",
-      "help": "Shows extra frames in between. Needs AMD FSR, ticked in the setup. Best from a steady 60 FPS.",
-      "choices": [
-        { "label": "Off", "set": { "FSR_FG": "0" } },
-        { "label": "On (FSR)", "set": { "FSR_FG": "1" } }
-      ],
-      "defaults": { "FSR_FG": "0" }
-    },
-    {
       "id": "present_vsync",
       "label": "V-Sync",
       "group": "Video",

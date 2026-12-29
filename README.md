@@ -336,14 +336,14 @@ Good to know:
 
 ## DLSS and FSR (optional)
 
-The game can use NVIDIA DLSS / DLAA or AMD FSR 3 for a better picture, and AMD FSR frame generation. FSR 1.0 is built in.
+The game can use NVIDIA DLSS / DLAA or AMD FSR 3 for a better picture. FSR 1.0 is built in.
 The others belong to NVIDIA and AMD, so they are not part of the download. The launcher gets them for you:
 
 1. Open **Settings** > **Video** and press **Add** next to **NVIDIA DLSS** or **AMD FSR 3**.
 2. Accept the license. The launcher downloads only the files the game needs (60 or 84 MB) straight from NVIDIA's or AMD's own
    GitHub page, checks them, and rebuilds the part of the game that uses them. That takes a few minutes.
-3. Choose what you want under **Upscaling**, there or in the game's own menu (pause, **Settings**, **Video**). Upscaling
-   changes right away. **Frame Generation** applies after a restart, and while it is on, so do resolution and upscaling.
+3. Choose what you want under **Upscaling**, there or in the game's own menu (pause, **Settings**, **Video**). It
+   changes right away.
 
 You can also tick them in Setup, so they are there from the start (in RecompLauncher, only there). **Remove** in the same place takes them out again. Updates
 keep them.

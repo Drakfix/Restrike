@@ -663,9 +663,6 @@ static MItem s_mi[] = {
     { "FSR_UP",          "AMD FSR 3 / 4",      0, 5, { "off", "native", "quality", "balanced", "performance" },
                                                      { "Off", "Native AA", "Quality", "Balanced", "Performance" } },
 #endif
-#ifdef PS3RECOMP_FFX_FG   /* not in a normal build: PS3RECOMP_FSR_FG in CMakeLists.txt */
-    { "FSR_FG",          "Frame Generation",   1, 2, { "0", "1" }, { "Off", "On (FSR)" } },
-#endif
     { "PRESENT_VSYNC",   "VSync",              0, 2, { "0", "1" }, { "Off", "On" } },
     { "BACK_BUFFERS",    "Buffering",          0, 2, { "3", "2" }, { "Triple", "Double" } },
     { "UI_FPS_CAP",      "Frame Rate Limit",   0, 16, { "0", "240", "200", "180", "165", "144", "120", "100", "90", "82", "72", "60", "50", "45", "40", "30" },
@@ -775,7 +772,7 @@ int rsx_reflex_available(void); extern volatile int g_set_reflex;
 static int mi_tab(int i)
 {
     const char* k = s_mi[i].key;
-    static const char* const video[] = { "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "FSR_FG", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "LOW_LATENCY", "MEM_FULL" };
+    static const char* const video[] = { "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "LOW_LATENCY", "MEM_FULL" };
     if (i >= MOD_0) return *k ? TAB_MODS : -1;
     if (!strncmp(k, "PAD_", 4) || !strcmp(k, "KBM_GLYPHS")) return TAB_CONTROLS;
     if (!strncmp(k, "COLOR_", 6)) return TAB_VIDEO;
@@ -801,7 +798,6 @@ static const char* mi_help(int i)
         { "UI_FPS_CAP",      "Highest frame rate. A limit saves power and heat." },
         { "LOW_LATENCY",     "Starts each frame as late as possible, so the picture follows the controller sooner. Helps most without a frame rate limit when the GPU is the bottleneck." },
         { "MEM_FULL",        "As Needed takes memory when a scene needs it; the first time in a heavy place that can stutter for a moment. Reserved takes enough for the heaviest places at once and keeps it." },
-        { "FSR_FG",          "AMD frame generation: one made-up frame between two real ones." },
         { "COLOR_BRIGHT",    "Makes midtones brighter or darker while keeping black and white in place." },
         { "COLOR_CONTRAST",  "Strengthens or softens the difference between dark and bright areas." },
         { "COLOR_SAT",       "Makes colours stronger or more muted." },

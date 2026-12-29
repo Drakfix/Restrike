@@ -589,7 +589,6 @@ fn setting(m: &Manifest, group: &str, r: &Row) -> String {
     let help = match r.key {
         "DLSS_UP" => "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR while using DLSS.",
         "FSR_UP" => "Uses FSR 4 on supported AMD GPUs (RX 6000/7000/9000, Ryzen Z2) and FSR 3.1 on other GPUs, if AMD FSR was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
-        "FSR_FG" => "Shows extra frames in between. Needs AMD FSR, ticked in the setup. Best from a steady 60 FPS.",
         _ => r.hint,
     };
     let choices: Vec<String> = (0..r.vals.len())
