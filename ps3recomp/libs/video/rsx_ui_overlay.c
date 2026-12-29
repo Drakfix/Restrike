@@ -703,7 +703,7 @@ extern volatile int g_ui_color_bright, g_ui_color_contrast, g_ui_color_sat;
 static MItem s_mi[] = {
     { "FULLSCREEN",      "Display Mode",       0, 2, { "0", "1" }, { "Windowed", "Fullscreen" } },
     { "RES_SCALE",       "Resolution",         0, 5, { "1", "1.5", "2", "2.5", "3" }, { "720p", "1080p", "1440p", "1800p", "2160p (4K)" } },
-    { "ASPECT_RATIO",    "Aspect Ratio",       1, 7, { "5:4", "4:3", "3:2", "16:10", "16:9", "21:9", "32:9" }, { "5:4", "4:3", "3:2", "16:10", "16:9 (original)", "21:9", "32:9" } },
+    { "ASPECT_RATIO",    "Aspect Ratio (experimental)",       1, 7, { "5:4", "4:3", "3:2", "16:10", "16:9", "21:9", "32:9" }, { "5:4", "4:3", "3:2", "16:10", "16:9 (original)", "21:9", "32:9" } },
     { "UW_HUD",          "HUD Position",       0, 3, { "1", "2", "0" }, { "Centered", "Screen Edges", "Stretched" } },
     /* Anti-aliasing (FXAA / SMAA, built in) + separate NVIDIA DLSS and AMD FSR 3 rows (when built with those SDKs). */
     { "AA_MODE",         "Anti-Aliasing",      0, 5, { "off", "fxaa", "smaa_medium", "smaa_high", "smaa_ultra" },
@@ -868,7 +868,7 @@ static const char* mi_help(int i)
         { "PAD_MOUSE_SPEED", "Mouse sensitivity while you look around." },
         { "PAD_RUN_DEFAULT", "What Cole does while you hold a direction key without Shift." },
         { "RES_SCALE",       "Output size of the picture. Costs GPU time only." },
-        { "ASPECT_RATIO",    "The shape of your screen. Wider shows more at the sides, 16:10 and higher more above and below. Costs graphics card time." },
+        { "ASPECT_RATIO",    "Some scenes may look wrong. Wider shows more at the sides, higher more above and below." },
         { "UW_HUD",          "Where health, map and texts go when Aspect Ratio is not 16:9." },
         { "AA_MODE",         "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting." },
         { "DLSS_UP",         "DLAA or upscaling for NVIDIA RTX cards. Locks Anti-Aliasing and FSR while active." },

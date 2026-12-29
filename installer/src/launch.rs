@@ -259,8 +259,8 @@ const DISPLAY: &[Row] = &[
     },
     Row {
         key: "ASPECT_RATIO",
-        label: "Aspect Ratio",
-        hint: "The shape of your screen. Wider shows more at the sides, 16:10 and higher more above and below.",
+        label: "Aspect Ratio (experimental)",
+        hint: "Not played through on real screens of these shapes yet. Wider shows more at the sides, higher more above and below.",
         vals: &["5:4", "4:3", "3:2", "16:10", "16:9", "21:9", "32:9"],
         names: &["5:4", "4:3", "3:2", "16:10", "16:9 (original)", "21:9", "32:9"],
         fallback: 4,

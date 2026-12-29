@@ -156,9 +156,9 @@
     },
     {
       "id": "aspect_ratio",
-      "label": "Aspect Ratio",
+      "label": "Aspect Ratio (experimental)",
       "group": "Display",
-      "help": "The shape of your screen. Wider shows more at the sides, 16:10 and higher more above and below.",
+      "help": "Not played through on real screens of these shapes yet. Wider shows more at the sides, higher more above and below.",
       "choices": [
         { "label": "5:4", "set": { "ASPECT_RATIO": "5:4" } },
         { "label": "4:3", "set": { "ASPECT_RATIO": "4:3" } },

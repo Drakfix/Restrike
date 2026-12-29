@@ -2,7 +2,9 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Next version
+## 1.5.0
+
+A new save and load screen, no more stretched picture, and experimental support for ultrawide and other screen shapes.
 
 - **New save and load screen** in the look of the other menus: your saves on the left, everything about the chosen one on the
   right, with reputation, completion, powers, districts, dead drops, blast shards and stunts at a glance. Blue for a good Cole,
@@ -11,11 +13,18 @@ The section of a version becomes the text of its GitHub release, which the launc
 - Korean and Chinese keep the save page inside the game's own menu.
 - **No more stretched picture.** On screens that are not 16:9 (ultrawide, 16:10, 5:4) the picture keeps its shape, with black
   bars around it.
-- **Aspect Ratio** (Settings > Display): 5:4, 4:3, 3:2, 16:10, 16:9, 21:9 or 32:9, so the game fills your screen without black
-  bars. Wider pictures show more of the city at the sides, higher ones more above and below. It takes effect at the next
-  start and costs graphics card time.
-- **HUD Position:** health, map and texts in the middle, at the edges of the screen, or stretched.
 - **Gigawatt Blades:** if you own this DLC, add your file on the launcher's Mods & DLC page, or drop it onto the window.
+
+EXPERIMENTAL, off at first:
+
+- **Aspect Ratio** (Settings > Display): 5:4, 4:3, 3:2, 16:10, 21:9 or 32:9, so the game fills your screen without black bars.
+  Wider pictures show more of the city at the sides, higher ones more above and below. It takes effect at the next start and
+  costs graphics card time.
+- **HUD Position:** health, map and texts in the middle, at the edges of the screen, or stretched.
+
+**Please note:** these shapes were only tried on a 16:9 monitor, in parts of the game. Nobody has played the whole game with them
+on a real ultrawide or 16:10 screen yet, so some scenes may look wrong. If you find one, please open an issue with a picture and
+your screen's resolution. Setting Aspect Ratio back to 16:9 gives you the normal picture with black bars.
 
 The placing of the HUD on wide screens is boingusoalgo's work, from
 [their fork](https://github.com/boingusoalgo/inFAMOUSreborn-oalgo).

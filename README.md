@@ -96,7 +96,7 @@ The slowest 1% was at 89 fps. The sewers were not part of this measurement. For 
 
 ### Planned
 
-- SMAA anti-aliasing and an experimental ultrawide mode, both from our earlier version.
+- Trying the experimental aspect ratios (5:4 to 32:9, Settings > Display) on real screens through the whole game.
 - Later: Linux and Android. This has not been started.
 
 ## What comes from Tuned
