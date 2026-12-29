@@ -6,7 +6,7 @@
 #define ART_LEV 5
 #define ART_U   2.0f
 enum { ART_TEXT, ART_BOLD };   /* the two weights */
-enum { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS, ART_PANEL, ART_NOTE, ART_SEL, ART_TAB, ART_ON, ART_LOGO, ART_KEY, ART_SPR };   /* order of pack.py */
+enum { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS, ART_PANEL, ART_NOTE, ART_SEL, ART_TAB, ART_ON, ART_LOGO, ART_KEY, ART_BTN, ART_SPR = ART_BTN + 7 * 9 };   /* order of pack.py */
 typedef struct { unsigned short code, font, x, y, w, h; short xo, yo, adv; } ArtGlyph;
 static unsigned short s_art_spr[ART_SPR][4]; static ArtGlyph* s_art_gl; static int s_art_ngl; static short s_art_at[2][0x180];
 static unsigned s_art_w, s_art_h, s_art_em; static unsigned char* s_art_px;   /* all levels, one after the other */
@@ -88,6 +88,8 @@ static void art_upload(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_C
     s_art_state = 3; fprintf(stderr, "[uiart] menu pictures ready (%ux%u)%c", s_art_w, s_art_h, 10);
 }
 static int art_ok(void) { return s_art_state == 3; }
+/* the buttons of the seven controllers, in the order of pack.py; by their place on the pad: BT_TOP is Triangle or Y (X on a Switch pad) */
+enum { BT_TOP, BT_RIGHT, BT_BOTTOM, BT_LEFT, BT_L1, BT_R1, BT_SELECT, BT_UPDOWN, BT_LEFTRIGHT };
 
 /* a picture, or the part of it from x fx0 to fx1 (0..1) */
 static void art_part(int i, float fx0, float fx1, float x0, float y0, float x1, float y1, float a)
@@ -154,4 +156,27 @@ static float art_key(const char* k, float x, float y, float sz, float minw, floa
     else { rgba(c, 0.93f, 0.92f, 0.90f, a); rect(x, y - h, x + w, y + h, c, c, 0); }
     rgba(c, 0.04f, 0.04f, 0.05f, a); art_text(ART_BOLD, k, x + (w - art_width(ART_BOLD, k, sz)) * 0.5f, y, sz, c);
     return w;
+}
+/* the pictures of the controller in use, or of the one chosen in the settings ("Controller Icons"), as rsx_padicons.h picks them */
+static int btn_set(void)
+{
+    extern volatile int g_input_pad_kind, g_ui_pad_icons; const int c = g_ui_pad_icons, k = g_input_pad_kind;
+    return c >= 2 && c <= 8 ? c - 2 : c != 1 && k >= 1 && k <= 7 ? k - 1 : 0;   /* the game's own ones are a PS3 pad's */
+}
+/* a button, its middle at y, a round one h high; returns its width. Without the pictures its name on a key cap. x < 0: only measure */
+static float btn_draw(int b, float x, float y, float h, float a)
+{
+    const int set = btn_set();
+    if (art_ok()) { const unsigned short* r = s_art_spr[ART_BTN + set * 9 + b]; const float k = h / 68.0f, w = r[2] * k, hh = r[3] * k * 0.5f; if (x >= 0) art_draw(ART_BTN + set * 9 + b, x, y - hh, x + w, y + hh, a); return w; }
+    static const char* const n[3][9] = { { "Triangle", "Circle", "Cross", "Square", "L1", "R1", "Select", "Up/Down", "Left/Right" },
+        { "Y", "B", "A", "X", "LB", "RB", "View", "Up/Down", "Left/Right" }, { "X", "A", "B", "Y", "L", "R", "Minus", "Up/Down", "Left/Right" } };
+    const char* t = n[set == 6 ? 2 : set >= 3 ? 1 : 0][b]; const float sz = h * 0.56f;
+    return x >= 0 ? art_key(t, x, y, sz, h, a) : art_width(ART_BOLD, t, sz) + sz * 0.9f;
+}
+/* a prompt outside the panels: the button, or this key when the player is on the keyboard; h high, x < 0: only measure */
+static float prompt_draw(int b, const char* key, float x, float y, float h, float a)
+{
+    if (ui_pad()) return btn_draw(b, x, y, h, a);
+    const float sz = h * 0.62f, w = art_width(ART_BOLD, key, sz) + sz * 0.9f;
+    return x >= 0 ? art_key(key, x, y, sz, h, a) : w < h ? h : w;
 }

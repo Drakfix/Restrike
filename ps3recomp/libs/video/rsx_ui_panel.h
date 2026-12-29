@@ -71,29 +71,27 @@ static void panel_head(const char* t, float y, const PList* p) { art_upper(ART_B
 /* the stroke behind the chosen row; y = its top */
 static void panel_sel(float y, float rh, int dis) { art_stroke(ART_SEL, 18.0f, y - 2.5f, 482.0f, y + rh + 2.5f, dis ? 0.35f : 1.0f); }
 static float row_sz(float rh) { return 14.8f * (0.35f + 0.65f * rh / PN_RH); }
-/* the bottom line: keys, then what they do */
-static float foot_item(float x, const char* const* key, int nk, unsigned icon, const char* text, int id)
+/* the bottom line: keys or buttons (b1 and b2, -1 = none), then what they do */
+static float foot_item(float x, const char* const* key, int nk, int b1, int b2, const char* text, int id)
 {
     const float y = 693.0f, x0 = x;
-    if (icon) x += icon_draw(icon, x, y - 9.0f, 18.0f, 1) + 4.0f;
-    for (int i = 0; i < nk; i++) x += art_key(key[i], x, y, 11.0f, 17.0f, 1) + (i + 1 < nk ? 3.0f : 5.0f);
+    if (ui_pad()) { x += btn_draw(b1, x, y, 20.0f, 1) + 3.0f; if (b2 >= 0) x += btn_draw(b2, x, y, 20.0f, 1) + 3.0f; x += 1.0f; }
+    else for (int i = 0; i < nk; i++) x += art_key(key[i], x, y, 11.0f, 17.0f, 1) + (i + 1 < nk ? 3.0f : 5.0f);
     art_text(ART_TEXT, text, x, y, 12.0f, C_VAL); x += art_width(ART_TEXT, text, 12.0f);
     if (id) { s_foot_r[id][0] = x0 - 5.0f; s_foot_r[id][1] = y - 13.0f; s_foot_r[id][2] = x + 5.0f; s_foot_r[id][3] = y + 13.0f; }
-    return x + 12.0f;
+    return x + 11.0f;
 }
 /* the keys of what the player used last: keyboard, or the buttons of their controller */
 static void panel_foot(int cheats, const char* reset)
 {
-    extern volatile int g_input_pad_kind;
-    static const char *const ud[] = { "\xE2\x86\x91", "\xE2\x86\x93" }, *const lr[] = { "\xE2\x86\x90", "\xE2\x86\x92" }, *const qe[] = { "Q", "E" }, *const lb[] = { "LB", "RB" }, *const l1[] = { "L1", "R1" }, *const sw[] = { "L", "R" };
-    static const char *const k_r[] = { "R" }, *const k_y[] = { "Y" }, *const k_x[] = { "X" }, *const k_b[] = { "B" }, *const k_a[] = { "A" }, *const k_en[] = { "Enter" }, *const k_12[] = { "F12" }, *const k_10[] = { "F10" };
-    memset(s_foot_r, 0, sizeof s_foot_r);
-    const int k = g_input_pad_kind, pad = s_in_pad, xb = k >= 4 && k <= 6, ns = k == 7, ps = pad && !xb && !ns;   /* PAD_KIND_* in pad_sdl3.h; not known: the game's own */
+    static const char *const ud[] = { "\xE2\x86\x91", "\xE2\x86\x93" }, *const lr[] = { "\xE2\x86\x90", "\xE2\x86\x92" }, *const qe[] = { "Q", "E" };
     static const char *const ud1[] = { "Up", "Down" }, *const lr1[] = { "Left", "Right" };   /* the game's font has no arrows */
-    const int ar = art_ok(); float x = foot_item(PN_X0, ar ? ud : ud1, 2, 0, "Choose", 0); x = foot_item(x, ar ? lr : lr1, 2, 0, "Change", 0);
-    if (cheats) x = foot_item(x, !pad ? k_en : xb ? k_a : k_b, ps ? 0 : 1, ps ? 0xF083u : 0, "Use", 0);
-    else x = foot_item(x, !pad ? qe : xb ? lb : ns ? sw : l1, 2, 0, "Page", 0);
-    x = foot_item(x, !pad ? k_r : xb ? k_y : k_x, ps ? 0 : 1, ps ? 0xF082u : 0, reset, PF_RESET);
-    foot_item(x, !pad ? cheats ? k_10 : k_12 : xb ? k_b : k_a, ps ? 0 : 1, ps ? 0xF080u : 0, "Close", PF_CLOSE);
+    static const char *const k_r[] = { "R" }, *const k_en[] = { "Enter" }, *const k_12[] = { "F12" }, *const k_10[] = { "F10" };
+    memset(s_foot_r, 0, sizeof s_foot_r);
+    const int ar = art_ok();
+    float x = foot_item(PN_X0, ar ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0); x = foot_item(x, ar ? lr : lr1, 2, BT_LEFTRIGHT, -1, "Change", 0);
+    x = cheats ? foot_item(x, k_en, 1, BT_BOTTOM, -1, "Use", 0) : foot_item(x, qe, 2, BT_L1, BT_R1, "Page", 0);
+    x = foot_item(x, k_r, 1, BT_TOP, -1, reset, PF_RESET);
+    foot_item(x, cheats ? k_10 : k_12, 1, BT_RIGHT, -1, "Close", PF_CLOSE);
 }
 static int foot_hit(float x, float y) { for (int i = 1; i < PF_N; i++) if (s_foot_r[i][2] > s_foot_r[i][0] && x >= s_foot_r[i][0] && x <= s_foot_r[i][2] && y >= s_foot_r[i][1] && y <= s_foot_r[i][3]) return i; return 0; }

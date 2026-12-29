@@ -244,6 +244,25 @@ int uiov_pad_gate(void)
 enum { IN_OK = 1, IN_BACK = 2, IN_LEFT = 4, IN_RIGHT = 8, IN_TAB = 16, IN_UP = 32, IN_DOWN = 64, IN_SELECT = 128,
        IN_TABL = 256, IN_TABR = 512, IN_RESET = 1024 };   /* local: settings tabs, L1 / R1, Q / E */
 static int s_in_pad = 0;   /* the last input came from a controller */
+/* the same for every prompt here: what the game's own prompts go by (cellPad.c), and the keys only the menus read */
+static int ui_pad(void)
+{
+    extern volatile int g_input_kbm; static int last = -1; const int k = g_input_kbm;
+    if (k != last) { last = k; if (k >= 0) s_in_pad = k == 0; }
+    return s_in_pad;
+}
+/* controller shortcuts of this frame (pad_chord.h): settings, cheats, frame rate, View alone */
+enum { CH_MENU = 1, CH_CHEATS = 2, CH_FPS = 4, CH_TAP = 8 };
+static unsigned s_chord;
+static void chord_take(void)
+{
+    extern volatile long g_pad_chord; extern volatile int g_uiov_show_fps;
+    s_chord = g_pad_chord ? (unsigned)InterlockedExchange(&g_pad_chord, 0) : 0u;
+    if (!s_chord) return;
+    s_in_pad = 1;
+    if (s_chord & CH_FPS) g_uiov_show_fps = (g_uiov_show_fps + 1) % 3;
+    fprintf(stderr, "[pad] shortcut%s%s%s%s%c", s_chord & CH_MENU ? " settings" : "", s_chord & CH_CHEATS ? " cheats" : "", s_chord & CH_FPS ? " frame rate" : "", s_chord & CH_TAP ? " (View alone)" : "", 10);
+}
 static unsigned read_input(HWND hwnd)
 {
     unsigned b = 0;
@@ -287,7 +306,9 @@ static unsigned read_input(HWND hwnd)
         }
     }
 #endif
-    if (b) s_in_pad = 1;
+    { const unsigned f = IN_OK | IN_BACK | IN_RESET; static unsigned hide;   /* View is held: these are for a shortcut, until they are let go */
+      hide = (b & IN_SELECT) ? f : hide & b; b &= ~hide; }
+    ui_pad(); if (b) s_in_pad = 1;
     const unsigned pad = b; b = 0;
     if (hwnd && GetForegroundWindow() == hwnd) {
         #define K(vk) (GetAsyncKeyState(vk) & 0x8000)
@@ -465,17 +486,17 @@ static int build_dialog(const char* msg, int kind, int sel, float alpha, float g
     const float isz = 30.0f, gap = 60.0f, lsz = 26.0f;
     int nb = kind == 2 ? 2 : 1;
     const char* lab[2] = { kind == 2 ? "Yes" : "OK", "No" };
-    unsigned ico[2] = { 0xF083u, 0xF080u };            /* cross, circle */
-    float bw[2], tot = 0;
-    for (int i = 0; i < nb; i++) { bw[i] = isz + 10.0f + text_width(lab[i], (int)strlen(lab[i]), lsz); tot += bw[i]; }
+    static const char* const key[2] = { "Enter", "Esc" }; const int bt[2] = { BT_BOTTOM, BT_RIGHT };
+    float bw[2], pw[2], tot = 0;
+    for (int i = 0; i < nb; i++) { pw[i] = prompt_draw(bt[i], key[i], -1, 0, isz, 0); bw[i] = pw[i] + 10.0f + text_width(lab[i], (int)strlen(lab[i]), lsz); tot += bw[i]; }
     tot += gap * (nb - 1);
     float x = cx - tot * 0.5f, by = y1 - 62.0f;
     for (int i = 0; i < nb; i++) {
         int on = (i == sel);
         if (on && nb > 1) { rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.9f * alpha); rect(x - 14, by + isz + 8, x + bw[i] + 14, by + isz + 10, c0, c0, 0); }
-        icon_draw(ico[i], x, by, isz, alpha);
+        prompt_draw(bt[i], key[i], x, by + isz * 0.5f, isz, alpha);
         float col[4]; if (on || nb == 1) rgba(col, 1, 1, 1, alpha); else rgba(col, 0.62f, 0.62f, 0.62f, alpha);
-        text_draw(lab[i], (int)strlen(lab[i]), x + isz + 10.0f, by + isz * 0.5f - lsz * 0.5f - lsz * 0.12f, lsz, col);
+        text_draw(lab[i], (int)strlen(lab[i]), x + pw[i] + 10.0f, by + isz * 0.5f - lsz * 0.5f - lsz * 0.12f, lsz, col);
         if (br) { br[i].x0 = x - 14; br[i].y0 = by - 6; br[i].x1 = x + bw[i] + 14; br[i].y1 = by + isz + 12; }
         x += bw[i] + gap;
     }
@@ -658,6 +679,13 @@ extern volatile int g_ui_autosaves;
 volatile int g_ui_test_keys = -1;
 /* the keys F12, F10 and F1 shown for a moment when the game starts (-1 = not set here, then START_HINT, on when that is missing too) */
 volatile int g_ui_start_hint = -1;
+/* the cheats menu (-1 = not set here, then CHEATS, off when that is missing too) */
+static volatile int s_ui_cheats = -1;
+static int cheats_on(void)
+{
+    static int env = -1; if (env < 0) { const char* e = getenv("CHEATS"); env = e && *e == '1'; }
+    return g_uiov_trainer && (s_ui_cheats >= 0 ? s_ui_cheats : env);
+}
 int ps3_test_keys(void)
 {
     static int env = -1; if (env < 0) { const char* e = getenv("TEST_KEYS"); env = e && *e == '1'; }
@@ -739,6 +767,7 @@ static MItem s_mi[] = {
     { "AUTOSAVES",       "Autosaves Kept",     0, 5, { "10", "0", "5", "25", "50" }, { "10", "Newest Only", "5", "25", "50" } },
     { "AUDIO_VOLUME",    "Master Volume",      0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                       { "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" } },
+    { "CHEATS",          "Cheats",             0, 2, { "0", "1" }, { "Off", "On" } },   /* cheats_on */
     { "START_HINT",      "Key Hints at Start", 0, 2, { "1", "0" }, { "On", "Off" } },   /* hint_tick */
     { "TEST_KEYS",       "Test Keys (F2 to F9)", 0, 2, { "0", "1" }, { "Off", "On" } },
     /* v243K (from PR #25): game language (dialogue, subtitles, HUD); cellSysutil.c + infamous_lang.h read PS3_LANG */
@@ -775,7 +804,7 @@ static const char* const s_page[TAB_N][24] = {
       "#Textures", "TEX_ANISO", "TEX_MIPS", "DIST_BLUR" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
       "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
-    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "ROLL_SMOOTH",
+    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "ROLL_SMOOTH", "CHEATS",
       "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
     { "#Picture mods" },
 };
@@ -825,7 +854,8 @@ static const char* mi_help(int i)
         { "PS3_LANG",        "Speech, subtitles and menus. Changes the next time you start the game." },
         { "SKIP_INTRO",      "Goes straight to the title screen, from the next start on." },
         { "ROLL_SMOOTH",     "Smoothed: Cole no longer snaps upright at the end of a roll." },
-        { "START_HINT",      "Shows the keys for the menus for a few seconds when you start playing." },
+        { "CHEATS",          "Adds the cheats menu: F10, or View + X on a controller (Select + Square). Off also ends the cheats that are on." },
+        { "START_HINT",      "Shows the keys or buttons for the menus for a few seconds when you start playing." },
         { "PAD_DZ_RIGHT",    "How far the camera stick has to move before it does something." },
         { "PAD_DZ_LEFT",     "How far the move stick has to move before it does something." },
         { "PAD_PORT_DZ",     "A second dead zone on top, for sticks that drift." },
@@ -975,6 +1005,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "ANIM_LOD")) g_set_anim_lod = atoi(v);
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
     else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
+    else if (!strcmp(m->key, "CHEATS")) { const int on = atoi(v), was = cheats_on(); s_ui_cheats = on; if (was && !on && g_uiov_trainer->reset) g_uiov_trainer->reset(); }
     else if (!strcmp(m->key, "START_HINT")) g_ui_start_hint = atoi(v);
     else if (!strcmp(m->key, "TEST_KEYS")) g_ui_test_keys = atoi(v);
     else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
@@ -1106,7 +1137,8 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     }
     const int paused = g_uiov_paused_fn ? g_uiov_paused_fn() : 0;
     if (!s_menu_open) {
-        int open = f10 && !f10_was && !s_tr_open;
+        if (f10 && !f10_was) s_in_pad = 0;
+        int open = ((f10 && !f10_was) || (s_chord & CH_MENU)) && !s_tr_open;
         /* v195: the pause menu's own "Settings" / "Quit Game" entries (native, stubs.cpp) ask for us */
         const int req = g_uiov_request;
         if (req) { g_uiov_request = 0; if (!D.active) open = req; }
@@ -1133,7 +1165,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         } else sel_was = 0;
         f10_was = f10;
         if (open && !D.active) {
-            menu_open();
+            menu_open(); s_chord = 0;   /* this shortcut is used up, below it would close the menu again */
             if (open == 2) { s_menu_quitonly = 1; s_menu_confirm = 1; s_menu_csel = 1; }
         }
         else return s_hint_on || s_wm_on;
@@ -1142,7 +1174,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     unsigned in = read_input(hwnd);
     if (s_menu_prev == 0xFFFFFFFFu) s_menu_prev = in;   /* keys held at open are ignored */
     unsigned dn = in & ~s_menu_prev; s_menu_prev = in;
-    if (f10 && !f10_was) { f10_was = f10; menu_close(); return 0; }
+    if ((f10 && !f10_was) || (s_chord & (CH_MENU | CH_TAP))) { f10_was = f10; menu_close(); return 0; }
     f10_was = f10;
     if (now - s_menu_t_open < 150) dn = 0;
     if (s_menu_confirm) {
@@ -1192,7 +1224,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
             if (s_menu_sel == MR_QUIT) { s_menu_confirm = 1; s_menu_csel = 1; }
         }
         if (dn & IN_RESET) menu_ask_reset(hwnd);
-        if (dn & (IN_BACK | IN_SELECT)) { menu_close(); return 0; }
+        if (dn & IN_BACK) { menu_close(); return 0; }
     }
     /* mouse: hover selects, left click = next value / activate, right click = previous value */
     { float vx, vy; static POINT s_last;
@@ -1364,16 +1396,21 @@ static int hint_tick(void)
 static void hint_build(void)
 {
     if (s_hint_a <= 0.0f) return;
-    static const char* const k[3][2] = { { "F12", "Settings, mods" }, { "F10", "Cheats" }, { "F1", "Frame rate" } };
+    static const char* const k[3][2] = { { "F12", "Settings, mods" }, { "F10", "Cheats" }, { "F1", "Frame rate" } }; static const int kb[3] = { BT_TOP, BT_LEFT, BT_RIGHT };
     const float a = s_hint_a, x = s_vw - 166.0f; float c[4], y = 58.0f;
     s_dx = (1.0f - a) * 26.0f;
     if (art_ok()) { const unsigned short* n = s_art_spr[ART_NOTE], *l = s_art_spr[ART_LOGO];
         art_draw(ART_NOTE, s_vw - 268.0f, -14.0f, s_vw + 92.0f, -14.0f + 360.0f * n[3] / n[2], a * 0.92f); art_draw(ART_LOGO, x, 14.0f, x + 20.0f * l[2] / l[3], 34.0f, a); }
     else { rgba(c, 0, 0, 0, 0.70f * a); rect(x - 14.0f, 0, s_vw, 122.0f, c, c, 0); rgba(c, 0.93f, 0.92f, 0.90f, a); text_draw("RESTRIKE", 8, x, 12.0f, 20.0f, c); }
-    const int cheats = g_uiov_trainer != NULL;
+    const int cheats = cheats_on();
     for (int i = 0; i < 3; i++) {
         if (i == 1 && !cheats) continue;
-        art_key(k[i][0], x, y, 11.0f, 32.0f, a); rgba(c, C_BONE[0], C_BONE[1], C_BONE[2], a); art_text(ART_TEXT, k[i][1], x + 40.0f, y, 12.5f, c); y += 23.0f;
+        rgba(c, C_BONE[0], C_BONE[1], C_BONE[2], a);
+        if (ui_pad()) {   /* hold the first (some are small, with their name above), press the second: pad_chord.h */
+            float bx = x; bx += btn_draw(BT_SELECT, bx, y, btn_set() < 4 ? 27.0f : 20.0f, a) + 3.0f; art_text(ART_BOLD, "+", bx, y, 12.0f, c); bx += art_width(ART_BOLD, "+", 12.0f) + 3.0f;
+            bx += btn_draw(kb[i], bx, y, 20.0f, a) + 7.0f; art_text(ART_TEXT, k[i][1], bx, y, 12.5f, c);
+        } else { art_key(k[i][0], x, y, 11.0f, 32.0f, a); art_text(ART_TEXT, k[i][1], x + 40.0f, y, 12.5f, c); }
+        y += 23.0f;
     }
     s_dx = 0.0f;
 }
@@ -1422,12 +1459,13 @@ static int tr_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     if (!t) { s_tr_hud_on = 0; if (s_tr_open) tr_close(); return 0; }
     const int fg = hwnd && GetForegroundWindow() == hwnd;
     const int f10 = fg && (GetAsyncKeyState(VK_F10) & 0x8000);
-    const int press = f10 && !f10_was;
+    if (f10 && !f10_was) s_in_pad = 0;
+    const int press = cheats_on() && ((f10 && !f10_was) || (s_chord & CH_CHEATS));
     f10_was = f10;
     if (!s_tr_open) {
         if (press && !D.active && !s_menu_open && !s_sv_open) tr_open();
         else { s_tr_hud_on = t->hud ? t->hud(s_tr_hud, sizeof s_tr_hud) : 0; return s_tr_hud_on; }
-    } else if (press) { tr_close(); return 0; }
+    } else if (press || !cheats_on() || (s_chord & CH_TAP)) { tr_close(); return 0; }
     s_tr_hud_on = 0;
     int n = t->count ? t->count() : 0; if (n > TR_MAX_ROWS) n = TR_MAX_ROWS;
     if (s_tr_sel < 0 || s_tr_sel >= n || !tr_selectable(t, s_tr_sel)) { s_tr_sel = -1; tr_move(t, n, +1); }
@@ -1454,7 +1492,7 @@ static int tr_tick(HWND hwnd, unsigned bbw, unsigned bbh)
             } else if (r.kind == UIOV_TR_ACTION && (dn & IN_OK)) t->change(s_tr_sel, 0);
         }
     }
-    if (dn & (IN_BACK | IN_SELECT)) { tr_close(); return 0; }
+    if (dn & IN_BACK) { tr_close(); return 0; }
     /* mouse: hover selects, left click = next value / run, right click = previous value */
     { float vx, vy; static POINT s_last;
       const int lb = fg && (GetAsyncKeyState(VK_LBUTTON) & 0x8000), rb = fg && (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
@@ -1841,11 +1879,21 @@ static void build_saves(void)
     }
 
     if (!confirm) {
-        const char* foot = is_save
-            ? "Up/Down select    Enter / Cross save    Esc / Circle cancel"
-            : "Up/Down select    L1/R1 or Wheel page    Enter / Cross load    Esc / Circle cancel";
-        text_draw(foot, (int)strlen(foot), cx - text_width(foot, (int)strlen(foot), 18.0f) * 0.5f,
-                  bot - 30.0f, 18.0f, gr);
+        /* measured first, then drawn in the middle; the pages have their own buttons only on a controller */
+        static const struct { int b1, b2; const char *key, *text; } ft[4] = { { BT_UPDOWN, -1, "Up/Down", "select" }, { BT_L1, BT_R1, "Wheel", "page" }, { BT_BOTTOM, -1, "Enter", "" }, { BT_RIGHT, -1, "Esc", "cancel" } };
+        const int pad = ui_pad(); float x = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            float at = 0;
+            for (int i = 0; i < 4; i++) {
+                if (i == 1 && is_save) continue;
+                const char* t = i == 2 ? is_save ? "save" : "load" : ft[i].text; const float y = bot - 20.0f;
+                at += prompt_draw(ft[i].b1, ft[i].key, pass ? x + at : -1, y, 22.0f, 1) + 4.0f;
+                if (pad && ft[i].b2 >= 0) at += prompt_draw(ft[i].b2, "", pass ? x + at : -1, y, 22.0f, 1) + 4.0f;
+                at += 3.0f; if (pass) text_draw(t, (int)strlen(t), x + at, y - 18.0f * 0.62f, 18.0f, gr);
+                at += text_width(t, (int)strlen(t), 18.0f) + 22.0f;
+            }
+            x = cx - (at - 22.0f) * 0.5f;
+        }
     } else if (sel >= 0 && sel < count) {
         rgba(c0, 0, 0, 0, 0.62f); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0);
         const float by0 = UIOV_VW_H * 0.5f - 80.0f, by1 = UIOV_VW_H * 0.5f + 80.0f;
@@ -1896,16 +1944,16 @@ static void skip_build(void)
 {
     if (s_skip_hint > 0.0f) {
         const char *t0 = "Hold", *t1 = "to skip";
-        const float sz = 22.0f, isz = 26.0f, a = s_skip_hint, w0 = text_width(t0, 4, sz), w1 = text_width(t1, 7, sz);
-        const float w = w0 + w1 + isz + 48.0f, x0 = s_vw - 40.0f - w, y0 = UIOV_VW_H - 84.0f, y1 = y0 + 42.0f;
+        const float sz = 22.0f, isz = 26.0f, a = s_skip_hint, w0 = text_width(t0, 4, sz), w1 = text_width(t1, 7, sz), pw = prompt_draw(BT_BOTTOM, "Space", -1, 0, isz, 0);
+        const float w = w0 + w1 + pw + 48.0f, x0 = s_vw - 40.0f - w, y0 = UIOV_VW_H - 84.0f, y1 = y0 + 42.0f;
         float bg[4], fg[4], bl[4];
         rgba(bg, 0, 0, 0, 0.60f * a); rgba(fg, 0.95f, 0.95f, 0.95f, a); rgba(bl, 0.36f, 0.72f, 1.0f, a);
         rect(x0, y0, x0 + w, y1, bg, bg, 0);
         if (g_skip_hold > 0.0f) rect(x0, y1 - 4.0f, x0 + w * g_skip_hold, y1, bl, bl, 0);
         const float ty = y0 + 20.0f - sz * 0.62f;
         text_draw(t0, 4, x0 + 16.0f, ty, sz, fg);
-        icon_draw(0xF083u, x0 + 24.0f + w0, y0 + 8.0f, isz, a);
-        text_draw(t1, 7, x0 + 32.0f + w0 + isz, ty, sz, fg);
+        prompt_draw(BT_BOTTOM, "Space", x0 + 24.0f + w0, y0 + 8.0f + isz * 0.5f, isz, a);
+        text_draw(t1, 7, x0 + 32.0f + w0 + pw, ty, sz, fg);
     }
     if (s_skip_black > 0.0f) { float c[4]; rgba(c, 0, 0, 0, s_skip_black); rect(0, 0, s_vw, UIOV_VW_H, c, c, 0); }
 }
@@ -2133,6 +2181,7 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
 {
     fps_tick();   /* v212 */
     rec_tick();   /* local REC key (F7) */
+    chord_take();
     /* v194: settings menu / pause hint (when no system dialog is up) */
     if (!D.active && font_load()) {
         uiov_attach_hwnd(hwnd); art_start();

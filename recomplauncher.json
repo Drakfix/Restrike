@@ -803,10 +803,21 @@
       "defaults": { "AUTOSAVES": "10" }
     },
     {
+      "id": "cheats",
+      "label": "Cheats",
+      "group": "Game",
+      "help": "Lets you open the cheats while you play: F10, or View + X on a controller (Select + Square).",
+      "choices": [
+        { "label": "Off", "set": { "CHEATS": "0" } },
+        { "label": "On", "set": { "CHEATS": "1" } }
+      ],
+      "defaults": { "CHEATS": "0" }
+    },
+    {
       "id": "start_hint",
       "label": "Key Hints at Start",
       "group": "Game",
-      "help": "Shows the keys for the menus for a few seconds when you start playing.",
+      "help": "Shows the keys or buttons for the menus for a few seconds when you start playing.",
       "choices": [
         { "label": "On", "set": { "START_HINT": "1" } },
         { "label": "Off", "set": { "START_HINT": "0" } }

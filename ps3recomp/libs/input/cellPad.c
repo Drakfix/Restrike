@@ -876,6 +876,24 @@ static int pad_scan_pick(const PadHostState* h, int cur)
     for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) if (h[i].connected) return i;
     return 0;
 }
+#include "pad_chord.h"
+volatile long g_pad_chord = 0;   /* PAD_CH_* bits waiting for the menus */
+static void pad_chords(void)
+{
+    static PadChord ch[PAD_MAX_HOST_PORTS]; static int off = -1;
+    if (off < 0) { const char* e = getenv("PAD_SHORTCUTS"); off = e && *e == '0'; }   /* 0: View goes straight to the game */
+    if (off) return;
+    const unsigned long long now = pad_now_ms(); int req = 0;
+    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
+        PadHostState* h = &s_scan[i];
+        if (!h->connected) { memset(&ch[i], 0, sizeof ch[i]); continue; }
+        h->buttons = pad_chord_step(&ch[i], h->buttons, now, &req);
+        if (ch[i].eat & CELL_PAD_CTRL_TRIANGLE) h->press_triangle = 0;
+        if (ch[i].eat & CELL_PAD_CTRL_SQUARE)   h->press_square = 0;
+        if (ch[i].eat & CELL_PAD_CTRL_CIRCLE)   h->press_circle = 0;
+    }
+    if (req) { const int fg = pad_host_window_focused(); if (fg) InterlockedOr(&g_pad_chord, req); }
+}
 static void pad_scan_done(void)
 {
     static int any = -1; if (any < 0) { const char* e = getenv("PAD_ANY_SLOT"); any = !(e && *e == '0'); }   /* 0: each controller stays on its own slot */
@@ -1263,6 +1281,7 @@ static void pad_poll_backend_do(void)
 #ifdef PS3RECOMP_SDL3
     pad_merge_sdl3();   /* PlayStation / Steam controllers into the ports XInput left empty */
 #endif
+    pad_chords();     /* after pad_kind_poll, which compares the real buttons of two views of one pad */
     pad_scan_done();
     pad_swap_triggers();
 #elif PAD_BACKEND_SDL2

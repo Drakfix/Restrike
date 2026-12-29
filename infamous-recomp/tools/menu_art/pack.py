@@ -13,6 +13,15 @@ pan=rgba('art/panel.png'); assert pan.size==(1440,1440); spr.append(('panel',pan
 spr+= [('note',rgba('art/note.png').resize((720,429),Image.LANCZOS),None),('sel',rgba('art/sel.png').resize((940,68),Image.LANCZOS),None),('tab',rgba('art/tab.png').resize((236,76),Image.LANCZOS),None),('on',rgba('art/on.png').resize((92,44),Image.LANCZOS),None)]
 l=rgba(sys.argv[1]); l=l.crop(l.getbbox()); spr.append(('logo',l.resize((round(l.width*108/l.height),108),Image.LANCZOS),None))
 k=Image.new('L',(160,160),0); ImageDraw.Draw(k).rounded_rectangle((0,0,159,159),14,fill=255); k=k.resize((40,40),Image.LANCZOS); key=Image.new('RGBA',(40,40),(255,255,255,0)); key.putalpha(k); spr.append(('key',key,None))
+# buttons of seven controllers, from the script that draws the game's own prompts; 72 points for its 256
+sys.path.insert(0,os.path.join(HERE,'..')); import pad_icons_draw as pid
+def button(p,n):
+    if isinstance(n,tuple):                             # two directions of the d-pad lit at once
+        b=pid.icon(p,'dpad'); a=pid.icon(p,n[0]).copy(); c=pid.icon(p,n[1]); m=np.abs(c-b).max(2)>.02; a[m]=c[m]
+    else: a=pid.icon(p,n)
+    im=Image.fromarray(np.rint(np.clip(a,0,1)*255).astype(np.uint8),'RGBA'); k=72/a.shape[0]; im=im.resize((round(im.width*k),72),Image.LANCZOS); return im.crop(im.getchannel('A').point(lambda v:255 if v>8 else 0).getbbox())
+for p in ('ds3','ds4','ds5','x360','xone','xser','swpro'):
+    for n in ('top','right','bottom','left','l1','r1','select',('up','down'),('dleft','dright')): spr.append((p,button(p,n),None))
 EM=44; glyphs=[]
 codes=[c for c in list(range(33,127))+list(range(0xA1,0x180)) if c!=0xAD]+[0x2013,0x2014,0x2018,0x2019,0x201C,0x201D,0x2026]
 for f,wg in enumerate((560,900)):

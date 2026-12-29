@@ -280,11 +280,16 @@ previous controls. The same setting in `settings.ini` is `PAD_MOUSE_NATIVE=1` fo
 Hold the right mouse button to aim and click the left button to shoot. Hold **Alt** to release the pointer.
 On the map (**Tab**), move the mouse to pan and use the wheel to zoom.
 
-**F10** opens the cheats: God Mode, Infinite Energy, Max Health x2/x5/x10, Super Speed, Hide Cole and Player Model (play as
-Zeke, Trish, Kessler, Alden or John) stay on until you turn them off; Refill Health, Add XP, Good and Evil Karma, Kill Enemies
-and Kill Civilians work once. **R** turns everything off. Set `TRAINER=0` to leave the cheats out.
+The cheats are off at first: turn on **Settings** > **Game** > **Cheats**, then **F10** opens them. God Mode, Infinite Energy,
+Max Health x2/x5/x10, Super Speed, Hide Cole and Player Model (play as Zeke, Trish, Kessler, Alden or John) stay on until you
+turn them off; Refill Health, Add XP, Good and Evil Karma, Kill Enemies and Kill Civilians work once. **R** turns everything
+off, and so does turning **Cheats** off again.
 
-When you start playing, these keys are shown in a corner for a few seconds. **Settings** > **Game** > **Key Hints at Start**
+On a controller, hold **View** (**Select**, **Share**, **Create** or **Minus** on other pads) and press a button: **Y** (**Triangle**)
+for the settings, **X** (**Square**) for the cheats, **B** (**Circle**) for the frame rate. View alone still opens the map, when you
+let go of it. `PAD_SHORTCUTS=0` turns these shortcuts off.
+
+When you start playing, the keys or buttons are shown in a corner for a few seconds. **Settings** > **Game** > **Key Hints at Start**
 turns that off.
 
 **F12** opens the settings while you play, without the pause menu. **F1** shows the frame rate, a second press shows
