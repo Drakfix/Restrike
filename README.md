@@ -47,6 +47,14 @@ You build the game on your own PC from that copy. The game and its data files ar
 - We also found and fixed objects blinking and frames cut in two at a high detail distance. dombom645 fixed both in Tuned as
   well, and Restrike now uses their versions.
 
+**More modern light**
+
+- **Ambient Occlusion:** soft shade in corners and where things touch.
+- **Bounced Light:** lit walls, streets and signs cast some of their colour on what is near them.
+- **Sun Glow:** the sky shines past the edges of buildings when you look towards the sun.
+
+  *All off; **Settings** > **Graphics**.*
+
 **A second version of the game**
 
 - **The USA PlayStation Store version works too** (`NPUA80480`), besides the European disc. Setup recognizes it by itself, and

@@ -2,6 +2,25 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.3.0
+
+Three new picture settings under Settings > Graphics. All are off at first, can be changed while you play, and cost a little
+graphics card time.
+
+- **Ambient Occlusion:** soft shade in corners and where things touch, so people and cars stand on the ground.
+- **Bounced Light:** lit walls, streets and signs cast some of their colour on what is near them.
+- **Sun Glow:** the sky shines past the edges of buildings when you look towards the sun.
+
+Fixes:
+
+- **The music at the start of the game** no longer stays silent or far too quiet at high frame rates (issue 2).
+- **Crash report:** if the game crashes, the log now says where. If that happens to you, please send us `play.err.log`
+  (issue 6; the cause of that crash is not found yet).
+- **Setup with an older Visual Studio 2022:** a change that should stop the build from failing with "duplicate symbol"
+  (issue 16). We could not try it with such an old version. If it still fails, update Visual Studio 2022.
+
+The new picture settings and the music fix were tested in the game with the European version.
+
 ## 1.2.4
 
 - **AMD FSR 3 looks better:** less grain while the camera turns, and people keep clean outlines while they move. Tested on
