@@ -155,21 +155,26 @@
       "defaults": { "FSR_UP": "off" }
     },
     {
-      "id": "ultrawide",
-      "label": "Fill the Screen",
+      "id": "aspect_ratio",
+      "label": "Aspect Ratio",
       "group": "Display",
-      "help": "For ultrawide and 16:10 screens: no black bars, you see more of the city.",
+      "help": "The shape of your screen. Wider shows more at the sides, 16:10 and higher more above and below.",
       "choices": [
-        { "label": "Off (black bars)", "set": { "ULTRAWIDE": "0" } },
-        { "label": "On", "set": { "ULTRAWIDE": "1" } }
+        { "label": "5:4", "set": { "ASPECT_RATIO": "5:4" } },
+        { "label": "4:3", "set": { "ASPECT_RATIO": "4:3" } },
+        { "label": "3:2", "set": { "ASPECT_RATIO": "3:2" } },
+        { "label": "16:10", "set": { "ASPECT_RATIO": "16:10" } },
+        { "label": "16:9 (original)", "set": { "ASPECT_RATIO": "16:9" } },
+        { "label": "21:9", "set": { "ASPECT_RATIO": "21:9" } },
+        { "label": "32:9", "set": { "ASPECT_RATIO": "32:9" } }
       ],
-      "defaults": { "ULTRAWIDE": "0" }
+      "defaults": { "ASPECT_RATIO": "16:9" }
     },
     {
       "id": "uw_hud",
       "label": "HUD Position",
       "group": "Display",
-      "help": "Where health, map and texts go when Fill the Screen is on.",
+      "help": "Where health, map and texts go when Aspect Ratio is not 16:9.",
       "choices": [
         { "label": "Centered", "set": { "UW_HUD": "1" } },
         { "label": "Screen Edges", "set": { "UW_HUD": "2" } },
