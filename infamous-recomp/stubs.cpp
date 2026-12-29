@@ -327,7 +327,7 @@ static void pm_start()
 #include "save_menu.h"   /* saving and loading inside the pause menu */
 
 #include "roll_smooth.h"   /* ROLL_SMOOTH: softer end of the forward roll */
-#include "ultrawide_cam.h"   /* ULTRAWIDE: the camera for a wider picture */
+#include "ultrawide_cam.h"   /* ASPECT_RATIO: the camera for a picture of another shape */
 
 extern "C" void ps3_load_prx_modules(void)
 {

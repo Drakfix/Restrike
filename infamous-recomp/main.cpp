@@ -619,7 +619,7 @@ static void load_settings_ini(void)
     if (!f) { migrate_upscaler(false, false); return; }
     bool old_ups = false, new_ups = false;
     static const char* keys[] = { "FULLSCREEN", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT",
-                                  "RES_SCALE", "ULTRAWIDE", "UW_HUD", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
+                                  "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
                                   "UPSCALER", "AA_MODE", "DLSS_UP", "FSR_UP", "PS3_LANG", "CUTSCENE_SKIP", "SKIP_INTRO",
                                   "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "HIDE_LAST", "LOD_SHADOW_ORIG",
                                   "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "LOW_LATENCY", "MEM_FULL", "ROLL_SMOOTH", "AUTOSAVES", "CHEATS", "START_HINT", "TEST_KEYS", "AUDIO_VOLUME",

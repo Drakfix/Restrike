@@ -6,8 +6,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 - **No more stretched picture.** On screens that are not 16:9 (ultrawide, 16:10, 5:4) the picture keeps its shape, with black
   bars around it.
-- **Fill the Screen** (Settings > Display, off at first): no black bars on ultrawide, 16:10 and 5:4 screens. Ultrawide screens
-  show more of the city at the sides (up to 32:9), 16:10 and 5:4 screens more above and below. It takes effect at the next
+- **Aspect Ratio** (Settings > Display): 5:4, 4:3, 3:2, 16:10, 16:9, 21:9 or 32:9, so the game fills your screen without black
+  bars. Wider pictures show more of the city at the sides, higher ones more above and below. It takes effect at the next
   start and costs graphics card time.
 - **HUD Position:** health, map and texts in the middle, at the edges of the screen, or stretched.
 
