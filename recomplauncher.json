@@ -303,6 +303,30 @@
       "defaults": { "COLOR_SAT": "100" }
     },
     {
+      "id": "low_latency",
+      "label": "Low Latency",
+      "group": "Video",
+      "help": "Starts each frame as late as possible, so the picture follows the controller sooner. The Reflex choices need an NVIDIA card; on others they work like On.",
+      "choices": [
+        { "label": "Off", "set": { "LOW_LATENCY": "0" } },
+        { "label": "On", "set": { "LOW_LATENCY": "1" } },
+        { "label": "On + NVIDIA Reflex", "set": { "LOW_LATENCY": "2" } },
+        { "label": "On + Reflex Boost", "set": { "LOW_LATENCY": "3" } }
+      ],
+      "defaults": { "LOW_LATENCY": "0" }
+    },
+    {
+      "id": "mem_full",
+      "label": "Graphics Memory",
+      "group": "Video",
+      "help": "As Needed takes memory when a scene needs it; the first time in a heavy place that can stutter for a moment. Reserved takes enough for the heaviest places at once.",
+      "choices": [
+        { "label": "As Needed", "set": { "MEM_FULL": "0" } },
+        { "label": "Reserved", "set": { "MEM_FULL": "1" } }
+      ],
+      "defaults": { "MEM_FULL": "0" }
+    },
+    {
       "id": "shadows",
       "label": "Shadows",
       "group": "Graphics",
@@ -419,7 +443,7 @@
       "id": "lod_class_scale",
       "label": "Detail Distance",
       "group": "Graphics",
-      "help": "How far away buildings, cars and people keep their full detail. Costs CPU time.",
+      "help": "How far away things keep their full detail, within the city blocks loaded in detail (see Detailed City Blocks). Costs CPU time.",
       "choices": [
         { "label": "Original", "set": { "LOD_CLASS_SCALE": "1" } },
         { "label": "1.25x", "set": { "LOD_CLASS_SCALE": "1.25" } },
@@ -429,6 +453,30 @@
         { "label": "3x", "set": { "LOD_CLASS_SCALE": "3" } }
       ],
       "defaults": { "LOD_CLASS_SCALE": "1.5" }
+    },
+    {
+      "id": "block_slots",
+      "label": "Detailed City Blocks",
+      "group": "Graphics",
+      "help": "How many city blocks around you are loaded in full. The others are blurry stand-ins. Best with Detail Distance 2x or more. Costs CPU time, most of all high up.",
+      "choices": [
+        { "label": "8 (original)", "set": { "BLOCK_SLOTS": "8" } },
+        { "label": "10", "set": { "BLOCK_SLOTS": "10" } },
+        { "label": "12", "set": { "BLOCK_SLOTS": "12" } },
+        { "label": "16", "set": { "BLOCK_SLOTS": "16" } }
+      ],
+      "defaults": { "BLOCK_SLOTS": "8" }
+    },
+    {
+      "id": "hide_last",
+      "label": "Skip Covered Scenery",
+      "group": "Graphics",
+      "help": "Scenery that stands fully behind buildings is not drawn. Saves CPU time.",
+      "choices": [
+        { "label": "On", "set": { "HIDE_LAST": "1" } },
+        { "label": "Off (original)", "set": { "HIDE_LAST": "0" } }
+      ],
+      "defaults": { "HIDE_LAST": "1" }
     },
     {
       "id": "lod_shadow_orig",

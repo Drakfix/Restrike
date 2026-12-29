@@ -186,7 +186,7 @@ static int dir_has_save(const char* path)
  * -----------------------------------------------------------------------*/
 
 #define SAVEDATA_SCRATCH_BASE  0x024E0000u
-#define SAVEDATA_SCRATCH_SIZE  0x00020000u  /* 128 KB */
+#define SAVEDATA_SCRATCH_SIZE  0x0001F000u  /* 124 KB; the 4 KB after it belong to the title's save menu */
 
 static uint32_t s_scratch_base = SAVEDATA_SCRATCH_BASE;
 static uint32_t s_scratch_size = SAVEDATA_SCRATCH_SIZE;
@@ -421,11 +421,12 @@ static s32 dispatch_func_stat_full(uint32_t func_opd, int is_new, const char* di
  * `selected` receives the chosen directory ("" when none): the first listed
  * entry, else the new-save name, else the focus name. For a save with nothing
  * listed the new-save name wins -- headless, there is no user to pick. */
+static char s_new_dir[64];   /* the name the title gives a new save, "" when all its slots are taken */
 static s32 dispatch_func_select(uint32_t func_opd, const CellSaveDataDirList* dirList,
                                 uint32_t dirCount, uint32_t setBuf_ea, int is_save,
                                 uint32_t userdata_ea, const char* who, char selected[64])
 {
-    selected[0] = '\0';
+    selected[0] = '\0'; memset(s_new_dir, 0, sizeof s_new_dir);
     if (!g_ps3_guest_caller) return CELL_SAVEDATA_CBRESULT_ERR_FAILURE;
 
     scratch_reset();
@@ -456,6 +457,7 @@ static s32 dispatch_func_select(uint32_t func_opd, const CellSaveDataDirList* di
     const uint32_t fixed_n = vm_read32(set_ea + 8), fixed = vm_read32(set_ea + 12);
     const uint32_t newd = vm_read32(set_ea + 16), focus = vm_read32(set_ea + 4);
     const uint32_t new_name = newd ? vm_read32(newd + 4) : 0;
+    if (new_name) for (int i = 0; i < 63 && (s_new_dir[i] = (char)vm_read8(new_name + (uint32_t)i)) != 0; i++) {}
     uint32_t pick = 0;
     if (is_save && new_name && fixed_n == 0) pick = new_name;
     else if (fixed_n && fixed)               pick = fixed;
@@ -556,6 +558,7 @@ static int save_sort_cmp(const void* pa, const void* pb)
     if (s_ss_order == CELL_SAVEDATA_SORTORDER_DESCENT) c = -c;
     return c ? c : strcmp(a->d.dirName, b->d.dirName);
 }
+static char s_last_prefix[CELL_SAVEDATA_DIRNAME_SIZE];   /* what the title last asked for: ps3_save_list */
 static u32 enumerate_save_files(const char* save_path,
                                  CellSaveDataFileStat* fileList, u32 max);
 
@@ -581,6 +584,7 @@ static u32 list_save_dirs(u32 setList_ea, CellSaveDataDirList* dirList, u32 max)
 {
     const u32 prefix = vm_read32(setList_ea + 8);
     const char* pre = prefix ? (const char*)vm_base + prefix : "";
+    strncpy(s_last_prefix, pre, sizeof s_last_prefix - 1);
     CellSaveDataDirList* all = (CellSaveDataDirList*)calloc(CELL_SAVEDATA_DIRLIST_MAX, sizeof *all);
     SaveSort* so = (SaveSort*)calloc(CELL_SAVEDATA_DIRLIST_MAX, sizeof *so);
     if (!all || !so) { free(all); free(so); return enumerate_save_dirs(pre, dirList, max); }
@@ -618,6 +622,8 @@ static u32 list_save_dirs(u32 setList_ea, CellSaveDataDirList* dirList, u32 max)
 /* System metadata and temporary files belong to the service, not the guest file list. */
 static int savedata_system_file(const char* name)
 {
+    const size_t n = strlen(name);
+    if (n > 4 && !strcmp(name + n - 4, ".tmp")) return 1;   /* left by a crash while saving (save_write_whole) */
     return !strcmp(name, "PARAM.SFO") || !strcmp(name, "PARAM.PFD") || savedata_is_temp_file(name);
 }
 
@@ -857,6 +863,87 @@ static void read_param_sfo(const char* save_path, CellSaveDataSystemFileParam* p
  * operation used to look like a dead button.  inFamous exposes one fixed slot;
  * a native confirmation gives that slot visible, cancellable UI without
  * making automatic boot loads or checkpoint saves interactive. */
+extern int  uiov_dialog_available(void);   /* rsx_ui_overlay.c */
+extern unsigned long long uiov_last_draw_ms(void);
+extern void uiov_dialog_open(const char* msg, int kind, int default_no);
+extern int  uiov_dialog_result(void);
+extern void uiov_dialog_close(void);
+
+/* ---- for a title with its own save menu (infamous-recomp/save_menu.h) ---- */
+static char s_pick[64];   /* the folder the player chose there; "*" = a new save */
+static volatile long s_pick_done;                 /* counts finished ListSave2/ListLoad2 calls */
+static int s_pick_save;   /* 1: chosen for saving, 0: for loading. A title may save before it loads: that must not go into the save picked for loading */
+void ps3_save_pick(const char* dir, int save) { memset(s_pick, 0, sizeof s_pick); s_pick_save = save; if (dir) strncpy(s_pick, dir, sizeof s_pick - 1); }
+long ps3_save_done(void) { return s_pick_done; }
+
+static void save_info_fill(const char* folder, const char* dir, ps3_save_info* o)
+{
+    char p[1100]; HOST_STAT_T st; CellSaveDataSystemFileParam sp;
+    memset(o, 0, sizeof *o); memset(&sp, 0, sizeof sp); read_param_sfo(folder, &sp);
+    snprintf(o->dir, sizeof o->dir, "%s", dir);
+    snprintf(o->sub, sizeof o->sub, "%s", sp.subTitle);
+    snprintf(p, sizeof p, "%s/PARAM.SFO", folder);
+    FILE* f = fopen(p, "rb");   /* the details have several lines, read_param_sfo takes the first */
+    if (f) {
+        char t[4096]; const size_t m = fread(t, 1, sizeof t - 1, f); t[m] = 0; fclose(f);
+        char* a = strstr(t, "\nDETAIL="); char* b = a ? strstr(a, "\nATTRIBUTE=") : NULL;
+        if (b) { *b = 0; snprintf(o->detail, sizeof o->detail, "%s", a + 8); }
+    }
+    if (HOST_STAT(p, &st) == 0) o->time = (long long)st.st_mtime;
+}
+/* The title's saves in no order: folder, time of the last save, sub title and details as the title wrote them. */
+int ps3_save_list(ps3_save_info* out, int max)
+{
+    CellSaveDataDirList d[CELL_SAVEDATA_DIRLIST_MAX > 64 ? 64 : CELL_SAVEDATA_DIRLIST_MAX];
+    if (!s_last_prefix[0]) return 0;
+    u32 n = enumerate_save_dirs(s_last_prefix, d, sizeof d / sizeof *d); int k = 0;
+    if (n > sizeof d / sizeof *d) n = sizeof d / sizeof *d;
+    for (u32 i = 0; i < n && k < max; i++) {
+        char p[1024];
+        build_save_path(p, sizeof p, d[i].dirName);
+        if (dir_has_save(p)) save_info_fill(p, d[i].dirName, &out[k++]);
+    }
+    return k;
+}
+
+/* The older autosaves (cellSaveData_backups.h), newest first. Their "folder" is @ and the name of the backup: only for loading. */
+static const char* s_kept_root = "./gamedata/save-backups";
+int ps3_save_list_kept(ps3_save_info* out, int max)
+{
+    if (!s_last_prefix[0] || s_custom_save_root) return 0;
+    save_root_init();
+    uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof *rows); int sel = 0, k = 0;
+    if (!rows) return 0;
+    const int n = savedata_build_load_rows(s_save_root, s_kept_root, s_last_prefix, rows, UIOV_SAVES_MAX_ROWS, &sel);
+    for (int i = 0; i < n && k < max; i++) {
+        if (rows[i].kind != UIOV_SV_SAVE || !rows[i].read_path[0]) continue;
+        char t[1024], dir[64]; snprintf(t, sizeof t, "%s", rows[i].read_path);   /* <root>/<backup>/<folder> */
+        for (char* c = t; *c; c++) if (*c == '\\') *c = '/';
+        char* e = strrchr(t, '/'); if (!e) continue;
+        *e = 0; e = strrchr(t, '/'); if (!e || strlen(e + 1) + 2 > sizeof dir) continue;
+        snprintf(dir, sizeof dir, "@%s", e + 1);
+        save_info_fill(rows[i].read_path, dir, &out[k++]);
+    }
+    free(rows); return k;
+}
+
+/* Deleting moves the folder out of the title's sight, to savedata_deleted next to savedata; a save is about 33 KB. */
+int ps3_save_delete(const char* dir)
+{
+#ifdef _WIN32
+    char from[1024], to[1200], root[1024]; SYSTEMTIME t;
+    if (!dir || !s_last_prefix[0] || strncmp(dir, s_last_prefix, strlen(s_last_prefix)) || strpbrk(dir, "/\\:") || strstr(dir, "..")) return 0;
+    build_save_path(from, sizeof from, dir);
+    snprintf(root, sizeof root, "%s_deleted", s_save_root); ensure_dirs(root); GetLocalTime(&t);
+    snprintf(to, sizeof to, "%s/%s_%04d%02d%02d_%02d%02d%02d", root, dir, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const int ok = MoveFileExA(from, to, 0) != 0;
+    printf("[cellSaveData] delete '%s' -> %s (%s)\n", dir, to, ok ? "moved" : "failed");
+    return ok;
+#else
+    (void)dir; return 0;
+#endif
+}
+
 static int savedata_native_confirm(const char* dirName, int is_save)
 {
 #ifdef _WIN32
@@ -877,6 +964,13 @@ static int savedata_native_confirm(const char* dirName, int is_save)
              title, subtitle,
              param.detail[0] ? "\n\n" : "",
              param.detail[0] ? param.detail : "");
+    if (uiov_dialog_available()) {   /* in the game's own picture; this thread waits for the answer as it did for the box */
+        int r = 0;
+        uiov_dialog_open(message, 2, 0);
+        while (!(r = uiov_dialog_result()) && GetTickCount64() - uiov_last_draw_ms() < 3000) Sleep(10);
+        uiov_dialog_close();
+        if (r) { printf("[cellSaveData] %s '%s': %s\n", is_save ? "save" : "load", dirName, r == 1 ? "accepted" : "cancelled"); return r == 1; }
+    }
     UINT flags = MB_OKCANCEL | MB_ICONQUESTION | MB_TASKMODAL |
                  MB_SETFOREGROUND | MB_TOPMOST;
     int accepted = MessageBoxA(GetForegroundWindow(), message,
@@ -1171,13 +1265,19 @@ s32 cellSaveDataListSave2(u32 version, CellSaveDataSetList* setList,
     (void)listSet;
 
     if (cbResult.result < 0) {
-        free(dirList);
+        free(dirList); s_pick_done++;
         return CELL_SAVEDATA_ERROR_CBRESULT;
     }
+    const int chosen = s_pick[0] != 0 && s_pick_save;      /* the title's own menu asked already */
+    if (chosen && s_pick[0] != '*') { memset(selectedDir, 0, sizeof selectedDir); strncpy(selectedDir, s_pick, sizeof selectedDir - 1); }
+    if (s_new_dir[0] && (!chosen || s_pick[0] == '*')) { memcpy(selectedDir, s_new_dir, sizeof selectedDir); }   /* never over an old save without being told to */
+    if (chosen) memset(s_pick, 0, sizeof s_pick);
 
     const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
     const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
-    if (savedata_use_list(prefix)) {
+    if (chosen) {
+        if (!selectedDir[0]) { free(dirList); s_pick_done++; return CELL_SAVEDATA_ERROR_NODATA; }
+    } else if (savedata_use_list(prefix)) {
         save_root_init();
         uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
         if (rows) {
@@ -1188,7 +1288,7 @@ s32 cellSaveDataListSave2(u32 version, CellSaveDataSetList* setList,
             int ok = savedata_pick_from_list(1, rows, n_rows, init_sel, &picked);
             free(rows);
             if (!ok) {
-                free(dirList);
+                free(dirList); s_pick_done++;
                 return CELL_SAVEDATA_RET_CANCEL;
             }
             strncpy(selectedDir, picked.dir_name, sizeof(selectedDir) - 1);
@@ -1202,17 +1302,17 @@ s32 cellSaveDataListSave2(u32 version, CellSaveDataSetList* setList,
         if (!selectedDir[0] && dirCount > 0)
             strncpy(selectedDir, dirList[0].dirName, sizeof selectedDir - 1);
         if (!selectedDir[0]) {
-            free(dirList);
+            free(dirList); s_pick_done++;
             return CELL_SAVEDATA_ERROR_NODATA;
         }
-        if (!savedata_native_confirm(selectedDir, 1)) {
-            free(dirList);
+        if (!s_new_dir[0] && !savedata_native_confirm(selectedDir, 1)) {   /* a new save harms none */
+            free(dirList); s_pick_done++;
             return CELL_SAVEDATA_RET_CANCEL;
         }
     }
 
     s32 result = savedata_execute(selectedDir, 1, setBuf, funcStat, funcFile, userdata);
-    free(dirList);
+    free(dirList); s_pick_done++;
     return result;
 }
 
@@ -1258,31 +1358,42 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
     (void)listSet;
 
     if (cbResult.result < 0) {
-        free(dirList);
+        free(dirList); s_pick_done++;
         return CELL_SAVEDATA_ERROR_CBRESULT;
     }
+    const int chosen = s_pick[0] != 0 && !s_pick_save;      /* the title's own menu asked already */
+    char kept[64] = { 0 };   /* an older autosave: ps3_save_list_kept */
+    if (chosen && s_pick[0] == '@') strncpy(kept, s_pick + 1, sizeof kept - 1);
+    else if (chosen && s_pick[0] != '*') { memset(selectedDir, 0, sizeof selectedDir); strncpy(selectedDir, s_pick, sizeof selectedDir - 1); }
+    memset(s_pick, 0, sizeof s_pick);
 
     const u32 prefix_ea = vm_read32((u32)(uintptr_t)setList + 8);
     const char* prefix = prefix_ea ? (const char*)(vm_base + prefix_ea) : "";
     char overrideReadPath[1024] = { 0 };
-    if (savedata_use_list(prefix)) {
+    if (kept[0]) {
+        snprintf(selectedDir, sizeof selectedDir, "%s0", prefix);
+        snprintf(overrideReadPath, sizeof overrideReadPath, "%s/%s/%s", s_kept_root, kept, selectedDir);
+        if (!dir_has_save(overrideReadPath)) { free(dirList); s_pick_done++; return CELL_SAVEDATA_ERROR_NODATA; }
+    } else if (chosen) {
+        if (!selectedDir[0]) { free(dirList); s_pick_done++; return CELL_SAVEDATA_ERROR_NODATA; }
+    } else if (savedata_use_list(prefix)) {
         save_root_init();
         uiov_save_row* rows = (uiov_save_row*)calloc(UIOV_SAVES_MAX_ROWS, sizeof(uiov_save_row));
         if (rows) {
             int init_sel = 0;
-            const char* bkup = s_custom_save_root ? NULL : "./gamedata/save-backups";
+            const char* bkup = s_custom_save_root ? NULL : s_kept_root;
             int n_rows = savedata_build_load_rows(s_save_root, bkup, prefix,
                                                   rows, UIOV_SAVES_MAX_ROWS, &init_sel);
             if (n_rows <= 0) {
                 free(rows);
-                free(dirList);
+                free(dirList); s_pick_done++;
                 return CELL_SAVEDATA_ERROR_NODATA;
             }
             uiov_save_row picked;
             int ok = savedata_pick_from_list(0, rows, n_rows, init_sel, &picked);
             free(rows);
             if (!ok) {
-                free(dirList);
+                free(dirList); s_pick_done++;
                 return CELL_SAVEDATA_RET_CANCEL;
             }
             strncpy(selectedDir, picked.dir_name, sizeof(selectedDir) - 1);
@@ -1296,11 +1407,11 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
         if (!selectedDir[0] && dirCount > 0)
             strncpy(selectedDir, dirList[0].dirName, sizeof selectedDir - 1);
         if (!selectedDir[0]) {
-            free(dirList);
+            free(dirList); s_pick_done++;
             return CELL_SAVEDATA_ERROR_NODATA;
         }
         if (!savedata_native_confirm(selectedDir, 0)) {
-            free(dirList);
+            free(dirList); s_pick_done++;
             return CELL_SAVEDATA_RET_CANCEL;
         }
     }
@@ -1308,7 +1419,7 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
     s32 result = savedata_execute_ex(selectedDir,
                                      overrideReadPath[0] ? overrideReadPath : NULL,
                                      0, setBuf, funcStat, funcFile, userdata);
-    free(dirList);
+    free(dirList); s_pick_done++;
     return result;
 }
 

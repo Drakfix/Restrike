@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "ppu_recomp.h"
 /* v237B ADAPT_LOD: adaptive draw-distance factor (infamous_clock_probe.h writes it, lodx_v231.h reads it; 1 = off) */
@@ -323,6 +324,7 @@ static void pm_start()
     ppu_register_function(PM_FN_TRIM, pm_native_trim);
     std::thread(pm_thread).detach();
 }
+#include "save_menu.h"   /* saving and loading inside the pause menu */
 
 #include "roll_smooth.h"   /* ROLL_SMOOTH: softer end of the forward roll */
 
@@ -334,6 +336,7 @@ extern "C" void ps3_load_prx_modules(void)
     infamous_hangdump_start();
     pm_start();   /* v195 native pause-menu entries */
     roll_smooth::install();
+    save_menu::start();
     infamous_trainer_install();   /* F10 trainer (trainer.cpp); TRAINER=0 = off */
     ps3_hle_register_ctx(0x8A85674Du, "_cellSpursLFQueuePushBody",
                          infamous_cellSpursLFQueuePushBody);

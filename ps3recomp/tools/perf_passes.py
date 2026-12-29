@@ -90,7 +90,8 @@ def main():
             mine = os.path.join(own, 'hand.patch') if own else None
             apply_file(os.path.abspath(sys.argv[4]), os.path.dirname(port), files(mine) if mine else ())
             if mine: apply_file(mine, os.path.dirname(port))
-    py(os.path.join(code, os.path.basename(port), 'tools', 'pool_hooks.py'), cwd=port)      # after the hand edits: it adds a line
+    py(os.path.join(code, os.path.basename(port), 'tools', 'pool_hooks.py'), cwd=port)      # after the hand edits: these two add lines
+    py(os.path.join(code, os.path.basename(port), 'tools', 'call_hooks.py'), cwd=port)
     if region: py(rtool, 'back', port, region, show=True)
     if lifted: shutil.rmtree(lifted, ignore_errors=True)
 

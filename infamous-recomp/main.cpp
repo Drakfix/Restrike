@@ -67,12 +67,13 @@
 extern "C" {
 uint32_t ppu_load_elf(const char* path);      /* ELF -> guest RAM, returns entry OPD */
 void     ppu_recomp_register(void);           /* generated: lifted table -> address map */
-void     cmd_buf_init(void);                  /* main_cmdbuf.h */
-void     sound_fade_init(void);               /* main_sound.h */
+void     sound_fade_init(void);               /* main_fade.h */
 void     ppu_hle_init(void);                  /* firmware import NID -> HLE handler */
 void     ppu_sysprx_register(void);           /* boot-critical CRT (sys_initialize_tls, ...) */
 void     ppu_fs_register(void);               /* cellFs over the real game directory */
 void     lv2_init_syscalls(void);             /* the lv2 syscall table */
+void     cmd_room_init(void);                 /* main_cmds.h: more room for drawing commands */
+void     world_init(void);                    /* main_native.cpp: rewrites that only pointers call */
 int      ppu_run(uint32_t entry_opd, uint32_t stack_top);
 
 /* This project's own: load whatever real system PRX modules the title needs
@@ -341,6 +342,8 @@ static void derive_vfs_root(const char* eboot)
  * costs no commit, and commit each 64 KB page on first access. Every 32-bit
  * guest offset is then valid, so a garbage guest pointer reads zero instead of
  * killing the process. Faults outside the arena fall through untouched. */
+extern "C" void spu_vm_pages_committed(uint32_t addr, uint64_t size);   /* spu_vm_pagemap.c */
+extern "C" { volatile LONG g_vmpage_faults; }
 static LONG WINAPI vm_commit_veh(EXCEPTION_POINTERS* ep)
 {
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -348,8 +351,10 @@ static LONG WINAPI vm_commit_veh(EXCEPTION_POINTERS* ep)
         uintptr_t base  = (uintptr_t)vm_base;
         if (vm_base && fault >= base && fault < base + VM_SIZE) {
             void* page = (void*)(fault & ~(uintptr_t)0xFFFF);
-            if (VirtualAlloc(page, 0x10000, MEM_COMMIT, PAGE_READWRITE))
+            if (VirtualAlloc(page, 0x10000, MEM_COMMIT, PAGE_READWRITE)) {
+                spu_vm_pages_committed((uint32_t)((uintptr_t)page - base), 0x10000); InterlockedIncrement(&g_vmpage_faults);
                 return EXCEPTION_CONTINUE_EXECUTION;
+            }
         }
     }
     return EXCEPTION_CONTINUE_SEARCH;
@@ -616,8 +621,8 @@ static void load_settings_ini(void)
     static const char* keys[] = { "FULLSCREEN", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT",
                                   "RES_SCALE", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
                                   "UPSCALER", "AA_MODE", "DLSS_UP", "FSR_UP", "FSR_FG", "PS3_LANG", "CUTSCENE_SKIP", "SKIP_INTRO",
-                                  "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "LOD_CLASS_SCALE", "LOD_SHADOW_ORIG",
-                                  "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "ROLL_SMOOTH", "AUTOSAVES", "AUDIO_VOLUME",
+                                  "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "HIDE_LAST", "LOD_SHADOW_ORIG",
+                                  "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "LOW_LATENCY", "MEM_FULL", "ROLL_SMOOTH", "AUTOSAVES", "AUDIO_VOLUME",
                                   "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT" };   /* local: SKIP_INTRO is read at boot */   /* v243K menu rows (were silently dropped) */
     char line[256]; int n = 0;
     while (fgets(line, sizeof line, f)) {
@@ -1062,13 +1067,14 @@ int main(int argc, char** argv)
     printf("[boot] VFS root: %s\n", ppu_vfs_root);
 
     ppu_recomp_register();   /* lifted function table -> address map */
-    cmd_buf_init();          /* room for the drawing commands (main_cmdbuf.h) */
-    sound_fade_init();       /* slow volume fades at high frame rates (main_sound.h) */
+    sound_fade_init();       /* slow volume fades at high frame rates (main_fade.h) */
     ps3_load_prx_modules();  /* this game's lifted system PRX, if it has any */
     ppu_hle_init();          /* firmware import NID -> HLE handlers */
     ppu_sysprx_register();   /* boot-critical CRT */
     ppu_fs_register();       /* cellFs over the game directory */
     lv2_init_syscalls();     /* the lv2 syscall table */
+    cmd_room_init();         /* main_cmds.h */
+    world_init();
 
     { const int r = ppu_replay_main(); if (r) { fflush(stdout); PGO_SAVE(); ExitProcess((UINT)(r - 1)); } }   /* PPU_REPLAY: offline test of rewritten game functions */
 

@@ -131,18 +131,17 @@ unsigned ps3_shadow_view_dim(unsigned d) { return d == 1024u ? s_shd_dim : d; }
 /* The pool the visibility jobs (50f3) put their finds into: one for all views of a frame, 360 KB in the game (func_00250638), made for
  * the PS3's draw distances. A job that finds it full drops its whole block without a word, so with longer distances (SHADOW_DIST,
  * LOD_CLASS_SCALE) a piece of the city was missing from the far shadow map in some frames: shadows of whole buildings flickered. Ours is
- * larger and lies above everything sys_memory hands out (ps3_host_area); the game's own stays allocated, so its heap
+ * larger and lies above everything sys_memory hands out (0x40000000 up, ~0x4B000000 in use); the game's own stays allocated, so its heap
  * looks as before. Put in by tools/pool_hooks.py. VIS_POOL_KB=0 keeps the game's own, another number sets the size (tests). */
 void ps3_vis_pool(unsigned view_sys)
 {
-    extern uint8_t* vm_base; extern uint32_t ps3_host_area(uint32_t size);
+    extern uint8_t* vm_base;
     const char* e = getenv("VIS_POOL_KB"); unsigned kb = e && *e ? (unsigned)atoi(e) : 1536u;
+    const u32 at = 0x4E000000u;
     if (!vm_base || !kb) return;
     if (kb < 64u) kb = 64u; if (kb > 8192u) kb = 8192u;
     kb &= ~63u;
-    static u32 at = 0, have = 0; if (at && kb > have) kb = have;
-    if (!at) { at = ps3_host_area(kb * 1024u); have = kb; }
-    if (!at) { fprintf(stderr, "[VIS_POOL] no room -- the game's own stays%c", 10); return; }
+    for (u32 i = 0; i < kb * 1024u; i += 0x10000u) *(volatile uint8_t*)(vm_base + at + i) = 0;   /* commits the pages */
     const u32 v[3] = { at, at, at + kb * 1024u };                                             /* start, next free, end */
     for (int i = 0; i < 3; i++) { const u32 b = _byteswap_ulong(v[i]); memcpy(vm_base + view_sys + 0x180u + 4u * (u32)i, &b, 4); }
     fprintf(stderr, "[VIS_POOL] room for the visibility results: %u KB (the game's own: 360)%c", kb, 10);
@@ -277,6 +276,10 @@ static void gfx_res_apply(void)
 static __declspec(noinline) void gfxset_tick(void)
 {
     shadow_dist_tick(); shadow_cull_tick();
+#ifdef PS3RECOMP_DLSS
+    if (s_present_this_frame && s_d3d.device && (rsx_dlss_watch_due() || (s_dlss_hk >= 0 && s_dlss_hk != rsx_dlss_hooks_on()))) {   /* Skip Covered Scenery without an upscaler */
+        rf_wait_idle(); if (rsx_dlss_watch_due()) rsx_dlss_watch_set(); s_dlss_hk = rsx_dlss_hooks_on(); s_om_state = -1; }
+#endif
     LONG p = s_gs_pend;
     if (!p || !s_present_this_frame || !s_d3d.device) return;
     if ((p & GS_RES) && GetTickCount64() - s_gs_res_ms < GS_WAIT_MS) p &= ~GS_RES;

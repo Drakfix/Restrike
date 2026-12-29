@@ -17,6 +17,14 @@ extern "C" {
 /* Configure committed callback scratch before guest execution. */
 s32 cellSaveData_set_scratch_region(u32 base, u32 size);
 
+/* For a title with its own save menu: list the saves, choose the folder of the next ListSave2/ListLoad2 ("*" = a new save), delete one. */
+typedef struct { char dir[64]; char sub[128]; char detail[1024]; long long time; } ps3_save_info;
+int  ps3_save_list(ps3_save_info* out, int max);
+int  ps3_save_list_kept(ps3_save_info* out, int max);   /* older autosaves, only for loading */
+void ps3_save_pick(const char* dir, int save);
+long ps3_save_done(void);
+int  ps3_save_delete(const char* dir);
+
 /* ---------------------------------------------------------------------------
  * Constants
  * -----------------------------------------------------------------------*/

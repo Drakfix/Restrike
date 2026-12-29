@@ -303,6 +303,23 @@ const DISPLAY: &[Row] = &[
         names: COLOR_NAMES,
         fallback: 10,
     },
+    Row {
+        key: "LOW_LATENCY",
+        label: "Low Latency",
+        hint: "Starts each frame as late as possible, so the picture follows the controller sooner. \
+               The Reflex choices need an NVIDIA card; on others they work like On.",
+        vals: &["0", "1", "2", "3"],
+        names: &["Off", "On", "On + NVIDIA Reflex", "On + Reflex Boost"],
+        fallback: 0,
+    },
+    Row {
+        key: "MEM_FULL",
+        label: "Graphics Memory",
+        hint: "As Needed takes memory when a scene needs it; the first time in a heavy place that can stutter for a moment. Reserved takes enough for the heaviest places at once.",
+        vals: &["0", "1"],
+        names: &["As Needed", "Reserved"],
+        fallback: 0,
+    },
 ];
 
 const AA_ROW: Row = Row {
@@ -415,10 +432,26 @@ const QUALITY: &[Row] = &[
     Row {
         key: "LOD_CLASS_SCALE",
         label: "Detail Distance",
-        hint: "How far away buildings, cars and people keep their full detail. Costs CPU time.",
+        hint: "How far away things keep their full detail, within the city blocks loaded in detail (see Detailed City Blocks). Costs CPU time.",
         vals: &["1", "1.25", "1.5", "2", "2.5", "3"],
         names: &["Original", "1.25x", "1.5x (default)", "2x", "2.5x", "3x"],
         fallback: 2,
+    },
+    Row {
+        key: "BLOCK_SLOTS",
+        label: "Detailed City Blocks",
+        hint: "How many city blocks around you are loaded in full. The others are blurry stand-ins. Best with Detail Distance 2x or more. Costs CPU time, most of all high up.",
+        vals: &["8", "10", "12", "16"],
+        names: &["8 (original)", "10", "12", "16"],
+        fallback: 0,
+    },
+    Row {
+        key: "HIDE_LAST",
+        label: "Skip Covered Scenery",
+        hint: "Scenery that stands fully behind buildings is not drawn. Saves CPU time.",
+        vals: &["1", "0"],
+        names: &["On", "Off (original)"],
+        fallback: 0,
     },
     Row {
         key: "LOD_SHADOW_ORIG",
@@ -765,6 +798,8 @@ const INI_ORDER: &[&str] = &[
     "COLOR_BRIGHT",
     "COLOR_CONTRAST",
     "COLOR_SAT",
+    "LOW_LATENCY",
+    "MEM_FULL",
     "KBM_GLYPHS",
     "PAD_ICONS",
     "PAD_CROSS",
@@ -788,6 +823,8 @@ const INI_ORDER: &[&str] = &[
     "TEX_ANISO",
     "TEX_MIPS",
     "LOD_CLASS_SCALE",
+    "BLOCK_SLOTS",
+    "HIDE_LAST",
     "LOD_SHADOW_ORIG",
     "CAR_PARK_SCALE",
     "ANIM_LOD",

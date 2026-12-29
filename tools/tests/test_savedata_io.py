@@ -254,6 +254,9 @@ void ps3_hle_register_ctx(uint32_t nid, const char* name, void (*fn)(struct ppu_
     (void)nid; (void)name; (void)fn;
 }
 int uiov_dialog_available(void) { return 0; }
+void uiov_dialog_open(const char* msg, int kind, int default_no) { (void)msg; (void)kind; (void)default_no; }
+int uiov_dialog_result(void) { return 0; }
+void uiov_dialog_close(void) {}
 unsigned long long uiov_last_draw_ms(void) { return 0; }
 int uiov_is_closing(void) { return 0; }
 struct uiov_save_row;

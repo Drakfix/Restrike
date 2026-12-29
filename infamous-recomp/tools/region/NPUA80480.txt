@@ -3,6 +3,9 @@
 
 # ---- numbers that look like addresses and are none ----
 keep * 14000 15010 15020 18000 1C000 1E001 1FFFC 1FFFF 20000 28000 30000 300FF 31000 38000 3FC00 3FF00 3FFFF 40000 40040 40050 40100 41000 50000 5A000 60000 60004 7FFFE 80000 90000 A0000 F0000 F0F0F FFFFC FFFFF 100000 100010 102000 10FFFF 140000 180000 1F0003 1FFFC0 1FFFFC 1FFFFF 200000 300001 350001 3F0000 400000 40000D 4003C0 480000 51ED27 600000 690000 700000 7FFFFF 800000 800080 900000 9F0000 A00000 B00000
+keep cellSaveData.c 1F000
+keep main_sound.h F007F
+keep rsx_pso_prep.h 20FFFF
 keep main_draw.h 41680 41808 8181C
 keep main_list.h 41E9C 800B80
 keep main_walk.h 4032C 4034C 408E4 41808 4183C 41D60 41EA0 41EF8 41EFC 41FC0 80314 8181C 81FF0 C0330 C0350 141EFC 280B40 341EFC 441EFC
@@ -44,8 +47,80 @@ text zone_load.cpp | - 0x7EDC) - 0x7FC8 | - 0x7EDC) - 0x7FC0
 text ppu_sysprx.cpp | c.lr[c.n] = (uint32_t)a; | c.lr[c.n] = a == 0x524824u ? 0x0052569Cu : a == 0x442B80u ? 0x00443A40u : (uint32_t)a;
 text sys_timer.c | s_cap_lr[n] = (uint32_t)lr; | s_cap_lr[n] = lr == 0x55AFDCu ? 0x0055BE54u : (uint32_t)lr;
 text trainer.cpp | 0x4BDB9FB4u | 0x4BDB8A14u
+# the saves in the pause menu: small object ids (cache/oid_manifest.txt), by name
+text save_menu.h | OID(0x0B848u) | OID(0xB4D0u)
+text save_menu.h | OID(0x21Cu) | OID(0x221u)
+text save_menu.h | OID(0x226u) | OID(0x22Bu)
+text save_menu.h | OID(0x227u) | OID(0x22Cu)
+text save_menu.h | OID(0x228u) | OID(0x22Du)
+text save_menu.h | OID(0x229u) | OID(0x22Eu)
+text save_menu.h | OID(0x6B3u) | OID(0x6BEu)
+# three places in the game's own table of constants (contacts of moving bodies)
+text main_world2.h | rd32(R - 0x7F70) + 4) | rd32(R - 0x7F94) + 4)
+text main_world2.h | rd32(R - 0x7E60) | rd32(R - 0x7E5C)
+text main_world2.h | rdf(R - 0x7F24) | rdf(R - 0x7F48)
+# 002B3418 is built differently in this version: the game keeps its own
+text main_native.cpp | func_002B3418, n_2B3418 | func_002B3418, func_002B3418
 
 # ---- data, object ids and addresses inside functions ----
+addr 00018859 00018862  # ui_select_toplevel
+addr 0001885E 00018867  # ui_exittoplevel
+addr 00018C64 0001A287  # u_menu_more
+addr 00019F23 00019FE0  # tb_item_select1
+addr 00019F24 00019FE1  # tb_item1
+addr 00019F25 00019FE2  # tb_item6
+addr 00019F26 00019FE3  # tb_item_select6
+addr 00019F27 00019FE4  # tb_item_select5
+addr 00019F28 00019FE5  # tb_item5
+addr 00019F29 00019FE6  # tb_item4
+addr 00019F2A 00019FE7  # tb_item_select4
+addr 00019F2B 00019FE8  # tb_item3
+addr 00019F2C 00019FE9  # tb_item_select3
+addr 00019F2D 00019FEA  # tb_item2
+addr 00019F2E 00019FEB  # tb_item_select2
+addr 00019F2F 00019FEC  # ami_item1
+addr 00019F30 00019FF1  # ami_item2
+addr 00019F31 00019FF2  # ami_item3
+addr 00019F32 00019FF3  # ami_item4
+addr 00019F33 00019FF4  # ami_item5
+addr 00019F34 00019FF5  # ami_item6
+addr 00019F3C 00019FFB  # clip_6
+addr 00019F3D 00019FFC  # clip_5
+addr 00019F3E 00019FFD  # clip_4
+addr 00019F3F 00019FFE  # clip_3
+addr 00019F40 00019FFF  # clip_2
+addr 0001BDDD 0001A001  # u_menu_save_game
+addr 0001BDDE 0001A002  # u_menu_load_game
+addr 0001BDDF 0001A003  # u_menu_new_game
+addr 00020945 0002094E  # u_menu_exit_confirm
+addr 0002094C 00020955  # u_menu_press_start_to_play
+addr 000A0224 000A0894
+addr 000A0244 000A08B4
+addr 0012BDA8 0012C6E8
+addr 0012BDB8 0012C6F8
+addr 0012BE10 0012C750
+addr 0012FDF4 0013072C
+addr 0012FE08 00130740
+addr 0012FE68 001307A0
+addr 0012FE70 001307A8
+addr 0012FE88 001307C0
+addr 0012FF0C 00130844
+addr 0012FF14 0013084C
+addr 0012FF84 001308BC
+addr 0012FFA0 001308D8
+addr 0013017C 00130AB4
+addr 00130214 00130B4C
+addr 00130290 00130BC8
+addr 001302D8 00130C10
+addr 0013031C 00130C54
+addr 00130400 00130D38
+addr 00130428 00130D60
+addr 00130444 00130D7C
+addr 00130468 00130DA0
+addr 00130478 00130DB0
+addr 001304E0 00130E18
+addr 00249E50 0024AB18
+addr 00361FC0 00362C80
 addr 00018BDC 00019557  # quit
 addr 00019F46 0001B483  # u_menu_powers
 addr 00019F47 0001B484  # u_menu_help

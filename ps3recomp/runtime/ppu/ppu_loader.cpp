@@ -4222,14 +4222,14 @@ static int mc_reserve_for_current_thread(const char* who, int abph, int abx)
     GSCSI gs = k ? (GSCSI)GetProcAddress(k, "GetSystemCpuSetInformation") : NULL;
     DWORD_PTR pm = 0, sm = 0;
     if (!gs || !GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm) || !pm) { fprintf(stderr, "[MAINCORE] unavailable (no CPU set info)\n"); return 0; }
-    /* v242B PS3_MAINCORE_MIN_CPUS (default 24; 0 = old rule only): no exclusive physical cores when the process may use
+    /* v242B PS3_MAINCORE_MIN_CPUS (default 28, was 20: nothing between 16 and 28 was ever measured, and at 16 the four cores still cost 9 % on 2026-12-28; 0 = old rule only): no exclusive physical cores when the process may use
      * fewer logical CPUs. In-run A/B, main-thread reservation lifted vs kept: 8 CPUs (b988) +3.1 fps (+6 %), lows +2.4/+2.2;
      * 12 CPUs (b989) +6.0 fps (+13 %), lows +6.8/+6.3; 16 CPUs (b991) +8.1 fps (+23 %), lows +5.3/+5.2 (the reserved
      * cores' SMT siblings idle while ~100 threads share the rest); 20 CPUs (8P+4E, e.g. i7-12700K) reserving 4 P-cores
      * (8 logical CPUs) leaves only 12 CPUs for ~80 threads while V241A_LEAN stays off, causing >1 s lock-line convoys;
      * 28 CPUs (b993) the reservation still WINS (+1.7 fps, lows +3.1/+2.5) -> unchanged on 24+ CPU PCs. */
     { static int s_minc = -1;
-      if (s_minc < 0) { const char* e = getenv("PS3_MAINCORE_MIN_CPUS"); s_minc = (e && *e) ? atoi(e) : 24; if (s_minc < 0) s_minc = 0; }
+      if (s_minc < 0) { const char* e = getenv("PS3_MAINCORE_MIN_CPUS"); s_minc = (e && *e) ? atoi(e) : 28; if (s_minc < 0) s_minc = 0; }
       const int ncpu = (int)__builtin_popcountll((unsigned long long)pm);
       if (ncpu < s_minc) { fprintf(stderr, "[MAINCORE] v242B not used for %s: %d logical CPUs in the affinity < PS3_MAINCORE_MIN_CPUS %d\n", who, ncpu, s_minc); return 0; } }
     ULONG len = 0; gs(NULL, 0, &len, GetCurrentProcess(), 0);

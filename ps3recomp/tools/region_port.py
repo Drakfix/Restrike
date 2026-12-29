@@ -25,7 +25,7 @@ SCOPE = ('infamous-recomp', 'ps3recomp')
 SKIP_DIRS = {'tests', 'docs', 'bench-savedata', 'gamedata', 'shadercache', 'scratch', 'templates', 'wave', 'plug_verify', '__pycache__'}
 SRC = ('.c', '.cpp', '.h', '.inc', '.m', '.mm')
 HOOKS = ('infamous-recomp/tools/zone_hooks.py', 'infamous-recomp/tools/pad_hooks.py', 'infamous-recomp/tools/shadow_hooks.py',
-         'infamous-recomp/tools/pool_hooks.py')
+         'infamous-recomp/tools/pool_hooks.py', 'infamous-recomp/tools/call_hooks.py')
 LISTS = ('infamous-recomp/tools/v300_mem_all.txt',)         # one function name per line: all of them
 LINKED = ('recompiled', 'spu', 'spu-images', 'assets')      # generated for this version already: linked, not copied
 SDKS = ('sdl3', 'dlss-sdk', 'fsr-sdk')                         # beside the two folders; linked if they are there

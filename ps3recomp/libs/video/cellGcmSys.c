@@ -115,7 +115,6 @@ static volatile int s_flip_pending = 0;
 #include "rsx_latprof.h"   /* LATPROF: input delay */
 #define GCM_FLIP_NOTE 0xFEAE0100u     /* v62: see gcm_flip_note_into_fifo */
 volatile u32 g_gcm_fifo_flip_off = 0;
-void (*volatile g_gcm_flip_walked_fn)(void) = 0;   /* the backend: the walker has passed a flip note (FLIP_HAND) */
 /* ponytail: fixed headroom, far above one frame's commands (Simpsons ~10 KB);
  * derive it from the observed per-frame volume if a title outgrows it. */
 #define GCM_FLIP_WRAP_BYTES 0x40000u
@@ -3007,10 +3006,11 @@ static void gcm_rsx_process_fifo_unlocked(void)
 
         if ((w & 0xFFFFFF00u) == GCM_FLIP_NOTE) {   /* v62: flip position marker (no-op for the RSX) */
             u32 id = w & 7u;
+            { extern void rsx_reflex_fifo_flip(unsigned lo); rsx_reflex_fifo_flip((w >> 3) & 31u); }
             if (s_display_buffer_set[id]) g_gcm_fifo_flip_off = s_display_buffers[id].offset;
             if (s_cp_on > 0) cp_flip(1);   /* stage 1 step 3 */
             lp_walk();
-            if (g_gcm_flip_walked_fn) g_gcm_flip_walked_fn();   /* FLIP_HAND */
+            { extern void rsx_flip_note(void); rsx_flip_note(); }   /* FLIP_NOW: show the frame now */
             { static int once = 0; if (!once) { once = 1;
                 fprintf(stderr, "[GCM] v62 ordered flips: first FIFO flip marker reached (buffer %u)%c", id, 10); } }
             s_fifo_getoff += 4;
@@ -4022,7 +4022,10 @@ static void gcm_flip_note_into_fifo(u32 bufferId)
                     ctx, cur, end, cur ? gcm_ea2io(cur) : 0u, 10); }
         return;
     }
-    vm_write32(cur, GCM_FLIP_NOTE | (bufferId & 7u));
+#ifdef PS3RECOMP_DLSS
+    { extern unsigned rsx_reflex_frame_now(void); extern void ps3_hide_flip(u32 frame); ps3_hide_flip(rsx_reflex_frame_now()); }   /* ps3_hide.h */
+#endif
+    { extern unsigned rsx_reflex_sim_end(void); vm_write32(cur, GCM_FLIP_NOTE | (rsx_reflex_sim_end() << 3) | (bufferId & 7u)); }   /* + the frame's number, rsx_reflex.h */
     vm_write32(ctx + 8, cur + 4);
 }
 static s32 gcm_flip_request(u32 bufferId, int in_fifo)
@@ -4308,6 +4311,15 @@ static void gcm_publish_offset_tables(void)
     }
 }
 
+/* local: memory of the port's own (main_cmds.h) for the RSX to read, at an offset nobody uses. 0 = not possible */
+int ps3_gcm_map_own(u32 ea, u32 io, u32 size)
+{
+    for (u32 p = 0; p < size >> 20; p++) if (s_io_address_table[(ea >> 20) + p] != 0xFFFF || s_ea_address_table[(io >> 20) + p] != 0xFFFF) return 0;
+    if (vm_commit(ea, size) != CELL_OK || cellGcmMapEaIoAddress(ea, io, size) != CELL_OK) return 0;
+    gcm_publish_offset_tables();   /* the title and its jobs look addresses up in the copy */
+    return 1;
+}
+
 s32 cellGcmGetOffsetTable(CellGcmOffsetTable* table)
 {
     u32 ea = (u32)(uintptr_t)table;
@@ -4539,19 +4551,6 @@ s32 cellGcmMapEaIoAddress(u32 ea, u32 io, u32 size)
     populate_offset_table(ea, io, size);
 
     return CELL_OK;
-}
-
-/* local: guest memory of the port's own that the RSX can read (main_cmdbuf.h). Same distance between address and offset as
- * the game's main memory, and below the 256 MB a PS3 can map: above that the title's jobs never finish. The title keeps the offset tables' addresses, so they are published again. 1 = done */
-int ps3_gcm_host_map(u32 ea, u32 size)
-{
-    const u32 io = ea - s_config.ioAddress;
-    if (!s_config.ioAddress || ea < s_config.ioAddress || io + size > 0x10000000u) return 0;
-    for (u32 i = 0; i < size >> 20; i++)
-        if (s_io_address_table[(ea >> 20) + i] != 0xFFFF || s_ea_address_table[(io >> 20) + i] != 0xFFFF) return 0;
-    if (cellGcmMapEaIoAddress(ea, io, size) != CELL_OK) return 0;
-    gcm_publish_offset_tables();
-    return 1;
 }
 
 /* NID: 0xDB23E867 (disambiguation by context) */

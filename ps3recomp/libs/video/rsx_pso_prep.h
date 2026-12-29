@@ -8,12 +8,11 @@
  * resolution costs one wait at start instead of a hitch per material while playing.
  * A line ends with the vertex layout (EXPL6). Lines written before that have none: they are used, with float4 registers,
  * until the same combination has been noted with its layout (their shaders are then compiled at least).
- *   PSO_PREP=0  no preparation      PSO_PREP_REC=0  no recording
- *
- * PSO_PREP_ALL=1 (default off): also compile the programs that no line names. The archive holds 192 vertex and 204 pixel
- * programs, each behind a small header (prep_all below); the shipped list names 128 and 145 of them. A combination that is
- * not in the list then costs the driver's part only, not up to three D3DCompile calls in one frame (219 ms seen). A pixel
- * program's text also depends on which texture units hold cube maps: the four usual answers are compiled. */
+ * Shader texts are compiled by several threads first (cc_worker), the pipelines are then put together from the results.
+ * Programs of the game that no line names yet (a new area, a boss) are compiled too, in the background after the start:
+ * vertex programs exactly, pixel programs in the variants that known ones have (prep_guess). Then only the pipeline
+ * itself is left to make when one of them first shows up, ~3 ms instead of 20-80. Results are kept, so this happens once.
+ *   PSO_PREP=0  no preparation      PSO_PREP_REC=0  no recording      PSO_AHEAD=0  only the programs of the list */
 typedef struct { u32 vs, fp, blend, nrt, rtfmt, exp32, cmask, cull, cube; StencilKey sk; u64 lay; } PrepRec;   /* lay: vertex layout (rsx_vlay.h), 0 = float4 registers */
 #define PREP_OLD (~0ull)         /* r.lay of a line without a layout */
 #define PREP_MAX 3072            /* below VP_FP_CACHE, so that prepared pipelines do not push each other out */
@@ -128,63 +127,95 @@ static void prep_screen(int done, int total)
     DrawTextA(dc, t, -1, &txt, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     SelectObject(dc, of); ReleaseDC(s_d3d.hwnd, dc);
 }
-/* d: the archive as stored, le: the same with each word turned round; hk: hashes of the programs that lines name */
-static u32 prep_word(const u8* d, u32 i) { return prep_be(d + 4u * i, 4); }
-static int prep_listed(const u32* hk, u32 h) { u32 b = h & 8191u; while (hk[b] && hk[b] != h) b = (b + 1u) & 8191u; return hk[b] != 0; }
-static void prep_all(const u8* d, const u8* le, u32 len, const u32* hkv, const u32* hkf)
+/* what a pixel program does not read does not belong to its line (dr_unit_mask): lines written before 2026-12-28 have it */
+static void prep_canon(PrepRec* r, u32 units)
 {
-    static const u32 cubes[4] = { 0x00u, 0x40u, 0x10u, 0x50u };
-    static u32 seen[2][1024]; int ns[2] = { 0, 0 }, nv = 0, nf = 0, bad = 0;
-    const double t0 = perf_now() * 1000.0; double tlast = 0.0;
-    /* vertex: { instructions << 16, input mask, ?, output mask, offset of the code, ... }
-     * pixel:  { bytes of code, mask (16 bits), control word, 0, offset of the code, ... } */
-    for (u32 i = 0; (i + 12u) * 4u <= len; i++) {
-        const u32 w0 = prep_word(d, i), at = prep_word(d, i + 4u);
-        if (at < 0x20u || at > 0x800u || (at & 15u)) continue;
-        const u32 o = 4u * i + at; if (o + 16u > len) continue;
-        const u32 left = len - o < 8192u ? len - o : 8192u;
-        int k; u32 h = 0;
-        if (w0 && !(w0 & 0xFFFFu) && (w0 >> 16) <= 512u) {
-            k = 0; if (rsx_vp_program_size_instrs(le + o, left) != w0 >> 16) continue;
-            h = vp_hash_ucode(le + o, (w0 >> 16) * 16u);
-        } else if (w0 >= 16u && w0 <= 4096u && !(w0 & 15u) && !prep_word(d, i + 3u) && !(prep_word(d, i + 1u) >> 16)) {
-            u32 kc, full, used, code; k = 1;
-            if (!fp_scan(d + o, 4096, &kc, &code, &full, &used) || used != w0 || kc > FP_K_SLOTS) continue;
-            h = code ^ 0xB0FFE7EDu;
-        } else continue;
-        int dup = 0; for (int j = 0; j < ns[k] && !dup; j++) dup = seen[k][j] == h;
-        if (dup || ns[k] >= 1024) continue;
-        seen[k][ns[k]++] = h;
-        if (prep_listed(k ? hkf : hkv, h)) continue;
-        if (perf_now() - tlast > 0.1) { prep_screen(s_pr_n, s_pr_n); tlast = perf_now(); }
-        if (!k) { if (vp_vs_build(NULL, le + o, w0 >> 16 << 4, h) >= 0) nv++; else bad++; continue; }
-        s_fp_uc_override = d + o; s_fp_meta_override = NULL;
-        for (int c = 0; c < 4; c++) {
-            s_prep_fp_only = 1;
-            vp_get_fp_pso_impl(VSK(0, 0), 1u, 0u, 1, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 0xFFFFFu, 0x8F05u, cubes[c]);
-            if (s_prep_fp_only == 2) nf++; else bad++;
-        }
-        s_prep_fp_only = 0; s_fp_uc_override = NULL;
+    if (!fpc_on() || (r->fp ^ 0xB0FFE7EDu) == FPC_KEEP) return;
+    u32 c = r->cube & units & 0xFFFFu, x = r->exp32 & 0xFFu;
+    for (int u = 0; u < 4; u++) if ((r->cube >> (16 + u)) & (units >> u) & 1u) c |= (1u << (16 + u)) | (r->cube & (7u << (20 + 3 * u)));
+    for (int u = 0; u < 8; u++) if ((units >> u) & 1u) x |= r->exp32 & (3u << (8 + 2 * u));
+    r->cube = c; r->exp32 = x;
+}
+/* drop doubles, and old lines whose combination is there with a layout */
+static void prep_dedup(void)
+{
+    int n = 0;
+    for (int i = 0; i < s_pr_n; i++) {
+        int dup = 0;
+        for (int j = 0; j < n && !dup; j++) dup = memcmp(&s_pr[i], &s_pr[j], sizeof s_pr[i]) == 0;
+        if (!dup && s_pr[i].lay == PREP_OLD) { PrepRec a = s_pr[i]; a.lay = 0;
+            for (int j = 0; j < s_pr_n && !dup; j++) if (s_pr[j].lay != PREP_OLD) { PrepRec b = s_pr[j]; b.lay = 0; dup = memcmp(&a, &b, sizeof a) == 0; } }
+        if (!dup) s_pr[n++] = s_pr[i];
     }
-    fprintf(stderr, "[PSO_PREP] all programs: %d vertex and %d pixel programs in the game's files; not in the list, compiled now: %d vertex programs, %d pixel shaders, failed %d, %.0f ms%c",
-            ns[0], ns[1], nv, nf, bad, perf_now() * 1000.0 - t0, 10);
+    s_pr_n = n;
+}
+/* compile what is queued; quiet: a few threads in the background and return at once (the queue is not used again) */
+static void prep_compile(int quiet, int before, int total)
+{
+    if (!s_cc_n) return;
+    SYSTEM_INFO si; GetSystemInfo(&si); const int cpu = (int)si.dwNumberOfProcessors;
+    int nt = quiet ? cpu / 4 : cpu - 1; if (nt < 1) nt = 1; if (nt > (quiet ? 4 : 24)) nt = quiet ? 4 : 24;
+    HANDLE th[24]; int n = 0; s_cc_next = s_cc_done = 0;
+    for (int i = 0; i < nt; i++) { HANDLE t = CreateThread(NULL, 0, cc_worker, quiet ? (LPVOID)1 : NULL, 0, NULL); if (t) th[n++] = t; }
+    if (!quiet) {
+        if (!n) cc_worker(NULL);
+        while ((u32)s_cc_done < s_cc_n) { prep_screen(before + (int)s_cc_done, total); Sleep(30); }
+        if (n) WaitForMultipleObjects((DWORD)n, th, TRUE, INFINITE);
+        s_cc_n = 0;
+    }
+    for (int i = 0; i < n; i++) CloseHandle(th[i]);
+}
+/* where a program of the game's file begins (its header is at o): 1 vertex, 2 pixel, 0 neither */
+static int prep_header(const u8* d, const u8* le, u32 len, u32 o, u32* at, u32* bytes)
+{
+#define PW(i) prep_be(d + o + 4u * (i), 4)
+    const u32 w = PW(0), a = PW(4);
+    if (a < 32u || a > 256u || (a & 15u)) return 0;
+    if (!(w & 0xFFFFu) && w >> 16 && w >> 16 <= 512u && PW(3) == 0x20FFFFu) {
+        const u32 n = (w >> 16) * 16u;
+        if (o + a + n > len || rsx_vp_program_size_instrs(le + o + a, n) * 16u != n) return 0;
+        *at = o + a; *bytes = n; return 1;
+    }
+    if (w && w <= 4096u && !(w & 15u) && !(PW(1) >> 16) && (PW(2) & 0xFF00u) == 0x8400u && PW(2) >> 24 && PW(2) >> 24 <= 48u && !PW(3) && o + a + w <= len) {
+        u32 kc, full, used, code;
+        if (!fp_scan(d + o + a, w, &kc, &code, &full, &used) || kc > FP_K_SLOTS) return 0;
+        *at = o + a; *bytes = w; return 2;
+    }
+    return 0;
+#undef PW
+}
+/* a pixel program without a line: queue it as known programs are used. Kinds: a cube map on one of the units 1-6 that is
+ * read with three coordinates; a signed texture on unit 1, 2 or 3; and for the small ones signed blending or an alpha test.
+ * 91% of the variants in a full list are among these; another one is compiled when it is needed, as before. */
+static void prep_guess(const u8* uc, u32 ctrl, int slot)
+{
+    const u32 units = rsx_fp_texture_mask(uc, 4096); if (units == 0xFFFFu) return;
+    u32 c3 = 0, any = 0;
+    for (u32 off = 0; off + 16u <= 4096u;) {
+        const u32 w0 = rsx_fp_read_word(uc + off), w1 = rsx_fp_read_word(uc + off + 4), w2 = rsx_fp_read_word(uc + off + 8), w3 = rsx_fp_read_word(uc + off + 12);
+        const u32 op = (w0 >> 24) & 0x3Fu, u = (w0 >> 17) & 15u;
+        if (op == 0x17u) { any |= 1u << u; if (((w1 >> 9) & 63u) == (0u | 1u << 2 | 2u << 4)) c3 |= 1u << u; }
+        off += 16; if (fp_has_const(w1, w2, w3)) off += 16;
+        if (w0 & 1u) break;
+    }
+    const int ex = ((ctrl & 0x40u) ? 1 : 0) | ((ctrl & 0x0Eu) ? 2 : 0);
+    u32 cu[8], tk[4]; int nc = 0, nt = 0;
+    cu[nc++] = 0; for (int u = 1; u <= 6; u++) if ((c3 >> u) & 1u) cu[nc++] = 1u << u;
+    if ((c3 & 0x60u) == 0x60u) cu[nc++] = 0x60u;
+    tk[nt++] = 0; for (int u = 1; u <= 3; u++) if ((any >> u) & 1u) tk[nt++] = 1u << (8 + 2 * u);
+#define PG(bl, x, cull, cube) do { s_fp_uc_override = uc; s_fp_meta_override = NULL; vp_get_fp_pso_impl(VSK(slot, 0), 1u, bl, 1, DXGI_FORMAT_R8G8B8A8_UNORM, x, 0xFu, cull, cube); s_fp_uc_override = NULL; } while (0)
+    for (int t = 0; t < nt; t++) for (int c = 0; c < nc; c++) PG(0u, ex | (int)tk[t], 0x8F05u, cu[c]);
+    if (units == 3u) { PG(0x19221085u, ex, 0x8F05u, 0u); PG(0x59221085u, ex, 0x8F05u, 0u); }
+    if (!(units & (units - 1u)) || units == 3u || units == 7u) { PG(0u, ex, 0x02008F05u | 1u << 26, 0u); PG(0u, ex, 0x02008F05u | 4u << 26, 0u); PG(0u, ex, 0x02008F05u | 6u << 26, 0u); }
+#undef PG
 }
 static void pso_prep_run(const char* title)
 {
     { const char* e = getenv("PSO_PREP"); if (e && *e == '0') return; }
     if (!s_d3d.device || !s_d3d.vp_root_sig) return;
     prep_load("pso_list.txt"); prep_load("shadercache\\pso_list.txt");
-    {   /* drop the old lines whose combination is there with a layout */
-        int n = 0;
-        for (int i = 0; i < s_pr_n; i++) {
-            int dup = 0;
-            if (s_pr[i].lay == PREP_OLD) { PrepRec a = s_pr[i]; a.lay = 0;
-                for (int j = 0; j < s_pr_n && !dup; j++) if (s_pr[j].lay != PREP_OLD) { PrepRec b = s_pr[j]; b.lay = 0; dup = memcmp(&a, &b, sizeof a) == 0; } }
-            if (!dup) s_pr[n++] = s_pr[i];
-        }
-        s_pr_n = n;
-    }
-    if (!s_pr_n) return;
+    static int ahead = -1; if (ahead < 0) { const char* e = getenv("PSO_AHEAD"); ahead = (e && *e == '0') ? 0 : 1; }
+    if (!s_pr_n && !ahead) return;
     const double t0 = perf_now() * 1000.0;
     u32 len = 0; u8* d = prep_read_shaders(&len);
     if (!d) { fprintf(stderr, "[PSO_PREP] shader file not readable -> shaders are made while playing%c", 10); return; }
@@ -211,6 +242,35 @@ static void pso_prep_run(const char* title)
         }
     }
     const double t1 = perf_now() * 1000.0;
+#define PR_FIND(k, h_, o_) do { u32 b_ = (h_) & 8191u; while (hk[k][b_] != (h_)) b_ = (b_ + 1u) & 8191u; o_ = ((k) ? fo : vo)[hv[k][b_]]; } while (0)
+    /* programs found: where they are goes with the line from here on (the line's place changes) */
+    static u32 pv[PREP_MAX], pp[PREP_MAX]; const int lines = s_pr_n;
+    for (int i = 0; i < s_pr_n; i++) { u32 p; PR_FIND(1, s_pr[i].fp, p); if (p != 0xFFFFFFFFu) prep_canon(&s_pr[i], rsx_fp_texture_mask(d + p, 4096)); }
+    prep_dedup();
+    for (int i = 0; i < s_pr_n; i++) { PR_FIND(0, s_pr[i].vs, pv[i]); PR_FIND(1, s_pr[i].fp, pp[i]); }
+    /* round 1: the texts of all vertex programs, round 2: of all pixel programs; what has no result yet is compiled now */
+    int njob = 0, slot0 = -1; if (shcp_cfg()) for (int i = 0; i < 300 && !s_shcp_loaded; i++) Sleep(10);
+    const int prep0 = s_prep_on; s_prep_on = 1;
+    s_cc_collect = 1;
+    for (int i = 0; i < s_pr_n; i++) if (pv[i] != 0xFFFFFFFFu) { int j = 0; while (j < i && pv[j] != pv[i]) j++; if (j == i) vp_vs_build(NULL, le + pv[i], rsx_vp_program_size_instrs(le + pv[i], 8192u) * 16u, s_pr[i].vs); }
+    s_cc_collect = 0;
+    njob += (int)s_cc_n; prep_compile(0, 0, (int)s_cc_n + s_pr_n);
+    for (int i = 0; i < s_pr_n && slot0 < 0; i++) if (pv[i] != 0xFFFFFFFFu) slot0 = vp_vs_build(NULL, le + pv[i], rsx_vp_program_size_instrs(le + pv[i], 8192u) * 16u, s_pr[i].vs);
+    if (slot0 >= 0) {
+        s_cc_collect = 1;
+        for (int i = 0; i < s_pr_n; i++) if (pp[i] != 0xFFFFFFFFu) {
+            const PrepRec* r = &s_pr[i]; int j = 0;   /* the numbers the text depends on */
+            while (j < i && !(pp[j] == pp[i] && s_pr[j].exp32 == r->exp32 && s_pr[j].cube == r->cube && (s_pr[j].cull >> 25) == (r->cull >> 25) && s_pr[j].blend == r->blend && s_pr[j].nrt == r->nrt)) j++;
+            if (j < i) continue;
+            s_fp_uc_override = d + pp[i]; s_fp_meta_override = NULL;
+            vp_get_fp_pso_impl(VSK(slot0, 0), 1u, r->blend, (int)r->nrt, (DXGI_FORMAT)r->rtfmt, (int)r->exp32, r->cmask, r->cull & ~0x00FF0000u, r->cube);
+            s_fp_uc_override = NULL;
+        }
+        s_cc_collect = 0;
+        njob += (int)s_cc_n; prep_compile(0, 0, (int)s_cc_n + s_pr_n);
+    }
+    s_prep_on = prep0;
+    const double t2 = perf_now() * 1000.0;
     /* compile_vp bumps vp_gen once at the first draw; build the entries under the value the draws will use */
     const u32 gen_add = s_d3d.vp_ready ? 0u : 1u; s_d3d.vp_gen += gen_add;
     int nov = 0, nof = 0, bad = 0, ok = 0; double tlast = 0.0;
@@ -218,8 +278,7 @@ static void pso_prep_run(const char* title)
     for (int i = 0; i < s_pr_n; i++) {
         const PrepRec* r = &s_pr[i];
         if (perf_now() - tlast > 0.1) { prep_screen(i, s_pr_n); tlast = perf_now(); }
-        u32 b = r->vs & 8191u; while (hk[0][b] != r->vs) b = (b + 1u) & 8191u; const u32 v = vo[hv[0][b]];
-        b = r->fp & 8191u; while (hk[1][b] != r->fp) b = (b + 1u) & 8191u; const u32 p = fo[hv[1][b]];
+        const u32 v = pv[i], p = pp[i];
         if (v == 0xFFFFFFFFu) { nov++; continue; }
         if (p == 0xFFFFFFFFu) { nof++; continue; }
         int slot = -1;
@@ -234,13 +293,36 @@ static void pso_prep_run(const char* title)
         if (vp_get_fp_pso_impl(VSK(slot, lay), 1u, r->blend, (int)r->nrt, (DXGI_FORMAT)r->rtfmt, (int)r->exp32, r->cmask, cull, r->cube)) ok++; else bad++;
         s_fp_uc_override = NULL;
     }
-    { const char* e = getenv("PSO_PREP_ALL"); if (e && *e == '1' && s_d3d.vp_vs_n > 0) prep_all(d, le, len, hk[0], hk[1]); }
     s_prep_on = 0; s_d3d.vp_gen -= gen_add;
     prep_screen(s_pr_n, s_pr_n);
     if (title) SetWindowTextA(s_d3d.hwnd, title);
     psl_save("prepared");
+    /* the programs no line names, in the background */
+    int nav = 0, nap = 0;
+    const double t3 = perf_now() * 1000.0;
+    if (ahead && slot0 >= 0) {
+        static u32 seen[1024]; int ns = 0; const u32 have0 = s_cc_have;
+        s_prep_on = 1; s_cc_collect = 1;
+        for (u32 o = 0; o + 32u <= len;) {
+            u32 at = 0, by = 0; const int k = prep_header(d, le, len, o, &at, &by);
+            if (!k) { o += 4u; continue; }
+            u32 h, kc, full, used, code;
+            if (k == 1) h = vp_hash_ucode(le + at, by); else { fp_scan(d + at, by, &kc, &code, &full, &used); h = code ^ 0xB0FFE7EDu; }
+            const u32 ctrl = prep_be(d + o + 8u, 4); o = at + by;
+            int i = 0; while (i < ns && seen[i] != h) i++;
+            if (i < ns || ns == 1024) continue;
+            seen[ns++] = h;
+            i = 0; while (i < s_pr_n && (k == 1 ? s_pr[i].vs : s_pr[i].fp) != h) i++;
+            if (i < s_pr_n) continue;
+            if (k == 1) { nav++; vp_vs_build(NULL, le + at, by, h); } else { nap++; prep_guess(d + at, ctrl, slot0); }
+        }
+        s_prep_on = 0; s_cc_collect = 0;
+        fprintf(stderr, "[PSO_PREP] %d programs in the game's file; not met yet: %d vertex, %d pixel programs -> %u shaders, %u of them stored, %u to compile (%.0f ms)%c",
+                ns, nav, nap, s_cc_n + s_cc_have - have0, s_cc_have - have0, s_cc_n, perf_now() * 1000.0 - t3, 10);
+        prep_compile(1, 0, 0);
+    }
     free(vo); free(le); free(d);
-    fprintf(stderr, "[PSO_PREP] %d of %d pipelines ready in %.0f ms (reading the game's shaders %.0f ms); vertex program not found %d, pixel program not found %d, failed %d%c",
-            ok, s_pr_n, perf_now() * 1000.0 - t0, t1 - t0, nov, nof, bad, 10);
+    fprintf(stderr, "[PSO_PREP] %d of %d pipelines ready in %.0f ms (%d lines; reading the game's shaders %.0f ms, %d shaders compiled in %.0f ms); vertex program not found %d, pixel program not found %d, failed %d%c",
+            ok, s_pr_n, perf_now() * 1000.0 - t0, lines, t1 - t0, njob, t2 - t1, nov, nof, bad, 10);
     fprintf(stderr, "[PSO_PREP] pipeline library: hits %ld, misses %ld%c", (long)s_psl_hit, (long)s_psl_miss, 10);
 }

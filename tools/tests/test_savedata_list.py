@@ -34,6 +34,9 @@ static int g_mock_closing = 0;
 static int g_mock_result = -1;
 static int g_mock_closed_calls = 0;
 int uiov_dialog_available(void) { return g_mock_avail; }
+void uiov_dialog_open(const char* msg, int kind, int default_no) { (void)msg; (void)kind; (void)default_no; }
+int uiov_dialog_result(void) { return 0; }
+void uiov_dialog_close(void) {}
 unsigned long long uiov_last_draw_ms(void) { return 1; }
 int uiov_is_closing(void) { return g_mock_closing; }
 struct uiov_save_row;
@@ -259,6 +262,28 @@ int main(int argc, char** argv)
         fclose(f);
         buf[got] = '\0';
         assert(strcmp(buf, "LIVE_AUTO_STATE") == 0);
+    }
+
+    /* The same older autosave in the list of the game's own menu (ps3_save_list_kept), never the live one. */
+    {
+        static ps3_save_info kept[64];
+        save_root_init(); s_custom_save_root = 0; s_kept_root = backups_dir;
+        strcpy(s_last_prefix, "BLES00000_INFAMOUS_");
+        const int nk = ps3_save_list_kept(kept, 64); int seen = 0;
+        assert(nk >= 1);
+        for (int i = 0; i < nk; i++) {
+            char q[1100]; assert(kept[i].dir[0] == '@');
+            snprintf(q, sizeof q, "%s/%s/BLES00000_INFAMOUS_0", backups_dir, kept[i].dir + 1);
+            assert(dir_has_save(q));
+            if (strstr(kept[i].sub, "Old Mission")) seen = 1;
+            assert(!strstr(q, saves_dir));
+        }
+        assert(seen);
+        /* the longest name a backup has must survive being picked */
+        char longest[64], name[48]; sdb_format_backup_name((time_t)1700000000, name, sizeof name);
+        snprintf(longest, sizeof longest, "@%s", name); ps3_save_pick(longest, 0);
+        assert(strcmp(s_pick, longest) == 0); ps3_save_pick(NULL, 0);
+        s_custom_save_root = 1;
     }
 
     /* 5. Step 7: fallback conditions and never waiting forever when closing */

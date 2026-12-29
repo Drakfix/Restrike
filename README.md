@@ -30,11 +30,6 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **Smoother and more direct**
 
-- **Lower input delay.** A finished frame is shown right away instead of waiting for the next one to begin. With a 60 fps
-  limit, the delay inside the game went from 29.8 to 16.8 ms; without a limit from about 17 to 15 ms.
-  *Off by default: `FLIP_HAND=1`.*
-- **Fewer freezes when something new appears.** Tuned prepares a recorded list of effects before the game starts. Restrike
-  also prepares the shaders missing from that list. One of those could freeze the picture for up to 219 ms. *On.*
 - **A smoother forward roll.** Cole no longer snaps upright at the end. *On; **Settings** > **General** > **Forward Roll**
   brings the original back.*
 - **Run by default** on the keyboard; Shift then walks. *Off; **Settings** > **Default Movement (Keyboard)**.*
@@ -107,6 +102,12 @@ This part is dombom645's work and mostly their own description. The numbers come
 - **A better picture with DLSS, DLAA and FSR 3:** the upscaler now knows how cars, people and the train move, so they no longer
   turn into haze far away. Pedestrians are no longer transparent at a distance, and trash on the water at the
   coast no longer flashes black.
+- **Lower input delay.** A finished frame is shown right away instead of waiting for the next one to begin, and frames come more
+  evenly with a frame rate limit. **Low Latency** goes further, with NVIDIA Reflex on cards that have it.
+- **Faster in 4K** with DLSS and DLAA, and scenery that stands fully behind buildings is not drawn (**Skip Covered Scenery**).
+- **Detailed City Blocks:** the original keeps the 8 nearest blocks in full detail; up to 16 are possible now. Costs frame rate.
+- **Saving and loading inside the game's own menu.** Stay on a save for a second to see its details. A deleted save moves to the
+  folder `savedata_deleted` next to your saves.
 - **Triple buffering**, with double as an option (**Settings** > **Video** > **Buffering**).
 - **The USA disc** (`BCUS98119`).
 - **Much higher frame rates.** On the test PC (8-core CPU, mid-range RTX card, 1080p) the busy plaza at the
@@ -223,6 +224,10 @@ the same as **Update now** without the window.
 - [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN`
   but no decrypted `EBOOT.elf`. Setup uses it to decrypt the executable.
 - About 12 GB of free disk space and 16 GB of RAM.
+- [Python 3.10+](https://www.python.org/downloads/) and the [Visual Studio Build
+  Tools](https://visualstudio.microsoft.com/downloads/) 2022 or 2026, with **Desktop development with C++** and **C++ Clang
+  Compiler for Windows**. The launcher can install both for you.
+- [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN` but no decrypted `EBOOT.elf`.
 
 ## Fewer CPU cores (simulated)
 
@@ -231,22 +236,17 @@ CPU were switched off for the game, and everything else stayed the same:
 
 | Cores / threads left | Average | Slowest 1% |
 |---|---|---|
-| 8 / 16 (all) | 156 fps | 109 fps |
-| 6 / 12 | 140 fps | 96 fps |
-| 4 / 8 | 109 fps | 74 fps |
-| 4 / 4 | 77 fps | 45 fps |
+| 8 / 16 (all) | 175 fps | 120 fps |
+| 6 / 12 | 158 fps | 119 fps |
+| 4 / 8 | 113 fps | 83 fps |
+| 4 / 4 | 87 fps | 56 fps |
 
-Please read these as a rough guide, not as a promise:
+This is a rough guide, not a promise. The cores that were left are still those of a fast, recent CPU with an unusually large 96 MB
+cache. **A real older CPU will be slower than this.** The numbers are from one place, the plaza at the start, at 1080p without a
+frame rate limit; other places can be heavier. They are higher than the number at the top of this page because that one was measured
+from outside the game, with a tool that takes some speed itself.
 
-- The cores that were left are still those of a fast, recent CPU with an unusually large 96 MB cache. **A real older
-  CPU has slower cores and much less cache, so it will be slower than this.** How much slower has not been measured.
-- It is one place: the plaza at the start, 1080p, no frame rate limit. Other places can be heavier, and big explosions
-  are.
-- Each row is one run of about half a minute (two for the first row), with nothing else running on the PC. The same
-  test can differ by a few percent from run to run.
-
-With 4 cores and 4 threads the frame rate was uneven, so a frame rate limit may feel better there. With all cores and
-a 60 fps limit the game kept about 4 of the 16 threads busy.
+With all cores and a 60 fps limit the game kept fewer than 4 of the 16 threads busy.
 
 ## Building the programs
 
@@ -286,7 +286,8 @@ and Player Model (play as Zeke, Trish, Kessler, Alden or John). Set `TRAINER=0`
 to turn it off.
 
 **F12** opens the settings while you play, without the pause menu. **F1** shows the frame rate, a second press shows
-details (a graph of the frame times, the slowest 1% and 0.1%, graphics card and CPU use) and a third press hides it.
+details (a graph of the frame times, the slowest 1% and 0.1%, graphics card, graphics memory and CPU use) and a third press
+hides it. If the frame rate often drops for a moment, try **Graphics Memory** on Reserved (Settings, Graphics).
 **F11** switches full screen. **F3** to **F9** are test keys that are still active:
 F4, F5, F6 and F8 change how the city is drawn, and F3, F7 and F9 write test recordings into the game folder. If part
 of the city disappears after pressing **F4**, press it twice more.
@@ -316,12 +317,16 @@ Restrike\
 In the game, every mod also has a row in the **Mods** tab of the settings (F12 or pause menu > Settings), where you can
 switch it on and off while playing. If two mods replace the same picture, the upper one is shown. No game file is changed.
 
-The mods were made for the digital version of the game, which stores its pictures in a different order. The game therefore
-compares each picture of a mod with its own ones to find out which one it replaces. That works well for recoloured and
-partly redrawn pictures; one that looks nothing like the original can be missed or land in the wrong place. The game's Mods tab
-shows how many were found. If one is wrong, a text file `mods\places.txt` can correct it, one line per picture: the pack,
-the place in the mod's file name and the right place in this version, for example `core.xpp 04ebb080 04f261a0`.
-`shadercache\picmods.txt` in `infamous-recomp` lists what was found.
+The game finds the picture a mod replaces by comparing the two. That works well for recoloured and partly redrawn pictures; one that
+looks nothing like the original can be missed or land in the wrong place. The game's Mods tab shows how many were found.
+
+<details>
+<summary>If a picture lands in the wrong place</summary>
+
+A text file `mods\places.txt` can correct it, one line per picture: the pack, the place in the mod's file name and the right place in
+this version, for example `core.xpp 04ebb080 04f261a0`. `shadercache\picmods.txt` in `infamous-recomp` lists what was found.
+
+</details>
 
 Good to know:
 
