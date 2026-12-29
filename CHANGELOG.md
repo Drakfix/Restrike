@@ -15,6 +15,7 @@ The section of a version becomes the text of its GitHub release, which the launc
   bars. Wider pictures show more of the city at the sides, higher ones more above and below. It takes effect at the next
   start and costs graphics card time.
 - **HUD Position:** health, map and texts in the middle, at the edges of the screen, or stretched.
+- **Gigawatt Blades:** if you own this DLC, add your file on the launcher's Mods & DLC page, or drop it onto the window.
 
 The placing of the HUD on wide screens is boingusoalgo's work, from
 [their fork](https://github.com/boingusoalgo/inFAMOUSreborn-oalgo).

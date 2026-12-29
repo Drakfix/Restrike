@@ -4,6 +4,7 @@ pub mod addons;
 #[cfg(feature = "gui")]
 pub mod city;
 pub mod diff;
+pub mod dlc;
 pub mod game;
 pub mod hash;
 pub mod iso;

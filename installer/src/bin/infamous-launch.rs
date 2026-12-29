@@ -1,5 +1,5 @@
 //! `Restrike.exe`: the launcher. Play, settings (the same ones as the in-game Settings menu), picture mods,
-//! saves, updates from the project's releases and repair. It starts the game the way `installer/launch.txt`
+//! the DLC file, saves, updates from the project's releases and repair. It starts the game the way `installer/launch.txt`
 //! says, without a console window.
 //!
 //! `Restrike.exe --play` skips the window and starts the game straight away.
@@ -14,7 +14,7 @@ use infamous_installer::launch::{self, Launch, State};
 use infamous_installer::manifest::{Addon, Manifest};
 use infamous_installer::setup::{self, Installer};
 use infamous_installer::ui::{self, Karma, Sign, BAD, MARGIN, MUTED, TEXT};
-use infamous_installer::{addons, managed, mods, saves, update, util};
+use infamous_installer::{addons, dlc, managed, mods, saves, update, util};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -36,7 +36,7 @@ enum Page {
 const PAGES: [(Page, &str); 6] = [
     (Page::Home, "Home"),
     (Page::Settings, "Settings"),
-    (Page::Mods, "Mods"),
+    (Page::Mods, "Mods & DLC"),
     (Page::Saves, "Saves"),
     (Page::Updates, "Updates and repair"),
     (Page::About, "About"),
@@ -1032,6 +1032,22 @@ impl App {
         }
     }
 
+    /// Put the player's DLC file where the game looks for it (`None`: take it out).
+    fn set_dlc(&mut self, file: Option<&Path>) {
+        let Some(games) = self.state.launch.hdd_games() else {
+            return;
+        };
+        let done = match file {
+            Some(f) => dlc::add(&games, f)
+                .map(|()| "Gigawatt Blades added. Restart the game if it is running."),
+            None => dlc::remove(&games).map(|()| "Gigawatt Blades removed."),
+        };
+        self.note = Some(match done {
+            Ok(t) => (true, t.into()),
+            Err(e) => (false, e),
+        });
+    }
+
     /// Unpack mods into the mods folder, on their own thread.
     fn add_mods(&mut self, files: Vec<PathBuf>, ctx: &egui::Context) {
         let Some(dir) = mods::folder(&self.state.launch.exe) else {
@@ -1061,8 +1077,8 @@ impl App {
     fn mods_page(&mut self, ui: &mut Ui) {
         ui::heading(
             ui,
-            "Mods",
-            "Picture mods made for the PS3 game: other button prompts, HUD colours, clothes.",
+            "Mods & DLC",
+            "Your DLC file, and picture mods: other button prompts, HUD colours, clothes.",
         );
         let ctx = ui.ctx().clone();
         let exe = self.state.launch.exe.clone();
@@ -1109,7 +1125,20 @@ impl App {
         ui.add_space(4.0);
         let found = self.mods.get_or_insert_with(|| mods::find(&exe)).clone();
         let mut change = None;
+        let games = self.state.launch.hdd_games();
+        let blades = games.is_some_and(|g| dlc::installed(&g));
+        let mut dlc_press = false;
         ui::scroll(ui, "mods", 8.0, |ui| {
+            let (hint, button) = if blades {
+                ("Added from your own file.", "Remove")
+            } else {
+                (
+                    "Own this DLC? Add your file, super_melee_sentinel.edat.",
+                    "Add file",
+                )
+            };
+            dlc_press = ui::action_row(ui, "Gigawatt Blades", hint, button, true);
+            ui::rule(ui);
             if found.mods.is_empty() {
                 ui::section(ui, "No mods yet");
                 ui::small(
@@ -1157,6 +1186,17 @@ impl App {
         }
         if !add.is_empty() {
             self.add_mods(add, &ctx);
+        }
+        if dlc_press {
+            if blades {
+                self.set_dlc(None);
+            } else if let Some(f) = rfd::FileDialog::new()
+                .set_title("Choose your Gigawatt Blades file")
+                .add_filter("DLC file", &["edat"])
+                .pick_file()
+            {
+                self.set_dlc(Some(&f));
+            }
         }
     }
 
@@ -1445,7 +1485,13 @@ impl eframe::App for App {
         });
         if !dropped.is_empty() && !self.state.launch.settings_only {
             self.go(Page::Mods);
-            self.add_mods(dropped, ctx);
+            let (files, mods): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|f| dlc::is_dlc(f));
+            if !mods.is_empty() {
+                self.add_mods(mods, ctx);
+            }
+            if let Some(f) = files.first() {
+                self.set_dlc(Some(f));
+            }
         }
         if ctx.input(|i| i.viewport().close_requested()) && self.busy() && !self.ask_close {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
