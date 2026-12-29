@@ -1412,7 +1412,7 @@ static void audio_mix_loop_paced(void)
                      extern volatile unsigned long long g_audio_wav_blk; g_audio_wav_blk++; } }   /* v249: F7 marks log it */
 #ifdef _WIN32
         /* local: AUDIO_WAV recordings: F2 in the game window writes the position down */
-          if (g_audio_wav_blk) { static int was; const int dn = (GetAsyncKeyState(0x71) & 0x8000) != 0;
+          if (g_audio_wav_blk) { static int was; extern int ps3_test_keys(void); const int dn = ps3_test_keys() && (GetAsyncKeyState(0x71) & 0x8000) != 0;
             if (dn && !was) { HWND fg = GetForegroundWindow(); DWORD pid = 0; if (fg) GetWindowThreadProcessId(fg, &pid);
               if (pid == GetCurrentProcessId()) fprintf(stderr, "[audio-mark] F2 at %.2f s of the recording\n", (double)g_audio_wav_blk * CELL_AUDIO_BLOCK_SAMPLES / 48000.0); }
             was = dn; }

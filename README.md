@@ -288,9 +288,8 @@ to turn it off.
 **F12** opens the settings while you play, without the pause menu. **F1** shows the frame rate, a second press shows
 details (a graph of the frame times, the slowest 1% and 0.1%, graphics card, graphics memory and CPU use) and a third press
 hides it. If the frame rate often drops for a moment, try **Graphics Memory** on Reserved (Settings, Graphics).
-**F11** switches full screen. **F3** to **F9** are test keys that are still active:
-F4, F5, F6 and F8 change how the city is drawn, and F3, F7 and F9 write test recordings into the game folder. If part
-of the city disappears after pressing **F4**, press it twice more.
+**F11** switches full screen. **F2** to **F9** are test keys and do nothing unless you turn on **Test Keys** in the
+settings: some change how the city is drawn, others write test recordings into the game folder.
 
 ## Picture mods (optional)
 

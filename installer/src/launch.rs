@@ -767,6 +767,14 @@ const GAME: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "TEST_KEYS",
+        label: "Test Keys (F2 to F9)",
+        hint: "Extra keys for finding problems in the game. Leave this off to play.",
+        vals: &["0", "1"],
+        names: &["Off", "On"],
+        fallback: 0,
+    },
+    Row {
         key: "AUDIO_VOLUME",
         label: "Master Volume",
         hint: "Overall game volume.",
@@ -824,6 +832,7 @@ const INI_ORDER: &[&str] = &[
     "SKIP_INTRO",
     "AUTOSAVES",
     "AUDIO_VOLUME",
+    "TEST_KEYS",
     "PS3_LANG",
 ];
 

@@ -803,6 +803,17 @@
       "defaults": { "AUTOSAVES": "10" }
     },
     {
+      "id": "test_keys",
+      "label": "Test Keys (F2 to F9)",
+      "group": "Game",
+      "help": "Extra keys for finding problems in the game. Leave this off to play.",
+      "choices": [
+        { "label": "Off", "set": { "TEST_KEYS": "0" } },
+        { "label": "On", "set": { "TEST_KEYS": "1" } }
+      ],
+      "defaults": { "TEST_KEYS": "0" }
+    },
+    {
       "id": "audio_volume",
       "label": "Master Volume",
       "group": "Game",

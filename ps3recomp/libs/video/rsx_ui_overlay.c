@@ -643,6 +643,13 @@ typedef struct { const char* key; const char* label; int restart; int n; const c
 extern volatile int g_ui_pad_port_dz, g_ui_pad_dz_l, g_ui_pad_dz_r, g_ui_pad_cam_accel;
 /* older autosaves kept (cellSaveData.c, -1 = not set here) */
 extern volatile int g_ui_autosaves;
+/* the keys F2 to F9 for testing (-1 = not set here, then TEST_KEYS, off when that is missing too) */
+volatile int g_ui_test_keys = -1;
+int ps3_test_keys(void)
+{
+    static int env = -1; if (env < 0) { const char* e = getenv("TEST_KEYS"); env = e && *e == '1'; }
+    return g_ui_test_keys >= 0 ? g_ui_test_keys : env;
+}
 /* colour correction (rsx_colorfix.h, -1 = not set here) */
 extern volatile int g_ui_color_bright, g_ui_color_contrast, g_ui_color_sat;
 #define PCT21(a, b) { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" }, \
@@ -719,6 +726,7 @@ static MItem s_mi[] = {
     { "AUTOSAVES",       "Autosaves Kept",     0, 5, { "10", "0", "5", "25", "50" }, { "10", "Newest Only", "5", "25", "50" } },
     { "AUDIO_VOLUME",    "Master Volume",      0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                       { "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" } },
+    { "TEST_KEYS",       "Test Keys (F2 to F9)", 0, 2, { "0", "1" }, { "Off", "On" } },
     /* v243K (from PR #25): game language (dialogue, subtitles, HUD); cellSysutil.c + infamous_lang.h read PS3_LANG */
     { "PS3_LANG",        "Language",           1, 12, { "english", "british", "french", "german", "italian", "spanish", "dutch", "polish", "portuguese", "russian", "korean", "chinese_t" },
                                                       { "English (US)", "English (UK)", "French", "German", "Italian", "Spanish", "Dutch", "Polish", "Portuguese", "Russian", "Korean (text)", "Chinese (text)" } },
@@ -824,6 +832,7 @@ static const char* mi_help(int i)
         { "PAD_MOUSE_AIM_SPEED", "Mouse sensitivity while aiming." },
         { "PAD_MOUSE_INVERT_Y", "Move the mouse up to look down." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
+        { "TEST_KEYS",       "Extra keys for finding problems in the game. Leave this off to play." },
         { "AUTOSAVES",       "How many older autosaves you can go back to in Load Game." },
         { "AUDIO_VOLUME",    "Overall game volume." },
     };
@@ -920,6 +929,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "ANIM_LOD")) g_set_anim_lod = atoi(v);
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
     else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
+    else if (!strcmp(m->key, "TEST_KEYS")) g_ui_test_keys = atoi(v);
     else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
     else if (!strcmp(m->key, "COLOR_BRIGHT")) g_ui_color_bright = atoi(v);
     else if (!strcmp(m->key, "COLOR_CONTRAST")) g_ui_color_contrast = atoi(v);

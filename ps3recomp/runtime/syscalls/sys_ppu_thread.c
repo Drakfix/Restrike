@@ -1902,8 +1902,8 @@ static void* fz_watch_thread(void* p)
 {
     (void)p;
     int blk_ms = 2000; { const char* e = getenv("FREEZE_BLOCK_MS"); if (e) blk_ms = atoi(e); if (blk_ms < 100) blk_ms = 100; }
-    int key = 0x77; /* VK_F8 */
-    { const char* e = getenv("FREEZE_KEY"); if (e && (e[0] == 'F' || e[0] == 'f')) { int f = atoi(e + 1); if (f >= 1 && f <= 12) key = 0x6F + f; } }
+    int key = 0x77, own = 0; /* VK_F8, only with the setting Test Keys; a key named by FREEZE_KEY works always */
+    { const char* e = getenv("FREEZE_KEY"); if (e && (e[0] == 'F' || e[0] == 'f')) { int f = atoi(e + 1); if (f >= 1 && f <= 12) { key = 0x6F + f; own = 1; } } }
     fprintf(stderr, "[FREEZE] v98b freeze watchdog ON (FREEZE_DUMP=0 off): press F%d in the game window during a freeze to dump all PPU threads; "
                     "auto dump when SPURS inst 0 goes idle; long block > %d ms logged\n", key - 0x6F, blk_ms);
     uint64_t last_slow = fz_now_ms(), last_spurs = 0; long nlong = 0; int key_was = 0; (void)key_was;
@@ -1915,7 +1915,7 @@ static void* fz_watch_thread(void* p)
 #endif
         uint64_t now = fz_now_ms();
 #ifdef _WIN32
-        {   int down = (GetAsyncKeyState(key) & 0x8000) != 0;
+        {   extern int ps3_test_keys(void); int down = (own || ps3_test_keys()) && (GetAsyncKeyState(key) & 0x8000) != 0;
             if (down && !key_was) {
                 HWND fg = GetForegroundWindow(); DWORD pid = 0;
                 if (fg) GetWindowThreadProcessId(fg, &pid);

@@ -1929,6 +1929,10 @@ static u32    s_lock_n  = 0;
  * Win32 window
  * -----------------------------------------------------------------------*/
 
+/* F2 to F9 are for testing: only with the setting "Test Keys" (rsx_ui_overlay.c), off for players. */
+int ps3_test_keys(void);
+static int test_key_down(int vk) { return ps3_test_keys() && s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
 static LRESULT CALLBACK d3d12_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
@@ -1974,7 +1978,7 @@ static LRESULT CALLBACK d3d12_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if (e && *e == '1') { s_d3d.window_closed = 1; DestroyWindow(hwnd); }
         } else if (wp == VK_F1 && !(lp & (1 << 30))) {   /* F1 = FPS counter: simple, detailed (graph, lows, GPU / CPU), off (rsx_ui_overlay.c) */
             extern volatile int g_uiov_show_fps; g_uiov_show_fps = (g_uiov_show_fps + 1) % 3;
-        } else if (wp == VK_F7 && !(lp & (1 << 30))) {   /* local: F7 = record a profile / stop (rsx_ui_overlay.c rec_tick) */
+        } else if (wp == VK_F7 && !(lp & (1 << 30)) && ps3_test_keys()) {   /* local: F7 = record a profile / stop (rsx_ui_overlay.c rec_tick) */
             extern volatile int g_rec_req; g_rec_req = 1;
         } else if (wp == VK_F11 && !(lp & (1 << 30))) {   /* F11 = fullscreen (v212: F1 no longer) */
             static int fs = 0; static WINDOWPLACEMENT wpl; static LONG style = 0;
@@ -8534,7 +8538,7 @@ static void lod_scale_tick(void)
     }
     if (!s_lod_ht || !vm_base) return;
     { static int f5_was = 0;
-      const int f5 = s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F5) & 0x8000);
+      const int f5 = test_key_down(VK_F5);
       if (f5 && !f5_was) {
           s_lod_on = !s_lod_on; u32 restored = 0;
           for (u32 i = 0; i < LOD_HT; i++) { LodRec* r = &s_lod_ht[i]; if (!r->ea) continue;
@@ -14420,13 +14424,13 @@ skip_dump_consider: ;
      * rsxcap/frame_NN (no special launcher needed). 2026-10-04. */
     { static int f9_left = 0, f9_idx = 100, f9_wait = 0;
       { static int f6_was = 0;   /* v152: F6 = coarse-world restriction off/on (test for late-appearing cars) */
-        const int f6 = s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F6) & 0x8000);
+        const int f6 = test_key_down(VK_F6);
         if (f6 && !f6_was) { g_lsk_f6_off = !g_lsk_f6_off;
             fprintf(stderr, "[LODSKY] v152 F6 -> coarse-world restriction %s%c", g_lsk_f6_off ? "OFF" : "ON", 10); }
         f6_was = f6; }
       { static int f4_was = 0;   /* v163c: F4 = job-205 main-view occlusion tree normal / neutral(+) / neutral(-) */
         extern volatile int g_occ_live;
-        const int f4 = s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F4) & 0x8000);
+        const int f4 = test_key_down(VK_F4);
         if (f4 && !f4_was) { int m = g_occ_live < 0 ? 0 : g_occ_live; g_occ_live = (m + 1) % 3;
             fprintf(stderr, "[occ] F4 -> mode %d (%s)%c", g_occ_live,
                     g_occ_live == 0 ? "normal occlusion" : g_occ_live == 1 ? "occluder planes neutral d=+1e30" : "occluder planes neutral d=-1e30", 10); }
@@ -14440,7 +14444,7 @@ skip_dump_consider: ;
         static int cv = -1, f8_was = 0, logged = 0; extern uint8_t* vm_base;
         if (cv < 0) { const char* e = getenv("CULL_VP_SCALE"); cv = (e && *e == '0') ? 0 : 1;
             fprintf(stderr, "[CULLVP] v175 SPU cull viewport scaling %s (RES_SCALE %.0f; F8 toggles)%c", cv ? "ON" : "off", s_res_scale, 10); }
-        const int f8 = s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F8) & 0x8000);
+        const int f8 = test_key_down(VK_F8);
         if (f8 && !f8_was) { cv = !cv; fprintf(stderr, "[CULLVP] F8 -> %s%c", cv ? "ON (cull at render resolution)" : "off (cull at 720p, game default)", 10); }
         f8_was = f8;
         /* DLSS / DLAA move the picture by parts of a pixel every frame, so a triangle between two pixel centres of the resting
@@ -14471,14 +14475,14 @@ skip_dump_consider: ;
                 fprintf(stderr, "[CULLVP] block at 0x008E40F8 not recognised (w=%u h=%u %g %g %g %g) -- left alone%c", w, h, v[0], v[1], v[2], v[3], 10); }
         } }
       { static int f5x_was = 0;  /* v231: F5 toggles the LOD_CLASS_SCALE draw distance live */
-        const int f5x = s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F5) & 0x8000);
+        const int f5x = test_key_down(VK_F5);
         if (f5x && !f5x_was) { g_lodx_f5_off = !g_lodx_f5_off;
             fprintf(stderr, "[LODX] F5 -> draw-distance scale %s%c", g_lodx_f5_off ? "OFF (original pop-in)" : "ON", 10); }
         f5x_was = f5x; }
       lodtab_tick();             /* v231 LOD_CLASS_SCALE draw-distance table */
       lod_scale_tick();          /* v160 LOD_DIST_SCALE (+ F5 toggle) */
       { static int f3_was = 0;   /* v159: F3 = guest memory dump + the F9 capture */
-        const int f3 = s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F3) & 0x8000);
+        const int f3 = test_key_down(VK_F3);
         if (f3 && !f3_was) {
             ps3_guest_memdump();
             { static int ge = -1; if (ge < 0) { const char* e = getenv("GEOM_DUMP"); ge = (e && *e == '0') ? 0 : 1; }
@@ -14487,7 +14491,7 @@ skip_dump_consider: ;
                 fprintf(stderr, "[RSXCAP] F3: capturing the next 3 frames (with the memory dump)%c", 10); }
         }
         f3_was = f3; }
-      if (s_d3d.hwnd && GetForegroundWindow() == s_d3d.hwnd && (GetAsyncKeyState(VK_F9) & 0x8000)) {
+      if (test_key_down(VK_F9)) {
           if (!f9_wait) { f9_left = 3; f9_wait = 1; s_cp_armed = 1;
               fprintf(stderr, "[RSXCAP] F9: capturing the next 3 frames%c", 10); }
       } else f9_wait = 0;
