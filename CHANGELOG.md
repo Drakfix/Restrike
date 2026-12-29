@@ -2,6 +2,41 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.4.0
+
+New menus, controller shortcuts, and dombom645's newest version with higher frame rates.
+
+New in the menus:
+
+- **New settings and cheats menus** with their own artwork, better sorted and easier to read. You still see the game behind them.
+- **Controller shortcuts:** hold **View** (Select, Share, Create or Minus on other controllers) and press **Y** (Triangle) for the
+  settings, **X** (Square) for the cheats or **B** (Circle) for the frame rate. View alone still opens the map, when you let go
+  of it.
+- **Button pictures follow what you use:** the menus, the skip prompt and the save list show keys or the buttons of your controller.
+- **A hint at the start** shows which keys or buttons open the menus. You can turn it off with **Key Hints at Start**.
+- **Cheats are off at first.** If you use them, turn on **Settings > Game > Cheats** after this update.
+- **Test keys are off at first.** F2 to F9 no longer change the picture by accident. **Test Keys** brings them back.
+- **Frame Generation is gone.** DLSS, DLAA and FSR 3 upscaling stay.
+
+From dombom645's version:
+
+- **Higher frame rates and fewer stutters.** At the same city detail we measured 5% more than 1.3.0 in one place. On
+  dombom645's PC, 4K with DLSS or DLAA gained 14 to 22%.
+- **Detailed City Blocks:** up to 16 blocks around you in full detail instead of 8. This costs frame rate.
+- **Skip Covered Scenery:** scenery that stands fully behind buildings is not drawn.
+- **Low Latency** setting, with NVIDIA Reflex on cards that have it, and more even frames with a frame rate limit.
+- **Saving and loading inside the game's own menu.** A save is only replaced once the new one is complete, and deleted saves
+  move to a folder instead of being lost.
+- **Continue loads the newest save**, also when that is not an autosave.
+- **With more than one controller**, the game listens to the one you use.
+
+Fixes:
+
+- **No more pink line around movies** (issue 17).
+- **Repair and adding DLSS or FSR** could put older files back over an updated installation (fix by dombom645).
+
+Tested in the game with the European version and the USA PlayStation Store version. The USA disc was not tested with this version.
+
 ## 1.3.0
 
 Three new picture settings under Settings > Graphics. All are off at first, can be changed while you play, and cost a little

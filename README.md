@@ -50,6 +50,12 @@ You build the game on your own PC from that copy. The game and its data files ar
 
   *All off; **Settings** > **Graphics**.*
 
+**Menus you can find and read**
+
+- **Our own settings and cheats menus,** drawn for this game, opened with **F12** and **F10** or from the controller
+  ([details](#playing)). A hint at the start shows how.
+- **Button pictures follow what you use:** keys, or the buttons of your controller.
+
 **A second version of the game**
 
 - **The USA PlayStation Store version works too** (`NPUA80480`), besides the European disc. Setup recognizes it by itself, and
@@ -67,6 +73,7 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **Small fixes**
 
+- No more pink line around movies.
 - Controller dead zones and camera acceleration are kept: they were saved, but not read at the next start.
 - The FPS counter counts only frames that are really shown.
 - The autosave notice always appears inside the game. The USA PlayStation Store version sometimes opened it as a Windows
