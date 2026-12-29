@@ -6,9 +6,10 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 - **No more stretched picture.** On screens that are not 16:9 (ultrawide, 16:10, 5:4) the picture keeps its shape, with black
   bars around it.
-- **Ultrawide Picture** (Settings > Display, off at first): on a screen wider than 16:9 the game fills the whole screen and
-  shows more of the city at the sides, up to 32:9. It takes effect at the next start and costs graphics card time.
-- **Ultrawide HUD:** health, map and texts in the middle, at the edges of the screen, or stretched.
+- **Fill the Screen** (Settings > Display, off at first): no black bars on ultrawide, 16:10 and 5:4 screens. Ultrawide screens
+  show more of the city at the sides (up to 32:9), 16:10 and 5:4 screens more above and below. It takes effect at the next
+  start and costs graphics card time.
+- **HUD Position:** health, map and texts in the middle, at the edges of the screen, or stretched.
 
 The placing of the HUD on wide screens is boingusoalgo's work, from
 [their fork](https://github.com/boingusoalgo/inFAMOUSreborn-oalgo).

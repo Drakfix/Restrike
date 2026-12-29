@@ -703,8 +703,8 @@ extern volatile int g_ui_color_bright, g_ui_color_contrast, g_ui_color_sat;
 static MItem s_mi[] = {
     { "FULLSCREEN",      "Display Mode",       0, 2, { "0", "1" }, { "Windowed", "Fullscreen" } },
     { "RES_SCALE",       "Resolution",         0, 5, { "1", "1.5", "2", "2.5", "3" }, { "720p", "1080p", "1440p", "1800p", "2160p (4K)" } },
-    { "ULTRAWIDE",       "Ultrawide Picture",  1, 2, { "0", "1" }, { "Off (black bars)", "On" } },
-    { "UW_HUD",          "Ultrawide HUD",      0, 3, { "1", "2", "0" }, { "Centered", "Screen Edges", "Stretched" } },
+    { "ULTRAWIDE",       "Fill the Screen",    1, 2, { "0", "1" }, { "Off (black bars)", "On" } },
+    { "UW_HUD",          "HUD Position",       0, 3, { "1", "2", "0" }, { "Centered", "Screen Edges", "Stretched" } },
     /* Anti-aliasing (FXAA / SMAA, built in) + separate NVIDIA DLSS and AMD FSR 3 rows (when built with those SDKs). */
     { "AA_MODE",         "Anti-Aliasing",      0, 5, { "off", "fxaa", "smaa_medium", "smaa_high", "smaa_ultra" },
                                                      { "Off", "FXAA", "SMAA Medium", "SMAA High", "SMAA Ultra" } },
@@ -868,8 +868,8 @@ static const char* mi_help(int i)
         { "PAD_MOUSE_SPEED", "Mouse sensitivity while you look around." },
         { "PAD_RUN_DEFAULT", "What Cole does while you hold a direction key without Shift." },
         { "RES_SCALE",       "Output size of the picture. Costs GPU time only." },
-        { "ULTRAWIDE",       "For screens wider than 16:9: fills the screen and shows more at the sides. Costs graphics card time." },
-        { "UW_HUD",          "Where health, map and texts go when Ultrawide Picture is on." },
+        { "ULTRAWIDE",       "For ultrawide and 16:10 screens: no black bars, you see more of the city. Costs graphics card time." },
+        { "UW_HUD",          "Where health, map and texts go when Fill the Screen is on." },
         { "AA_MODE",         "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting." },
         { "DLSS_UP",         "DLAA or upscaling for NVIDIA RTX cards. Locks Anti-Aliasing and FSR while active." },
         { "FSR_UP",          "Native AA or upscaling for any modern GPU. Locks Anti-Aliasing and DLSS while active." },

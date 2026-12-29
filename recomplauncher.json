@@ -156,9 +156,9 @@
     },
     {
       "id": "ultrawide",
-      "label": "Ultrawide Picture",
+      "label": "Fill the Screen",
       "group": "Display",
-      "help": "For screens wider than 16:9: fills the screen and shows more at the sides.",
+      "help": "For ultrawide and 16:10 screens: no black bars, you see more of the city.",
       "choices": [
         { "label": "Off (black bars)", "set": { "ULTRAWIDE": "0" } },
         { "label": "On", "set": { "ULTRAWIDE": "1" } }
@@ -167,9 +167,9 @@
     },
     {
       "id": "uw_hud",
-      "label": "Ultrawide HUD",
+      "label": "HUD Position",
       "group": "Display",
-      "help": "Where health, map and texts go when Ultrawide Picture is on.",
+      "help": "Where health, map and texts go when Fill the Screen is on.",
       "choices": [
         { "label": "Centered", "set": { "UW_HUD": "1" } },
         { "label": "Screen Edges", "set": { "UW_HUD": "2" } },
