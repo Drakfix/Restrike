@@ -250,6 +250,22 @@ const DISPLAY: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "ULTRAWIDE",
+        label: "Fill the Screen",
+        hint: "For ultrawide and 16:10 screens: no black bars, you see more of the city.",
+        vals: &["0", "1"],
+        names: &["Off (black bars)", "On"],
+        fallback: 0,
+    },
+    Row {
+        key: "UW_HUD",
+        label: "HUD Position",
+        hint: "Where health, map and texts go when Fill the Screen is on.",
+        vals: &["1", "2", "0"],
+        names: &["Centered", "Screen Edges", "Stretched"],
+        fallback: 0,
+    },
+    Row {
         key: "PRESENT_VSYNC",
         label: "V-Sync",
         hint: "On removes tearing. Off reacts a little faster.",
@@ -804,6 +820,8 @@ const GAME: &[Row] = &[
 const INI_ORDER: &[&str] = &[
     "FULLSCREEN",
     "RES_SCALE",
+    "ULTRAWIDE",
+    "UW_HUD",
     "AA_MODE",
     "DLSS_UP",
     "FSR_UP",

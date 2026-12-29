@@ -9,6 +9,15 @@ The section of a version becomes the text of its GitHub release, which the launc
   red for an evil one.
 - Overwriting and deleting ask first, with "No" chosen. Deleted saves still move to a folder instead of being lost.
 - Korean and Chinese keep the save page inside the game's own menu.
+- **No more stretched picture.** On screens that are not 16:9 (ultrawide, 16:10, 5:4) the picture keeps its shape, with black
+  bars around it.
+- **Fill the Screen** (Settings > Display, off at first): no black bars on ultrawide, 16:10 and 5:4 screens. Ultrawide screens
+  show more of the city at the sides (up to 32:9), 16:10 and 5:4 screens more above and below. It takes effect at the next
+  start and costs graphics card time.
+- **HUD Position:** health, map and texts in the middle, at the edges of the screen, or stretched.
+
+The placing of the HUD on wide screens is boingusoalgo's work, from
+[their fork](https://github.com/boingusoalgo/inFAMOUSreborn-oalgo).
 
 ## 1.4.0
 

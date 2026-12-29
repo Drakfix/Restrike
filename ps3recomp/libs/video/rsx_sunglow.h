@@ -139,7 +139,7 @@ static void sg_handoff(void)
 /* How far the sun is outside the picture, in picture heights. */
 static float sg_outside(const SgScene* a)
 {
-    const float x = (a->u < 0.0f ? -a->u : a->u > 1.0f ? a->u - 1.0f : 0.0f) * (float)s_d3d.width / (float)s_d3d.height;
+    const float x = (a->u < 0.0f ? -a->u : a->u > 1.0f ? a->u - 1.0f : 0.0f) * (float)s_d3d.width * s_uw_k / (float)s_d3d.height;
     const float y = a->v < 0.0f ? -a->v : a->v > 1.0f ? a->v - 1.0f : 0.0f;
     return sqrtf(x * x + y * y);
 }

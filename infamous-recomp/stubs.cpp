@@ -327,6 +327,7 @@ static void pm_start()
 #include "save_menu.h"   /* saving and loading inside the pause menu */
 
 #include "roll_smooth.h"   /* ROLL_SMOOTH: softer end of the forward roll */
+#include "ultrawide_cam.h"   /* ULTRAWIDE: the camera for a wider picture */
 
 extern "C" void ps3_load_prx_modules(void)
 {
@@ -336,6 +337,7 @@ extern "C" void ps3_load_prx_modules(void)
     infamous_hangdump_start();
     pm_start();   /* v195 native pause-menu entries */
     roll_smooth::install();
+    ultrawide_cam::install();
     save_menu::start();
     infamous_trainer_install();   /* F10 trainer (trainer.cpp); TRAINER=0 = off */
     ps3_hle_register_ctx(0x8A85674Du, "_cellSpursLFQueuePushBody",

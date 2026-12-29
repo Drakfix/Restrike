@@ -191,6 +191,8 @@ static volatile int s_sv_open = 0;              /* Save/Load list (rsx_ui_saves.
 static volatile ULONGLONG s_sv_close_ms = 0;
 static volatile int s_sv_need_clear = 0;
 static volatile HWND s_uiov_hwnd = NULL;
+volatile HWND g_rsx_view_hwnd = NULL;           /* where the picture is inside the game window (rsx_d3d12_backend.c) */
+static HWND view_of(HWND hwnd) { const HWND v = g_rsx_view_hwnd; return v ? v : hwnd; }
 static volatile int s_uiov_closing = 0;
 static volatile LONG s_uiov_wheel = 0;
 static WNDPROC s_uiov_orig_wndproc = NULL;
@@ -641,6 +643,7 @@ volatile int g_ui_comic_skip = 0, g_skip_state = 0;
 volatile unsigned long long g_skip_t = 0, g_skip_seen = 0, g_skip_hint_t = 0;
 volatile float g_skip_hold = 0.0f;
 extern volatile float g_audio_fade;   /* cellAudio.c */
+extern volatile int g_ui_uw_hud;   /* rsx_ultrawide.h: -1 = env, 0 stretched, 1 in the middle, 2 screen edges */
 extern volatile int g_ui_audio_volume;   /* cellAudio.c: master volume 0..100, -1 = env */
 volatile int g_ui_fps_cap = -2;      /* -2 not set (launcher F7 behaviour), 0 off, 1 auto (v209), else fps -- infamous_clock_probe.h */
 volatile int g_ui_kbm_glyphs = -1;   /* -1 env, 0 controller, 1 auto, 2 keyboard/mouse -- rsx_d3d12_backend.c */
@@ -700,6 +703,8 @@ extern volatile int g_ui_color_bright, g_ui_color_contrast, g_ui_color_sat;
 static MItem s_mi[] = {
     { "FULLSCREEN",      "Display Mode",       0, 2, { "0", "1" }, { "Windowed", "Fullscreen" } },
     { "RES_SCALE",       "Resolution",         0, 5, { "1", "1.5", "2", "2.5", "3" }, { "720p", "1080p", "1440p", "1800p", "2160p (4K)" } },
+    { "ULTRAWIDE",       "Fill the Screen",    1, 2, { "0", "1" }, { "Off (black bars)", "On" } },
+    { "UW_HUD",          "HUD Position",       0, 3, { "1", "2", "0" }, { "Centered", "Screen Edges", "Stretched" } },
     /* Anti-aliasing (FXAA / SMAA, built in) + separate NVIDIA DLSS and AMD FSR 3 rows (when built with those SDKs). */
     { "AA_MODE",         "Anti-Aliasing",      0, 5, { "off", "fxaa", "smaa_medium", "smaa_high", "smaa_ultra" },
                                                      { "Off", "FXAA", "SMAA Medium", "SMAA High", "SMAA Ultra" } },
@@ -796,7 +801,7 @@ static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Ga
 #define TAB_N 5
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS };
 static const char* const s_page[TAB_N][24] = {
-    { "#Picture", "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP",
+    { "#Picture", "FULLSCREEN", "RES_SCALE", "ULTRAWIDE", "UW_HUD", "AA_MODE", "DLSS_UP", "FSR_UP",
       "#Speed", "UI_FPS_CAP", "PRESENT_VSYNC", "LOW_LATENCY", "BACK_BUFFERS", "MEM_FULL",
       "#Colour", "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT" },
     { "#Light and shadow", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW",
@@ -863,6 +868,8 @@ static const char* mi_help(int i)
         { "PAD_MOUSE_SPEED", "Mouse sensitivity while you look around." },
         { "PAD_RUN_DEFAULT", "What Cole does while you hold a direction key without Shift." },
         { "RES_SCALE",       "Output size of the picture. Costs GPU time only." },
+        { "ULTRAWIDE",       "For ultrawide and 16:10 screens: no black bars, you see more of the city. Costs graphics card time." },
+        { "UW_HUD",          "Where health, map and texts go when Fill the Screen is on." },
         { "AA_MODE",         "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting." },
         { "DLSS_UP",         "DLAA or upscaling for NVIDIA RTX cards. Locks Anti-Aliasing and FSR while active." },
         { "FSR_UP",          "Native AA or upscaling for any modern GPU. Locks Anti-Aliasing and DLSS while active." },
@@ -978,6 +985,7 @@ static void menu_apply(int i, HWND hwnd)
     }
     else if (!strcmp(m->key, "PRESENT_VSYNC")) g_set_vsync = atoi(v);
     else if (!strcmp(m->key, "UI_FPS_CAP")) g_ui_fps_cap = atoi(v);
+    else if (!strcmp(m->key, "UW_HUD")) g_ui_uw_hud = atoi(v);
     else if (!strcmp(m->key, "LOW_LATENCY")) g_set_reflex = atoi(v) > 0 ? atoi(v) + 3 : 0;   /* 4 ours, 5 + Reflex, 6 + boost */
     else if (!strcmp(m->key, "CUTSCENE_SKIP")) g_ui_comic_skip = atoi(v);
     else if (!strcmp(m->key, "KBM_GLYPHS")) g_ui_kbm_glyphs = atoi(v);
@@ -1107,7 +1115,7 @@ static void menu_ask_reset(HWND hwnd)
 static int mouse_virt(HWND hwnd, unsigned bbw, unsigned bbh, float* vx, float* vy)
 {
     POINT pt; RECT rc;
-    if (!hwnd || GetForegroundWindow() != hwnd || !GetCursorPos(&pt) || !ScreenToClient(hwnd, &pt) || !GetClientRect(hwnd, &rc) || rc.bottom <= 0) return 0;
+    if (!hwnd || GetForegroundWindow() != hwnd || !GetCursorPos(&pt) || !ScreenToClient(view_of(hwnd), &pt) || !GetClientRect(view_of(hwnd), &rc) || rc.bottom <= 0) return 0;
     if (pt.x < 0 || pt.y < 0 || pt.x >= rc.right || pt.y >= rc.bottom) return 0;
     *vx = pt.x * (UIOV_VW_H / (float)rc.bottom) * ((float)rc.bottom / rc.right) * ((float)bbw / bbh);
     *vy = pt.y * (UIOV_VW_H / (float)rc.bottom);
@@ -1766,7 +1774,7 @@ static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
 #define SV_HH   32.0f
 #define SV_X1   448.0f         /* right end of a row */
 #define SV_DX0  534.0f         /* the details */
-#define SV_DX1  898.0f
+#define SV_DX1  (s_vw < 934.0f ? s_vw - 36.0f : 898.0f)   /* a 5:4 picture is only 900 wide */
 #define SV_EDGE 879.0f         /* where the torn edge of the ink begins */
 static const float C_RED[4] = { 1.0f, 0.357f, 0.278f, 1 };
 /* One line of the details, "Districts: 4 of 84". They come in the language the game was saved in, so what a line is goes by its
@@ -2262,7 +2270,7 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
         static int s_lbtn;
         int lb = (hwnd && GetForegroundWindow() == hwnd && (GetAsyncKeyState(VK_LBUTTON) & 0x8000)) ? 1 : 0;
         POINT pt; RECT rc;
-        if (hwnd && s_nb && GetCursorPos(&pt) && ScreenToClient(hwnd, &pt) && GetClientRect(hwnd, &rc) && rc.bottom > 0) {
+        if (hwnd && s_nb && GetCursorPos(&pt) && ScreenToClient(view_of(hwnd), &pt) && GetClientRect(view_of(hwnd), &rc) && rc.bottom > 0) {
             float vx = pt.x * (UIOV_VW_H / (float)rc.bottom), vy = pt.y * (UIOV_VW_H / (float)rc.bottom);
             vx *= ((float)rc.bottom / rc.right) * ((float)bbw / bbh);   /* client aspect may differ from backbuffer */
             for (int i = 0; i < s_nb; i++)

@@ -322,7 +322,7 @@ static __declspec(noinline) void ao_note(const rsx_state* st, const D3D12DrawRec
         if (fabsf(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 0.01f) return;
     }
     n.tx = l[0] / l[2]; n.ty = l[1] / l[2];
-    if (fabsf(n.tx * (float)s_d3d.height / (n.ty * (float)s_d3d.width) - 1.0f) > 0.05f) return;
+    if (fabsf(n.tx * (float)s_d3d.height / (n.ty * (float)s_d3d.width * s_uw_k) - 1.0f) > 0.05f) return;
     n.vs_idx = r->vs_idx; n.rt_off = r->rt_off; n.zeta_off = r->zeta_off; n.zw = r->zw; n.zh = r->zh; n.blend_key = r->blend_key;
     n.alb = r->tex[kind == 1 ? 0 : 3].raw; n.nrm = r->tex[kind == 1 ? 1 : 0].raw;
     if (InterlockedCompareExchange(&s_ao_rec_st, 1, 0) != 0) return;   /* all these passes of a frame have the same camera */
