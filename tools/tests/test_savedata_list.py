@@ -40,9 +40,10 @@ void uiov_dialog_close(void) {}
 unsigned long long uiov_last_draw_ms(void) { return 1; }
 int uiov_is_closing(void) { return g_mock_closing; }
 struct uiov_save_row;
+static int g_mock_index = -1;
 void uiov_saves_open(int is_save, const struct uiov_save_row* rows, int count, int initial_sel)
 { (void)is_save; (void)rows; (void)count; (void)initial_sel; }
-int uiov_saves_result(int* out_index) { if (out_index) *out_index = -1; return g_mock_result; }
+int uiov_saves_result(int* out_index) { if (out_index) *out_index = g_mock_index; return g_mock_result; }
 void uiov_saves_close(void) { g_mock_closed_calls++; }
 
 #include "cellSaveData.c"
@@ -154,30 +155,34 @@ int main(int argc, char** argv)
         f = fopen(sfp, "wb"); assert(f); fputs("CORRUPT_HEADER_ONLY\n", f); fclose(f);
     }
 
-    uiov_save_row rows[UIOV_SAVES_MAX_ROWS];
+    static uiov_save_row rows[UIOV_SAVES_MAX_ROWS];
     int init_sel = -1;
     int n = savedata_build_save_rows(saves_dir, "BLES00000_INFAMOUS_", 0, rows, UIOV_SAVES_MAX_ROWS, &init_sel);
-    assert(n == 9);
-    assert(rows[0].kind == UIOV_SV_SAVE);
-    assert(strcmp(rows[0].name, "Save 1") == 0);
-    assert(strcmp(rows[0].mission, "The Rescue") == 0);
-    assert(strcmp(rows[0].reputation, "Reputation: Champion") == 0);
-    assert(strcmp(rows[0].completion, "Completion: 13%") == 0);
-    assert(strcmp(rows[0].confirm, "Overwrite Save 1?") == 0);
-
-    /* Slot 2 (incomplete) is Empty and chosen as first free slot (index 1). */
-    assert(rows[1].kind == UIOV_SV_EMPTY);
-    assert(strcmp(rows[1].mission, "Empty") == 0);
-    assert(init_sel == 1);
-
-    /* Slot 5 (damaged PARAM.SFO) is Unreadable and CAN be overwritten. */
-    assert(rows[4].kind == UIOV_SV_UNREADABLE);
-    assert(strcmp(rows[4].mission, "Unreadable") == 0);
-    assert(strcmp(rows[4].confirm, "Overwrite Save 5?") == 0);
-
-    /* Last manual slot used in session takes priority for initial cursor. */
+    /* New Save (slot 2: the first free one, an incomplete save counts as free), the heading, the two used ones */
+    assert(n == 4);
+    assert(rows[0].kind == UIOV_SV_EMPTY);
+    assert(strcmp(rows[0].mission, "New Save") == 0 && strcmp(rows[0].name, "Save 2") == 0);
+    assert(strcmp(rows[0].dir_name, "BLES00000_INFAMOUS_2") == 0);
+    assert(init_sel == 0);
+    assert(rows[1].kind == UIOV_SV_HEADER && strcmp(rows[1].name, "Your Saves") == 0 && strcmp(rows[1].completion, "2 of 9") == 0);
+    {
+        int a = strcmp(rows[2].name, "Save 1") == 0 ? 2 : 3, b = 5 - a;
+        assert(rows[a].kind == UIOV_SV_SAVE);
+        assert(strcmp(rows[a].mission, "The Rescue") == 0);
+        assert(strcmp(rows[a].reputation, "Reputation: Champion") == 0);
+        assert(strcmp(rows[a].completion, "Completion: 13%") == 0);
+        assert(strcmp(rows[a].detail, "Reputation: Champion\nCompletion: 13%\nPowers: 21") == 0);
+        assert(strcmp(rows[a].confirm, "Overwrite Save 1?") == 0);
+        /* Slot 5 (damaged PARAM.SFO) is Unreadable and CAN be overwritten, but never as a new save. */
+        assert(rows[b].kind == UIOV_SV_UNREADABLE);
+        assert(strcmp(rows[b].mission, "Unreadable") == 0);
+        assert(strcmp(rows[b].confirm, "Overwrite Save 5?") == 0);
+        /* The manual slot last used in this session is chosen first. */
+        n = savedata_build_save_rows(saves_dir, "BLES00000_INFAMOUS_", 1, rows, UIOV_SAVES_MAX_ROWS, &init_sel);
+        assert(n == 4 && init_sel == a);
+    }
     n = savedata_build_save_rows(saves_dir, "BLES00000_INFAMOUS_", 4, rows, UIOV_SAVES_MAX_ROWS, &init_sel);
-    assert(n == 9 && init_sel == 3);
+    assert(n == 4 && init_sel == 0);   /* that slot is free again */
 
     /* 2. All nine used */
     for (int s = 1; s <= 9; s++) {
@@ -189,9 +194,11 @@ int main(int argc, char** argv)
         make_save(p, sub, "Reputation: Hero\nCompletion: 50%", "MAN_DATA");
     }
     n = savedata_build_save_rows(saves_dir, "BLES00000_INFAMOUS_", 0, rows, UIOV_SAVES_MAX_ROWS, &init_sel);
-    assert(n == 9 && init_sel == 0);
-    for (int i = 0; i < 9; i++) {
-        assert(rows[i].kind == (i == 4 ? UIOV_SV_UNREADABLE : UIOV_SV_SAVE));
+    assert(n == 10 && init_sel == 1);   /* no New Save: the heading, then all nine */
+    assert(rows[0].kind == UIOV_SV_HEADER && strcmp(rows[0].completion, "9 of 9") == 0);
+    for (int i = 1; i < 10; i++) {
+        assert(rows[i].kind == (strcmp(rows[i].name, "Save 5") == 0 ? UIOV_SV_UNREADABLE : UIOV_SV_SAVE));
+        assert(rows[i].confirm[0]);
     }
 
     /* 3. Load Game: live autosave + older game backup + launcher backup */
@@ -212,6 +219,9 @@ int main(int argc, char** argv)
     assert(n == 14);
     assert(rows[0].kind == UIOV_SV_HEADER && strcmp(rows[0].name, "Manual Saves") == 0);
     assert(rows[10].kind == UIOV_SV_HEADER && strcmp(rows[10].name, "Autosaves") == 0);
+
+    assert(strcmp(rows[0].completion, "9") == 0 && strcmp(rows[10].completion, "3") == 0);
+    { int newest = 0; for (int i = 0; i < n; i++) { newest += rows[i].newest; if (rows[i].newest) assert(rows[i].kind == UIOV_SV_SAVE); } assert(newest == 1); }
 
     /* Damaged slot 5 appears in Load Game as Unreadable (cannot be loaded). */
     int found_unreadable = 0;
@@ -298,6 +308,23 @@ int main(int argc, char** argv)
     assert(savedata_pick_from_list(0, rows, 1, 0, NULL) == 0);
     assert(g_mock_closed_calls == 1);
     g_mock_closing = 0;
+    /* The player's answer reaches the caller: picked and delete are told apart, with the row. */
+    { static uiov_save_row got; g_mock_index = 1;
+      g_mock_result = 1; assert(savedata_pick_from_list(0, rows, 3, 0, &got) == 1 && strcmp(got.dir_name, rows[1].dir_name) == 0);
+      g_mock_result = 2; assert(savedata_pick_from_list(0, rows, 3, 0, &got) == 2 && s_pick_index == 1);
+      g_mock_result = -1; assert(savedata_pick_from_list(0, rows, 3, 0, &got) == 0); }
+    /* Deleting moves the folder away with everything in it, and only a folder of the title. */
+    {
+        char gone[1024]; snprintf(s_save_root, sizeof s_save_root, "%s", saves_dir); strcpy(s_last_prefix, "BLES00000_INFAMOUS_");
+        assert(savedata_join_path(gone, sizeof gone, saves_dir, "BLES00000_INFAMOUS_3") == 0 && dir_has_save(gone));
+        assert(ps3_save_delete("../BLES00000_INFAMOUS_3") == 0 && ps3_save_delete("OTHER_1") == 0);
+        assert(ps3_save_delete("BLES00000_INFAMOUS_3") == 1 && !dir_has_save(gone));
+        char pat[1100], kept_at[1200]; snprintf(pat, sizeof pat, "%s_deleted/BLES00000_INFAMOUS_3_*", saves_dir);
+        WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd); assert(h != INVALID_HANDLE_VALUE); FindClose(h);
+        snprintf(kept_at, sizeof kept_at, "%s_deleted/%s", saves_dir, fd.cFileName); assert(dir_has_save(kept_at));
+        n = savedata_build_load_rows(saves_dir, backups_dir, "BLES00000_INFAMOUS_", rows, UIOV_SAVES_MAX_ROWS, &init_sel);
+        assert(n == 13);
+    }
 #ifdef _WIN32
     _putenv_s("SAVE_LIST", "0");
 #else

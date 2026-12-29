@@ -1562,11 +1562,11 @@ static struct {
     int count;
     int sel;
     int scroll;
-    int confirm;
+    int confirm;         /* 1: overwrite it? 2: delete it? */
     int csel;
-    int result;          /* 0 waiting, 1 picked, -1 cancel, -2 closing */
+    int result;          /* 0 waiting, 1 picked, 2 delete, -1 cancel, -2 closing */
     int chosen;
-    ULONGLONG t_open, rep_t;
+    ULONGLONG t_open, t_in, rep_t;   /* t_in: when it slid in */
     unsigned prev, rep_key;
     uiov_save_row rows[UIOV_SAVES_MAX_ROWS];
 } SV;
@@ -1599,8 +1599,9 @@ static void sv_finish_locked(int res, int chosen)
 {
     SV.result = res;
     SV.chosen = chosen;
-    SV.active = 0;
     SV.confirm = 0;
+    if (res == 2) return;   /* deleting: stays on screen, without taking input, until the new list comes or uiov_saves_close */
+    SV.active = 0;
     s_sv_open = 0;
     g_uiov_menu_open = 0;
     s_sv_close_ms = GetTickCount64();
@@ -1609,6 +1610,7 @@ static void sv_finish_locked(int res, int chosen)
 void uiov_saves_open(int is_save, const uiov_save_row* rows, int count, int initial_sel)
 {
     lock();
+    const ULONGLONG shown = SV.active ? SV.t_in : GetTickCount64();   /* a new list after deleting: it does not slide in again */
     if (count < 0) count = 0;
     if (count > UIOV_SAVES_MAX_ROWS) count = UIOV_SAVES_MAX_ROWS;
     memset(&SV, 0, sizeof SV);
@@ -1617,11 +1619,14 @@ void uiov_saves_open(int is_save, const uiov_save_row* rows, int count, int init
     if (count > 0 && rows) memcpy(SV.rows, rows, (size_t)count * sizeof(uiov_save_row));
     SV.sel = (initial_sel >= 0 && initial_sel < count && sv_selectable(initial_sel)) ? initial_sel : 0;
     if (count > 0 && !sv_selectable(SV.sel)) {
-        for (int i = 0; i < count; i++) if (sv_selectable(i)) { SV.sel = i; break; }
+        const int from = initial_sel > 0 && initial_sel < count ? initial_sel : 0; int k = -1;
+        for (int i = from; i < count && k < 0; i++) if (sv_selectable(i)) k = i;
+        for (int i = from; i >= 0 && k < 0; i--) if (sv_selectable(i)) k = i;
+        if (k >= 0) SV.sel = k;
     }
     SV.chosen = -1;
     SV.csel = 1; /* No chosen first */
-    SV.t_open = GetTickCount64();
+    SV.t_open = GetTickCount64(); SV.t_in = shown;
     SV.prev = 0xFFFFFFFFu;
     SV.active = 1;
     s_sv_open = 1;
@@ -1655,12 +1660,15 @@ static void sv_activate_locked(int idx)
         if (r->kind == UIOV_SV_SAVE) sv_finish_locked(1, idx);
     }
 }
+/* only in Load Game, and not the older autosaves: the game itself keeps their number down */
+static int sv_can_delete(int i) { return !SV.is_save && sv_selectable(i) && !SV.rows[i].read_path[0]; }
 static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
 {
     if (!s_sv_open) return 0;
     lock();
     if (!SV.active) { unlock(); return 0; }
     if (uiov_is_closing()) { sv_finish_locked(-2, -1); unlock(); return 0; }
+    if (SV.result) { unlock(); return 1; }
 
     const ULONGLONG now = GetTickCount64();
     const int fg = hwnd && GetForegroundWindow() == hwnd;
@@ -1669,6 +1677,8 @@ static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         if (GetAsyncKeyState(VK_PRIOR) & 0x8000) in |= IN_TABL;
         if (GetAsyncKeyState(VK_NEXT) & 0x8000)  in |= IN_TABR;
     }
+    if (!ui_pad()) in &= ~(unsigned)IN_RESET;   /* R is nothing here: deleting has the Del key, or Triangle / Y */
+    if (fg && (GetAsyncKeyState(VK_DELETE) & 0x8000)) { in |= IN_RESET; s_in_pad = 0; }
     if (SV.prev == 0xFFFFFFFFu) SV.prev = in;
     unsigned dn = in & ~SV.prev;
     SV.prev = in;
@@ -1690,7 +1700,7 @@ static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     if (SV.confirm) {
         if (dn & (IN_LEFT | IN_RIGHT | IN_TAB)) SV.csel ^= 1;
         if (dn & IN_OK) {
-            if (SV.csel == 0) sv_finish_locked(1, SV.sel);
+            if (SV.csel == 0) sv_finish_locked(SV.confirm, SV.sel);
             else SV.confirm = 0;
         } else if (dn & IN_BACK) {
             SV.confirm = 0;
@@ -1702,7 +1712,7 @@ static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
                 if (vx >= s_sv_cbtn[i][0] && vx <= s_sv_cbtn[i][2] && vy >= s_sv_cbtn[i][1] && vy <= s_sv_cbtn[i][3]) {
                     if (pt.x != s_last.x || pt.y != s_last.y) SV.csel = i;
                     if (lb && !lb_was) {
-                        if (i == 0) sv_finish_locked(1, SV.sel);
+                        if (i == 0) sv_finish_locked(SV.confirm, SV.sel);
                         else SV.confirm = 0;
                     }
                 }
@@ -1724,11 +1734,15 @@ static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         }
         if (dn & IN_OK) sv_activate_locked(SV.sel);
         else if (dn & IN_BACK) sv_finish_locked(-1, -1);
+        else if ((dn & IN_RESET) && sv_can_delete(SV.sel)) { SV.confirm = 2; SV.csel = 1; }
 
         float vx, vy;
-        if (SV.active && mouse_virt(hwnd, bbw, bbh, &vx, &vy)) {
+        if (SV.active && !SV.confirm && mouse_virt(hwnd, bbw, bbh, &vx, &vy)) {
             POINT pt; GetCursorPos(&pt);
-            if (vx >= s_sv_x0 && vx <= s_sv_x1) {
+            const int h = lb && !lb_was ? foot_hit(vx, vy) : 0;
+            if (h == PF_CLOSE) sv_finish_locked(-1, -1);
+            else if (h == PF_RESET && sv_can_delete(SV.sel)) { SV.confirm = 2; SV.csel = 1; }
+            else if (vx >= s_sv_x0 && vx <= s_sv_x1) {
                 for (int i = 0; i < SV.count; i++) {
                     if (!(s_sv_y1[i] > s_sv_y0[i] && vy >= s_sv_y0[i] && vy <= s_sv_y1[i])) continue;
                     if (!sv_selectable(i)) continue;
@@ -1745,173 +1759,184 @@ static int saves_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     unlock();
     return alive;
 }
-static void sv_draw_clipped(const char* s, float x, float y, float maxw, float sz, const float col[4])
+/* ---- the picture: the list on the left, everything the game wrote about the chosen save on the right ---- */
+#define SV_TOP  112.0f         /* the list */
+#define SV_BOT  652.0f
+#define SV_RH   44.0f
+#define SV_HH   32.0f
+#define SV_X1   448.0f         /* right end of a row */
+#define SV_DX0  534.0f         /* the details */
+#define SV_DX1  898.0f
+#define SV_EDGE 879.0f         /* where the torn edge of the ink begins */
+static const float C_RED[4] = { 1.0f, 0.357f, 0.278f, 1 };
+/* One line of the details, "Districts: 4 of 84". They come in the language the game was saved in, so what a line is goes by its
+ * numbers: one with % is the completion, two numbers are a part of a whole, one is a count, none is the reputation. */
+typedef struct { char label[96], value[96]; int nums, a, b, pct, rest; } SvLine;   /* rest: where the value goes on after the first number */
+static int sv_line(const char** p, SvLine* o)
 {
-    int len = (int)strlen(s);
-    if (len <= 0 || maxw <= 8.0f) return;
-    if (text_width(s, len, sz) <= maxw) {
-        text_draw(s, len, x, y, sz, col);
-        return;
+    while (**p == '\n' || **p == '\r' || **p == ' ') (*p)++;
+    if (!**p) return 0;
+    char t[192]; int n = 0; memset(o, 0, sizeof *o);
+    while (**p && **p != '\n') { if (n < (int)sizeof t - 1 && **p != '\r') t[n++] = **p; (*p)++; }
+    while (n > 0 && ((unsigned char)t[n - 1] == 0xBF || (t[n - 1] & 0x80))) { int k = n - 1; while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) k--;   /* no half letter where it was cut */
+        const unsigned char c = (unsigned char)t[k]; if (n - k == (c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2)) break; n = k; }
+    t[n] = 0;
+    char* c = strchr(t, ':'); if (!c) { snprintf(o->label, sizeof o->label, "%.95s", t); return 1; }
+    char* v = c + 1; *c = 0; while (*v == ' ' || ((unsigned char)v[0] == 0xC2 && (unsigned char)v[1] == 0xA0)) v += *v == ' ' ? 1 : 2;
+    for (int k = (int)strlen(t); k > 0; ) { if (t[k - 1] == ' ') t[--k] = 0; else if (k > 1 && (unsigned char)t[k - 2] == 0xC2 && (unsigned char)t[k - 1] == 0xA0) t[k -= 2] = 0; else break; }   /* French has a space before the colon */
+    for (int k = (int)strlen(v); k > 0 && v[k - 1] == ' '; ) v[--k] = 0;
+    snprintf(o->label, sizeof o->label, "%.95s", t); snprintf(o->value, sizeof o->value, "%.95s", v);
+    o->pct = strchr(o->value, '%') != NULL;
+    for (const char* q = o->value; *q; ) {
+        if (*q < '0' || *q > '9') { q++; continue; }
+        const int x = atoi(q); while (*q >= '0' && *q <= '9') q++;
+        if (o->nums == 0) { o->a = x; o->rest = (int)(q - o->value); } else if (o->nums == 1) o->b = x;
+        o->nums++;
     }
-    const float dw = text_width("...", 3, sz);
-    while (len > 1 && text_width(s, len, sz) + dw > maxw) len--;
-    text_draw(s, len, x, y, sz, col);
-    text_draw("...", 3, x + text_width(s, len, sz), y, sz, col);
+    return 1;
+}
+/* the game's three evil ranks (its texts u_karma_bad_1 to 3) in the languages this screen is used with */
+static int sv_evil(const char* rank)
+{
+    static const char* const w[] = { "Thug", "Outlaw", "Infamous", "Schoft", "Crimineel", "Gevreesd", "Voyou", "Hors-la-loi", "Infâme", "Rowdy", "Bandit", "Schurke",
+        "Teppista", "Fuorilegge", "Infame", "Bandyta", "Banita", "Niesławny", "Criminoso", "Fora-da-lei", "Бандит", "Преступник", "Особо опасный", "Matón", "Forajido" };
+    for (int i = 0; i < (int)(sizeof w / sizeof *w); i++) if (!strcmp(rank, w[i])) return 1;
+    return 0;
+}
+static int sv_percent(const uiov_save_row* r) { const char* p = r->detail; SvLine l; while (sv_line(&p, &l)) if (l.pct && l.nums) return l.a; return -1; }
+static void sv_bar(float y, float part, const float col[4])
+{
+    float bg[4]; rgba(bg, 0.93f, 0.92f, 0.90f, 0.16f); rect(SV_DX0, y - 2.5f, SV_DX1, y + 2.5f, bg, bg, 0);
+    if (part <= 0.0f) return;
+    if (part > 1.0f) part = 1.0f; if (part < 0.03f) part = 0.03f;   /* a little is still to be seen */
+    const float x1 = SV_DX0 + (SV_DX1 - SV_DX0) * part;
+    if (art_ok()) art_tint(ART_TAB, 0.09f, 0.09f + 0.80f * part, SV_DX0, y - 7.0f, x1, y + 7.0f, col, col); else rect(SV_DX0, y - 4.0f, x1, y + 4.0f, col, col, 0);
+}
+static void sv_back(int head)
+{
+    float c[4], d[4]; rgba(c, 0, 0, 0, 0.45f); rect(0, 0, s_vw, UIOV_VW_H, c, c, 0);   /* the game's menu behind it */
+    s_dx = panel_in(SV.t_in) * 2.1f;
+    if (art_ok()) {
+        const float e = 8.0f / 580.0f;
+        art_part(ART_PANEL, e, e, -60.0f, 0, SV_EDGE, UIOV_VW_H, 0.97f); art_part(ART_PANEL, e, 1, SV_EDGE, 0, SV_EDGE + 286.0f, UIOV_VW_H, 0.97f);
+        rgba(c, 1, 1, 1, 0); rgba(d, 1, 1, 1, 0.96f);
+        const float w = 1060.0f, a = 330.0f, b = 600.0f, y0 = -20.0f, y1 = 238.0f;   /* comes out of the dark behind the list */
+        art_tint(head, a / w, b / w, a, y0, b, y1, c, d); art_tint(head, b / w, 1, b, y0, w, y1, d, d);
+        const unsigned short* r = s_art_spr[ART_LOGO]; art_draw(ART_LOGO, 32.0f, 20.0f, 32.0f + 32.0f * r[2] / r[3], 52.0f, 1);
+    } else {
+        rgba(c, 0, 0, 0, 0.92f); rgba(d, 0, 0, 0, 0); rect(-60.0f, 0, 920.0f, UIOV_VW_H, c, c, 0); rect(920.0f, 0, 1000.0f, UIOV_VW_H, c, d, 1);
+        text_draw("RESTRIKE", 8, 36.0f, 20.0f, 30.0f, C_BONE);
+    }
+}
+static void sv_details(const uiov_save_row* r, int is_save)
+{
+    char t[160]; const float w = SV_DX1 - SV_DX0; float sz = 27.0f;
+    const float tw = art_width(ART_BOLD, r->mission, sz); if (tw > w) { sz *= 0.99f * w / tw; if (sz < 18.0f) sz = 18.0f; }
+    art_clip(ART_BOLD, r->mission, SV_DX0, 255.0f, w, sz, C_BONE);
+    if (r->kind == UIOV_SV_EMPTY) { snprintf(t, sizeof t, "Your game goes to %s. Your other saves stay as they are.", r->name); art_wrap(ART_TEXT, t, SV_DX0, 285.0f, w, 14.4f, 20.0f, C_VAL); return; }
+    snprintf(t, sizeof t, "%s%s%s", r->name, r->when[0] ? "  \xC2\xB7  " : "", r->when); art_text(ART_TEXT, t, SV_DX0, 283.0f, 13.2f, C_VAL);
+    if (r->kind == UIOV_SV_UNREADABLE) { art_wrap(ART_TEXT, is_save ? "This save is damaged. You can overwrite it." : "This save is damaged and cannot be loaded.", SV_DX0, 318.0f, w, 14.4f, 20.0f, C_VAL); return; }
+    const char* p = r->detail; SvLine l, pc, rep; int has_pc = 0, has_rep = 0;
+    while (sv_line(&p, &l)) { if (l.pct && l.nums && !has_pc) { pc = l; has_pc = 1; } else if (!l.nums && l.value[0] && !has_rep) { rep = l; has_rep = 1; } }
+    const float* karma = has_rep && sv_evil(rep.value) ? C_RED : C_BLUE; float y = 320.0f;
+    if (has_pc || has_rep) {
+        float x = SV_DX0;
+        if (has_pc) {
+            char n[16]; snprintf(n, sizeof n, "%d", pc.a); const int big = art_ok() ? ART_BIG : ART_BOLD;
+            art_text(big, n, x, 336.0f, 62.0f, C_BONE); x += art_width(big, n, 62.0f) + 2.0f; art_text(big, "%", x, 347.0f, 32.0f, C_BONE); x += art_width(big, "%", 32.0f) + 12.0f;
+            sv_bar(389.0f, pc.a / 100.0f, C_AMB);
+        }
+        float lw = 0;
+        if (has_rep) { lw = art_width(ART_TEXT, rep.label, 13.0f) + 14.0f; art_textr(ART_TEXT, rep.label, SV_DX1, 338.0f, 13.0f, C_VAL); art_textr(ART_BOLD, rep.value, SV_DX1, 358.0f, 21.0f, karma); }
+        if (has_pc) art_clip(ART_TEXT, pc.label, x, 338.0f, SV_DX1 - lw - x, 13.0f, C_VAL);   /* on the line of the other label: the ranks below it can be long */
+        y = has_pc ? 418.0f : 396.0f;
+    }
+    p = r->detail;
+    while (sv_line(&p, &l) && y < 600.0f) {
+        if (l.pct || (!l.nums && l.value[0])) continue;
+        if (!l.nums) { art_clip(ART_TEXT, l.label, SV_DX0, y, w, 14.4f, C_BONE); y += 30.0f; continue; }
+        const float vw = art_width(ART_TEXT, l.value + l.rest, 14.4f); char n[24]; snprintf(n, sizeof n, "%.*s", l.rest, l.value);
+        art_textr(ART_TEXT, l.value + l.rest, SV_DX1, y, 14.4f, C_MUTE); art_textr(ART_BOLD, n, SV_DX1 - vw, y, 14.4f, C_BONE);
+        art_clip(ART_TEXT, l.label, SV_DX0, y, w - vw - art_width(ART_BOLD, n, 14.4f) - 12.0f, 14.4f, C_BONE);
+        if (l.nums > 1 && l.b > 0) { sv_bar(y + 16.0f, (float)l.a / (float)l.b, karma); y += 40.0f; } else y += 30.0f;
+    }
+}
+static void sv_foot(int can_load, int can_del, int is_save, int confirm, int more)
+{
+    static const char *const ud[] = { "\xE2\x86\x91", "\xE2\x86\x93" }, *const lr[] = { "\xE2\x86\x90", "\xE2\x86\x92" }, *const ud1[] = { "Up", "Down" }, *const lr1[] = { "Left", "Right" };
+    static const char *const qe[] = { "Q", "E" }, *const en[] = { "Enter" }, *const del[] = { "Del" }, *const esc[] = { "Esc" };
+    const int ar = art_ok(); float x = PN_X0; memset(s_foot_r, 0, sizeof s_foot_r);
+    if (confirm) { x = foot_item(x, ar ? lr : lr1, 2, BT_LEFTRIGHT, -1, "Choose", 0); x = foot_item(x, en, 1, BT_BOTTOM, -1, "Confirm", 0); foot_item(x, esc, 1, BT_RIGHT, -1, "Back", 0); return; }
+    x = foot_item(x, ar ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0);
+    if (more) x = foot_item(x, qe, 2, BT_L1, BT_R1, "Page", 0);
+    if (can_load) x = foot_item(x, en, 1, BT_BOTTOM, -1, is_save ? "Save" : "Load", 0);
+    if (can_del) x = foot_item(x, del, 1, BT_TOP, -1, "Delete", PF_RESET);
+    foot_item(x, esc, 1, BT_RIGHT, -1, "Back", PF_CLOSE);
 }
 static void build_saves(void)
 {
-    static const float BLUE[3] = { 0.36f, 0.72f, 1.0f };
+    static uiov_save_row rows[UIOV_SAVES_MAX_ROWS];   /* render thread only */
     lock();
     if (!SV.active) { unlock(); return; }
-    const int is_save = SV.is_save, count = SV.count, sel = SV.sel;
-    const int confirm = SV.confirm, csel = SV.csel;
-    uiov_save_row rows[UIOV_SAVES_MAX_ROWS];
+    const int is_save = SV.is_save, count = SV.count, sel = SV.sel, confirm = SV.confirm, csel = SV.csel, can_del = sv_can_delete(SV.sel);
     if (count > 0) memcpy(rows, SV.rows, (size_t)count * sizeof(uiov_save_row));
-    int scroll = SV.scroll;
-
-    const float cx = s_vw * 0.5f, top = 60.0f, bot = UIOV_VW_H - 52.0f, fade = 28.0f;
-    const float half = 450.0f, x0 = cx - half, x1 = cx + half;
-    const float list_y0 = top + 64.0f, list_y1 = bot - 48.0f;
-    const float hdr_h = 30.0f, row_h = 49.0f;
-
-    /* Adjust scroll so sel stays visible (and keep an immediately preceding header in sight). */
-    if (scroll < 0) scroll = 0;
-    if (scroll >= count && count > 0) scroll = count - 1;
-    if (sel < scroll) {
-        scroll = (sel > 0 && rows[sel - 1].kind == UIOV_SV_HEADER) ? sel - 1 : sel;
-    }
-    for (;;) {
-        float h = 0.0f;
-        int end = scroll;
-        while (end < count) {
-            float rh = rows[end].kind == UIOV_SV_HEADER ? hdr_h : row_h;
-            if (h + rh > list_y1 - list_y0 && end > scroll) break;
-            h += rh;
-            end++;
-        }
-        if (sel < end || scroll >= sel) break;
-        scroll++;
-    }
-    SV.scroll = scroll;
+    /* the chosen one stays in sight, with the heading right above it */
+    #define SVH(i) (rows[i].kind == UIOV_SV_HEADER ? SV_HH : SV_RH)
+    const float room = SV_BOT - SV_TOP; int top = SV.scroll, end;
+    if (top < 0 || top >= count) top = 0;
+    { const int up = sel > 0 && rows[sel - 1].kind == UIOV_SV_HEADER ? sel - 1 : sel; if (top > up) top = up; }
+    for (;;) { float h = 0; for (int i = top; i <= sel && i < count; i++) h += SVH(i); if (h <= room || top >= sel) break; top++; }
+    { float h = 0; for (int i = top; i < count; i++) h += SVH(i); while (top > 0 && h + SVH(top - 1) <= room) { top--; h += SVH(top); } }
+    { float h = 0; end = top; while (end < count && h + SVH(end) <= room) { h += SVH(end); end++; } if (end < count && end > top + 1 && rows[end - 1].kind == UIOV_SV_HEADER) end--; }
+    SV.scroll = top; s_sv_vis_last = end - top > 0 ? end - top : 8;
+    const uiov_save_row* cur = sel >= 0 && sel < count && rows[sel].kind != UIOV_SV_HEADER ? &rows[sel] : NULL;
+    int head = ART_CITY;
+    if (cur && cur->kind == UIOV_SV_SAVE) { const char* p = cur->detail; SvLine l; head = ART_PYLONS; while (sv_line(&p, &l)) if (!l.nums && sv_evil(l.value)) head = ART_PYLONS_RED; }
+    sv_back(head);
     unlock();
 
-    float c0[4], c1[4], wt[4], gr[4], dim[4], bl[4], warn[4];
-    rgba(wt, 0.97f, 0.97f, 0.97f, 1);
-    rgba(gr, 0.66f, 0.66f, 0.66f, 1);
-    rgba(dim, 0.44f, 0.44f, 0.44f, 1);
-    rgba(bl, BLUE[0], BLUE[1], BLUE[2], 1);
-    rgba(warn, 0.95f, 0.55f, 0.35f, 1);
-
-    rgba(c0, 0, 0, 0, 0.55f); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0);
-    rgba(c0, 0, 0, 0, 0); rgba(c1, 0, 0, 0, 0.86f);
-    rect(0, top - fade, s_vw, top, c0, c1, 0);
-    rect(0, top, s_vw, bot, c1, c1, 0);
-    rect(0, bot, s_vw, bot + fade, c1, c0, 0);
-
-    const float lx0 = cx - 520.0f, lx1 = cx + 520.0f, ys[2] = { top, bot - 2.0f };
-    for (int i = 0; i < 2; i++) {
-        rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.95f);
-        rect(lx0, ys[i], cx, ys[i] + 2, c0, c1, 1); rect(cx, ys[i], lx1, ys[i] + 2, c1, c0, 1);
-    }
-
-    const char* heading = is_save ? "SAVE GAME" : "LOAD GAME";
-    text_draw(heading, (int)strlen(heading), cx - text_width(heading, (int)strlen(heading), 34.0f) * 0.5f,
-              top + 12.0f, 34.0f, wt);
-
-    s_sv_x0 = x0 - 16.0f; s_sv_x1 = x1 + 16.0f;
-    for (int i = 0; i < UIOV_SAVES_MAX_ROWS; i++) s_sv_y0[i] = s_sv_y1[i] = -1.0f;
-
-    float y = list_y0;
-    int shown = 0, last_shown = scroll - 1;
-    for (int i = scroll; i < count; i++) {
+    art_upper(ART_BOLD, is_save ? "Save Game" : "Load Game", PN_X0, 84.0f, 30.0f, C_BONE);
+    s_sv_x0 = 18.0f; s_sv_x1 = 492.0f; for (int i = 0; i < UIOV_SAVES_MAX_ROWS; i++) s_sv_y0[i] = s_sv_y1[i] = -1.0f;
+    float y = SV_TOP + (count > 0 && rows[top].kind == UIOV_SV_EMPTY ? 10.0f : 0.0f);   /* New Save has no heading above it */
+    for (int i = top; i < end; i++) {
         const uiov_save_row* r = &rows[i];
-        const float rh = r->kind == UIOV_SV_HEADER ? hdr_h : row_h;
-        if (y + rh > list_y1 && shown > 0) break;
-
-        s_sv_y0[i] = y; s_sv_y1[i] = y + rh;
         if (r->kind == UIOV_SV_HEADER) {
-            text_draw(r->name, (int)strlen(r->name), x0, y + 6.0f, 20.0f, bl);
-        } else {
-            const int on = (i == sel) && !confirm;
-            if (on) {
-                rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.22f);
-                rect(x0 - 16.0f, y, cx, y + rh - 2.0f, c0, c1, 1);
-                rect(cx, y, x1 + 16.0f, y + rh - 2.0f, c1, c0, 1);
-                rect(x0 - 16.0f, y + rh - 2.0f, x1 + 16.0f, y + rh, bl, bl, 0);
-            }
-            const float* name_col = on ? wt : (r->kind == UIOV_SV_EMPTY ? dim : gr);
-            const float* miss_col = r->kind == UIOV_SV_UNREADABLE ? warn :
-                                    (r->kind == UIOV_SV_EMPTY ? dim : (on ? wt : gr));
-            const float* sub_col  = on ? gr : dim;
-
-            const float tsz = 22.0f, ssz = 16.0f;
-            text_draw(r->name, (int)strlen(r->name), x0, y + 4.0f, tsz, name_col);
-
-            float date_w = r->when[0] ? text_width(r->when, (int)strlen(r->when), 18.0f) : 0.0f;
-            if (r->when[0]) {
-                text_draw(r->when, (int)strlen(r->when), x1 - date_w, y + 6.0f, 18.0f, on ? wt : gr);
-            }
-            float miss_x = x0 + 132.0f;
-            float miss_maxw = (x1 - date_w - (date_w > 0 ? 20.0f : 0.0f)) - miss_x;
-            sv_draw_clipped(r->mission, miss_x, y + 4.0f, miss_maxw, tsz, miss_col);
-
-            if (r->completion[0] || r->reputation[0]) {
-                char meta[160];
-                if (r->completion[0] && r->reputation[0])
-                    snprintf(meta, sizeof meta, "%s    %s", r->completion, r->reputation);
-                else
-                    snprintf(meta, sizeof meta, "%s", r->completion[0] ? r->completion : r->reputation);
-                sv_draw_clipped(meta, miss_x, y + 27.0f, x1 - miss_x, ssz, sub_col);
-            }
+            art_upper(ART_BOLD, r->name, PN_X0, y + 20.0f, 13.0f, C_AMB); art_text(ART_BOLD, r->completion, PN_X0 + art_upperw(ART_BOLD, r->name, 13.0f) + 7.0f, y + 20.0f, 13.0f, C_MUTE);
+            y += SV_HH; continue;
         }
-        y += rh;
-        shown++;
-        last_shown = i;
+        const int on = i == sel; char t[96]; float x1 = SV_X1;
+        s_sv_y0[i] = y; s_sv_y1[i] = y + SV_RH - 0.01f;
+        if (on) art_stroke(ART_SEL, 18.0f, y - 3.0f, 492.0f, y + SV_RH + 3.0f, confirm ? 0.55f : 1.0f);
+        const int pc = r->kind == UIOV_SV_SAVE ? sv_percent(r) : -1;
+        if (pc >= 0) { snprintf(t, sizeof t, "%d%%", pc); art_textr(ART_BOLD, t, x1, y + SV_RH * 0.5f, 17.0f, on ? C_INK : C_VAL); x1 -= art_width(ART_BOLD, t, 17.0f) + 14.0f; }
+        const float tagw = r->newest ? art_width(ART_BOLD, "Newest", 11.0f) + 52.0f : 0.0f;
+        const float nw = art_clip(on ? ART_BOLD : ART_TEXT, r->mission, PN_X0, y + 13.5f, x1 - PN_X0 - tagw, 15.2f, on ? C_INK : r->kind == UIOV_SV_UNREADABLE ? C_RED : C_BONE);
+        if (tagw > 0) { const float tx = PN_X0 + nw + 10.0f; art_stroke(ART_ON, tx, y + 3.0f, tx + tagw - 10.0f, y + 23.0f, 1); art_text(ART_BOLD, "Newest", tx + 21.0f, y + 13.0f, 11.0f, C_INK); }
+        if (r->kind == UIOV_SV_EMPTY) snprintf(t, sizeof t, "%s is free", r->name);
+        else if (!strcmp(r->name, "Autosave")) snprintf(t, sizeof t, "%s", r->when);   /* the heading says what it is */
+        else snprintf(t, sizeof t, "%s%s%s", r->name, r->when[0] ? "  \xC2\xB7  " : "", r->when);
+        art_text(ART_TEXT, t, PN_X0, y + 31.5f, 12.0f, on ? C_INK : C_MUTE);
+        y += SV_RH;
     }
-    s_sv_vis_last = shown > 0 ? shown : 8;
+    #undef SVH
+    if (top > 0) art_text(ART_BOLD, art_ok() ? "\xE2\x96\xB4" : "^", 462.0f, SV_TOP + 12.0f, 15.0f, C_AMB);
+    if (end < count) art_text(ART_BOLD, art_ok() ? "\xE2\x96\xBE" : "v", 462.0f, SV_BOT - 12.0f, 15.0f, C_AMB);
 
-    int above = scroll, below = count - 1 - last_shown;
-    if (above > 0 || below > 0) {
-        char ind[64];
-        if (above > 0 && below > 0) snprintf(ind, sizeof ind, "%d above, %d below", above, below);
-        else snprintf(ind, sizeof ind, "%d more %s", above > 0 ? above : below, above > 0 ? "above" : "below");
-        text_draw(ind, (int)strlen(ind), x1 - text_width(ind, (int)strlen(ind), 16.0f), bot - 42.0f, 16.0f, gr);
-    }
-
-    if (!confirm) {
-        /* measured first, then drawn in the middle; the pages have their own buttons only on a controller */
-        static const struct { int b1, b2; const char *key, *text; } ft[4] = { { BT_UPDOWN, -1, "Up/Down", "select" }, { BT_L1, BT_R1, "Wheel", "page" }, { BT_BOTTOM, -1, "Enter", "" }, { BT_RIGHT, -1, "Esc", "cancel" } };
-        const int pad = ui_pad(); float x = 0;
-        for (int pass = 0; pass < 2; pass++) {
-            float at = 0;
-            for (int i = 0; i < 4; i++) {
-                if (i == 1 && is_save) continue;
-                const char* t = i == 2 ? is_save ? "save" : "load" : ft[i].text; const float y = bot - 20.0f;
-                at += prompt_draw(ft[i].b1, ft[i].key, pass ? x + at : -1, y, 22.0f, 1) + 4.0f;
-                if (pad && ft[i].b2 >= 0) at += prompt_draw(ft[i].b2, "", pass ? x + at : -1, y, 22.0f, 1) + 4.0f;
-                at += 3.0f; if (pass) text_draw(t, (int)strlen(t), x + at, y - 18.0f * 0.62f, 18.0f, gr);
-                at += text_width(t, (int)strlen(t), 18.0f) + 22.0f;
-            }
-            x = cx - (at - 22.0f) * 0.5f;
-        }
-    } else if (sel >= 0 && sel < count) {
-        rgba(c0, 0, 0, 0, 0.62f); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0);
-        const float by0 = UIOV_VW_H * 0.5f - 80.0f, by1 = UIOV_VW_H * 0.5f + 80.0f;
-        rgba(c1, 0.02f, 0.02f, 0.03f, 0.95f); rect(0, by0, s_vw, by1, c1, c1, 0);
-        rect(lx0, by0, lx1, by0 + 2, bl, bl, 0); rect(lx0, by1 - 2, lx1, by1, bl, bl, 0);
-        const char* q = rows[sel].confirm[0] ? rows[sel].confirm : "Overwrite this save?";
-        text_draw(q, (int)strlen(q), cx - text_width(q, (int)strlen(q), 28.0f) * 0.5f, by0 + 26.0f, 28.0f, wt);
-        const char* yn[2] = { "Yes", "No" };
+    if (cur) sv_details(cur, is_save);
+    memset(s_sv_cbtn, 0, sizeof s_sv_cbtn);
+    if (confirm && cur) {
+        char q[96]; if (confirm == 2) snprintf(q, sizeof q, "Delete %s?", !strcmp(cur->name, "Autosave") ? "this autosave" : cur->name); else snprintf(q, sizeof q, "%s", cur->confirm[0] ? cur->confirm : "Overwrite this save?");
+        art_text(ART_BOLD, q, SV_DX0, 617.0f, 17.0f, C_BONE);
+        const char* const yn[2] = { confirm == 2 ? "Yes, delete" : "Yes, overwrite", "No" }; float x = SV_DX0;
         for (int i = 0; i < 2; i++) {
-            float bw = text_width(yn[i], (int)strlen(yn[i]), 28.0f);
-            float bx = cx + (i ? 60.0f : -60.0f - bw);
-            const float* cc = (i == csel) ? wt : gr;
-            text_draw(yn[i], (int)strlen(yn[i]), bx, by1 - 62.0f, 28.0f, cc);
-            s_sv_cbtn[i][0] = bx - 16.0f; s_sv_cbtn[i][1] = by1 - 70.0f;
-            s_sv_cbtn[i][2] = bx + bw + 16.0f; s_sv_cbtn[i][3] = by1 - 18.0f;
-            if (i == csel) rect(bx - 10.0f, by1 - 26.0f, bx + bw + 10.0f, by1 - 24.0f, bl, bl, 0);
+            const float w = art_width(ART_BOLD, yn[i], 15.0f) + 40.0f, by = 648.0f;
+            if (i == csel) art_stroke(ART_TAB, x, by - 14.0f, x + w, by + 14.0f, 1);
+            art_text(ART_BOLD, yn[i], x + 20.0f, by, 15.0f, i == csel ? C_INK : C_VAL);
+            s_sv_cbtn[i][0] = x; s_sv_cbtn[i][1] = by - 16.0f; s_sv_cbtn[i][2] = x + w; s_sv_cbtn[i][3] = by + 16.0f; x += w + 26.0f;
         }
     }
+    sv_foot(cur && (is_save || cur->kind == UIOV_SV_SAVE), can_del, is_save, confirm, top > 0 || end < count);
+    s_dx = 0.0f;
 }
 /* local: comic skip. Black comes up in 350 ms, stays until the movie file is closed (at least 300, at most 5000 ms), then goes. */
 static float s_skip_black, s_skip_hint;

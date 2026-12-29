@@ -160,46 +160,10 @@ static int svl_inspect_slot(const char* slot_path, const char* dir_name,
     svl_clean_mission(sp.subTitle, out_row->mission, sizeof(out_row->mission));
     if (!out_row->mission[0])
         strncpy(out_row->mission, sp.subTitle, sizeof(out_row->mission) - 1);
+    snprintf(out_row->detail, sizeof(out_row->detail), "%s", sp.detail);
     svl_parse_detail(sp.detail, out_row->reputation, sizeof(out_row->reputation),
                      out_row->completion, sizeof(out_row->completion));
     return 1;
-}
-
-/* Build the 9 manual save rows (Save 1 .. Save 9) for Save Game.
- * last_manual_slot: 1..9 if a manual save was used in this session, else 0.
- * Sets *out_initial_sel to last_manual_slot-1, else first free slot, else 0. */
-static int savedata_build_save_rows(const char* save_root, const char* prefix,
-                                    int last_manual_slot, uiov_save_row* rows,
-                                    int max_rows, int* out_initial_sel)
-{
-    int count = 0;
-    int first_empty = -1;
-    for (int slot = 1; slot <= 9 && count < max_rows; slot++) {
-        char dir_name[32], label[32], slot_path[1024];
-        snprintf(dir_name, sizeof(dir_name), "%s%d", prefix, slot);
-        snprintf(label, sizeof(label), "Save %d", slot);
-        if (savedata_join_path(slot_path, sizeof(slot_path), save_root, dir_name) != 0)
-            continue;
-
-        uiov_save_row* r = &rows[count];
-        int st = svl_inspect_slot(slot_path, dir_name, label, "", r, NULL);
-        if (st == 0) {
-            r->kind = UIOV_SV_EMPTY;
-            strncpy(r->mission, "Empty", sizeof(r->mission) - 1);
-            if (first_empty < 0) first_empty = count;
-        } else {
-            snprintf(r->confirm, sizeof(r->confirm), "Overwrite Save %d?", slot);
-        }
-        count++;
-    }
-
-    int init_sel = 0;
-    if (last_manual_slot >= 1 && last_manual_slot <= count)
-        init_sel = last_manual_slot - 1;
-    else if (first_empty >= 0)
-        init_sel = first_empty;
-    if (out_initial_sel) *out_initial_sel = init_sel;
-    return count;
 }
 
 typedef struct {
@@ -214,6 +178,58 @@ static int svl_cmp_desc(const void* pa, const void* pb)
     const SvlEntry* b = (const SvlEntry*)pb;
     if (a->mtime != b->mtime) return (b->mtime > a->mtime) - (b->mtime < a->mtime);
     return sdb_compare_names_desc(a->sort_key, b->sort_key);
+}
+
+static void svl_header(uiov_save_row* r, const char* name, int n, int of)
+{
+    memset(r, 0, sizeof(*r));
+    r->kind = UIOV_SV_HEADER;
+    strncpy(r->name, name, sizeof(r->name) - 1);
+    if (of) snprintf(r->completion, sizeof(r->completion), "%d of %d", n, of);
+    else snprintf(r->completion, sizeof(r->completion), "%d", n);
+}
+
+/* Build the Save Game rows: "New Save" (the first free slot, when there is one), then the used manual slots
+ * under "Your Saves", newest first. A damaged save counts as used: it can be overwritten, but only when asked to.
+ * last_manual_slot: 1..9 if a manual save was used in this session, else 0.
+ * Sets *out_initial_sel to that slot, else to New Save, else to the newest save. */
+static int savedata_build_save_rows(const char* save_root, const char* prefix,
+                                    int last_manual_slot, uiov_save_row* rows,
+                                    int max_rows, int* out_initial_sel)
+{
+    SvlEntry used[9];
+    int n_used = 0, count = 0, init_sel = -1;
+    for (int slot = 1; slot <= 9; slot++) {
+        char dir_name[32], label[32], slot_path[1024];
+        snprintf(dir_name, sizeof(dir_name), "%s%d", prefix, slot);
+        snprintf(label, sizeof(label), "Save %d", slot);
+        if (savedata_join_path(slot_path, sizeof(slot_path), save_root, dir_name) != 0)
+            continue;
+
+        SvlEntry* e = &used[n_used];
+        if (svl_inspect_slot(slot_path, dir_name, label, "", &e->row, &e->mtime) != 0) {
+            snprintf(e->row.confirm, sizeof(e->row.confirm), "Overwrite Save %d?", slot);
+            snprintf(e->sort_key, sizeof(e->sort_key), "%s", dir_name);
+            n_used++;
+        } else if (count == 0 && max_rows > 0) {
+            rows[0] = e->row;
+            rows[0].kind = UIOV_SV_EMPTY;
+            strncpy(rows[0].mission, "New Save", sizeof(rows[0].mission) - 1);
+            count = 1;
+        }
+    }
+    if (n_used > 1) qsort(used, (size_t)n_used, sizeof(used[0]), svl_cmp_desc);
+    if (n_used > 0 && count < max_rows) {
+        svl_header(&rows[count++], "Your Saves", n_used, 9);
+        for (int i = 0; i < n_used && count < max_rows; i++) {
+            const size_t len = strlen(used[i].row.dir_name);
+            if (len && used[i].row.dir_name[len - 1] - '0' == last_manual_slot) init_sel = count;
+            rows[count++] = used[i].row;
+        }
+    }
+    if (init_sel < 0) init_sel = rows[0].kind == UIOV_SV_EMPTY || count < 2 ? 0 : 1;
+    if (out_initial_sel) *out_initial_sel = init_sel;
+    return count;
 }
 
 /* Build the Load Game rows: two groups ("Manual Saves" and "Autosaves"),
@@ -317,10 +333,7 @@ static int savedata_build_load_rows(const char* save_root, const char* backups_r
     int init_sel = -1;
 
     if (n_man > 0 && count < max_rows) {
-        memset(&rows[count], 0, sizeof(rows[count]));
-        rows[count].kind = UIOV_SV_HEADER;
-        strncpy(rows[count].name, "Manual Saves", sizeof(rows[count].name) - 1);
-        count++;
+        svl_header(&rows[count++], "Manual Saves", n_man, 0);
         for (int i = 0; i < n_man && count < max_rows; i++) {
             rows[count] = manuals[i].row;
             if (init_sel < 0 && rows[count].kind == UIOV_SV_SAVE) init_sel = count;
@@ -329,15 +342,22 @@ static int savedata_build_load_rows(const char* save_root, const char* backups_r
     }
 
     if (n_auto > 0 && count < max_rows) {
-        memset(&rows[count], 0, sizeof(rows[count]));
-        rows[count].kind = UIOV_SV_HEADER;
-        strncpy(rows[count].name, "Autosaves", sizeof(rows[count].name) - 1);
-        count++;
+        svl_header(&rows[count++], "Autosaves", n_auto, 0);
         for (int i = 0; i < n_auto && count < max_rows; i++) {
             rows[count] = autos[i].row;
             if (init_sel < 0 && rows[count].kind == UIOV_SV_SAVE) init_sel = count;
             count++;
         }
+    }
+
+    {   /* the newest save of both groups */
+        s64 best = 0; int at = -1, k = 0, m = 0;
+        for (int i = 0; i < count; i++) {
+            if (rows[i].kind == UIOV_SV_HEADER) { k = 0; m++; continue; }
+            const s64 t = m == 1 && n_man > 0 ? manuals[k].mtime : autos[k].mtime; k++;
+            if (rows[i].kind == UIOV_SV_SAVE && t > best) { best = t; at = i; }
+        }
+        if (at >= 0) rows[at].newest = 1;
     }
 
     free(autos);

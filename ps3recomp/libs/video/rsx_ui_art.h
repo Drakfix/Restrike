@@ -5,10 +5,10 @@
  * It is a second texture beside the game's font: texture coordinates from 2 upwards mean this one (pixel shader below). */
 #define ART_LEV 5
 #define ART_U   2.0f
-enum { ART_TEXT, ART_BOLD };   /* the two weights */
-enum { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS, ART_PANEL, ART_NOTE, ART_SEL, ART_TAB, ART_ON, ART_LOGO, ART_KEY, ART_BTN, ART_SPR = ART_BTN + 7 * 9 };   /* order of pack.py */
+enum { ART_TEXT, ART_BOLD, ART_BIG, ART_FONTS };   /* the two weights; the digits and % once more, three times the size */
+enum { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS, ART_PANEL, ART_NOTE, ART_SEL, ART_TAB, ART_ON, ART_LOGO, ART_KEY, ART_PYLONS_RED, ART_BTN, ART_SPR = ART_BTN + 7 * 9 };   /* order of pack.py */
 typedef struct { unsigned short code, font, x, y, w, h; short xo, yo, adv; } ArtGlyph;
-static unsigned short s_art_spr[ART_SPR][4]; static ArtGlyph* s_art_gl; static int s_art_ngl; static short s_art_at[2][0x180];
+static unsigned short s_art_spr[ART_SPR][4]; static ArtGlyph* s_art_gl; static int s_art_ngl; static short s_art_at[ART_FONTS][0x460];
 static unsigned s_art_w, s_art_h, s_art_em; static unsigned char* s_art_px;   /* all levels, one after the other */
 static volatile LONG s_art_state = 0;    /* 0 not started, 1 unpacking, 2 unpacked, 3 on the graphics card, -1 not there */
 static ID3D12Resource *s_art_tex, *s_art_up; static unsigned s_art_age;
@@ -36,7 +36,7 @@ static int art_load(void)
         ok = ok && stbi_zlib_decode_buffer((char*)raw, (int)(px * 4), (const char*)z, (int)h[5]) == (int)(px * 4);
         if (ok) {
             memset(s_art_at, 0xFF, sizeof s_art_at);
-            for (int i = 0; i < s_art_ngl; i++) { const ArtGlyph* g = &s_art_gl[i]; if (g->font < 2 && g->code < 0x180) s_art_at[g->font][g->code] = (short)i; }
+            for (int i = 0; i < s_art_ngl; i++) { const ArtGlyph* g = &s_art_gl[i]; if (g->font < ART_FONTS && g->code < 0x460) s_art_at[g->font][g->code] = (short)i; }
             for (int c = 0; c < 4; c++) for (size_t y = 0; y < s_art_h; y++) {   /* one colour after the other, as differences to the left */
                 const unsigned char* s = raw + px * c + y * s_art_w; unsigned char v = 0, *d = s_art_px + y * s_art_w * 4 + c;
                 for (unsigned x = 0; x < s_art_w; x++, d += 4) { v = (unsigned char)(v + s[x]); *d = v; } }
@@ -99,6 +99,13 @@ static void art_part(int i, float fx0, float fx1, float x0, float y0, float x1, 
     const float u0 = (r[0] + 0.5f + (r[2] - 1.0f) * fx0) / s_art_w, u1 = (r[0] + 0.5f + (r[2] - 1.0f) * fx1) / s_art_w;
     quad_uv(x0, y0, x1, y1, ART_U + u0, (r[1] + 0.5f) / s_art_h, ART_U + u1, (r[1] + r[3] - 0.5f) / s_art_h, c, c, 0);
 }
+/* the same in a colour of its own: for the white strokes. c0 at the left end, c1 at the right one */
+static void art_tint(int i, float fx0, float fx1, float x0, float y0, float x1, float y1, const float c0[4], const float c1[4])
+{
+    if (!art_ok()) return;
+    const unsigned short* r = s_art_spr[i]; const float u0 = (r[0] + 0.5f + (r[2] - 1.0f) * fx0) / s_art_w, u1 = (r[0] + 0.5f + (r[2] - 1.0f) * fx1) / s_art_w;
+    quad_uv(x0, y0, x1, y1, ART_U + u0, (r[1] + 0.5f) / s_art_h, ART_U + u1, (r[1] + r[3] - 0.5f) / s_art_h, c0, c1, 1);
+}
 static void art_draw(int i, float x0, float y0, float x1, float y1, float a) { art_part(i, 0, 1, x0, y0, x1, y1, a); }
 /* a brush stroke behind something: a plain bar without the pictures */
 static void art_stroke(int i, float x0, float y0, float x1, float y1, float a)
@@ -109,7 +116,7 @@ static void art_stroke(int i, float x0, float y0, float x1, float y1, float a)
 }
 static const ArtGlyph* art_glyph(int f, unsigned c)
 {
-    if (c < 0x180) { const int i = s_art_at[f][c]; if (i >= 0) return &s_art_gl[i]; }
+    if (c < 0x460) { const int i = s_art_at[f][c]; if (i >= 0) return &s_art_gl[i]; }
     else for (int i = 0; i < s_art_ngl; i++) if (s_art_gl[i].code == c && s_art_gl[i].font == f) return &s_art_gl[i];
     return NULL;
 }
@@ -118,14 +125,14 @@ static float art_widthn(int f, const char* s, int n, float sz)
     if (!art_ok()) return text_width(s, n, sz * 1.12f);
     float w = 0; const unsigned char *p = (const unsigned char*)s, *e = p + n;
     while (p < e && *p) { const ArtGlyph* g = art_glyph(f, utf8_next(&p)); if (!g) g = art_glyph(f, '?'); if (g) w += g->adv; }
-    return w * sz / (16.0f * s_art_em);
+    return w * sz / (16.0f * s_art_em * (f == ART_BIG ? 3 : 1));
 }
 static float art_width(int f, const char* s, float sz) { return art_widthn(f, s, (int)strlen(s), sz); }
 /* text with the middle of its capitals at y */
 static void art_textn(int f, const char* s, int n, float x, float y, float sz, const float col[4])
 {
     if (!art_ok()) { text_draw(s, n, x, y - sz * 1.12f * 0.62f, sz * 1.12f, col); return; }
-    const float k = sz / s_art_em, base = y + sz * 0.37f; const unsigned char *p = (const unsigned char*)s, *e = p + n;
+    const float k = sz / (s_art_em * (f == ART_BIG ? 3 : 1)), base = y + sz * 0.37f; const unsigned char *p = (const unsigned char*)s, *e = p + n;
     while (p < e && *p) {
         const ArtGlyph* g = art_glyph(f, utf8_next(&p)); if (!g) g = art_glyph(f, '?'); if (!g) continue;
         if (g->w) { const float x0 = x + g->xo * k, y0 = base + g->yo * k; const float iw = 1.0f / s_art_w, ih = 1.0f / s_art_h;
@@ -137,6 +144,15 @@ static void art_text(int f, const char* s, float x, float y, float sz, const flo
 static void art_textr(int f, const char* s, float x1, float y, float sz, const float col[4]) { art_text(f, s, x1 - art_width(f, s, sz), y, sz, col); }
 static void art_upper(int f, const char* s, float x, float y, float sz, const float col[4]) { char t[64]; int i = 0; for (; s[i] && i < 63; i++) t[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i]; t[i] = 0; art_text(f, t, x, y, sz, col); }
 static float art_upperw(int f, const char* s, float sz) { char t[64]; int i = 0; for (; s[i] && i < 63; i++) t[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i]; t[i] = 0; return art_width(f, t, sz); }
+/* text that ends in dots when it is wider than w; returns the width used */
+static float art_clip(int f, const char* s, float x, float y, float w, float sz, const float col[4])
+{
+    int n = (int)strlen(s); const float all = art_widthn(f, s, n, sz); if (all <= w) { art_textn(f, s, n, x, y, sz, col); return all; }
+    const float dots = art_width(f, "...", sz); float t = all;
+    while (n > 0 && t + dots > w) { do n--; while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80); t = art_widthn(f, s, n, sz); }
+    while (n > 0 && s[n - 1] == ' ') { n--; t = art_widthn(f, s, n, sz); }
+    art_textn(f, s, n, x, y, sz, col); art_text(f, "...", x + t, y, sz, col); return t + dots;
+}
 /* text in lines no wider than w; returns the height used */
 static float art_wrap(int f, const char* t, float x, float y, float w, float sz, float lh, const float col[4])
 {

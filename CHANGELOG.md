@@ -2,6 +2,14 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Next version
+
+- **New save and load screen** in the look of the other menus: your saves on the left, everything about the chosen one on the
+  right, with reputation, completion, powers, districts, dead drops, blast shards and stunts at a glance. Blue for a good Cole,
+  red for an evil one.
+- Overwriting and deleting ask first, with "No" chosen. Deleted saves still move to a folder instead of being lost.
+- Korean and Chinese keep the save page inside the game's own menu.
+
 ## 1.4.0
 
 New menus, controller shortcuts, and dombom645's newest version with higher frame rates.

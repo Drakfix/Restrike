@@ -13,6 +13,7 @@ pan=rgba('art/panel.png'); assert pan.size==(1440,1440); spr.append(('panel',pan
 spr+= [('note',rgba('art/note.png').resize((720,429),Image.LANCZOS),None),('sel',rgba('art/sel.png').resize((940,68),Image.LANCZOS),None),('tab',rgba('art/tab.png').resize((236,76),Image.LANCZOS),None),('on',rgba('art/on.png').resize((92,44),Image.LANCZOS),None)]
 l=rgba(sys.argv[1]); l=l.crop(l.getbbox()); spr.append(('logo',l.resize((round(l.width*108/l.height),108),Image.LANCZOS),None))
 k=Image.new('L',(160,160),0); ImageDraw.Draw(k).rounded_rectangle((0,0,159,159),14,fill=255); k=k.resize((40,40),Image.LANCZOS); key=Image.new('RGBA',(40,40),(255,255,255,0)); key.putalpha(k); spr.append(('key',key,None))
+r,g,b,a=rgba('art/pylons.png').resize((1200,292),Image.LANCZOS).split(); dim=lambda c:c.point(lambda v:int(v*.42)); spr.append(('pylred',Image.merge('RGBA',(b,dim(g),dim(r),a)),None))   # the storm in red, for an evil Cole's saves
 # buttons of seven controllers, from the script that draws the game's own prompts; 72 points for its 256
 sys.path.insert(0,os.path.join(HERE,'..')); import pad_icons_draw as pid
 def button(p,n):
@@ -23,7 +24,7 @@ def button(p,n):
 for p in ('ds3','ds4','ds5','x360','xone','xser','swpro'):
     for n in ('top','right','bottom','left','l1','r1','select',('up','down'),('dleft','dright')): spr.append((p,button(p,n),None))
 EM=44; glyphs=[]
-codes=[c for c in list(range(33,127))+list(range(0xA1,0x180)) if c!=0xAD]+[0x2013,0x2014,0x2018,0x2019,0x201C,0x201D,0x2026]
+codes=[c for c in list(range(33,127))+list(range(0xA1,0x180))+[0x401,0x451]+list(range(0x410,0x450)) if c!=0xAD]+[0x2013,0x2014,0x2018,0x2019,0x201C,0x201D,0x2026]
 for f,wg in enumerate((560,900)):
     ft=ImageFont.truetype(FONT,EM); ft.set_variation_by_axes([wg]); asc=ft.getmetrics()[0]; glyphs.append((32,f,None,0,0,ft.getlength(' ')))
     for c in codes:
@@ -36,6 +37,9 @@ for f,wg in enumerate((560,900)):
         else:
             t=Image.new('L',im.size,0); e=ImageDraw.Draw(t); q=EM*z; e.rectangle((q*.14,q*.44,q*.62,q*.56),fill=255); e.polygon(((q*.52,q*.26),(q*.86,q*.5),(q*.52,q*.74)),fill=255); im=t.rotate({0x2192:0,0x2191:90,0x2190:180,0x2193:270}[c],Image.BICUBIC); adv=EM
         im=im.resize((EM,EM),Image.LANCZOS); glyphs.append((c,f,im,0,round(-.80*EM) if p else round(-.85*EM),adv))
+ft=ImageFont.truetype(FONT,EM*3); ft.set_variation_by_axes([900])                                       # large digits for the save screen
+for ch in '0123456789%':
+    b=ft.getbbox(ch,anchor='ls'); im=Image.new('L',(b[2]-b[0]+2,b[3]-b[1]+2),0); ImageDraw.Draw(im).text((1-b[0],1-b[1]),ch,font=ft,fill=255,anchor='ls'); glyphs.append((ord(ch),2,im,b[0]-1,b[1]-1,ft.getlength(ch)))
 # places: the free pictures and the letters in shelves under the headers
 x,y,row=0,6*304,0; at={}
 items=[('s',i,s[1].size) for i,s in enumerate(spr) if s[2] is None]+[('g',i,g[2].size) for i,g in enumerate(glyphs) if g[2]]; items.sort(key=lambda t:-t[2][1])

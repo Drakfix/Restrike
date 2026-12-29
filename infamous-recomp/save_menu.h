@@ -13,11 +13,14 @@
  * Saving runs on another thread; sm_tick (cellSysutilCheckCallback) shows the list again when ps3_save_done has moved.
  * A save highlighted for a second opens: the details the game wrote with it (reputation, districts, dead drops, blast shards, stunts)
  * appear below it and the rows under it move down.
- * SAVE_MENU=0 disables. Log: "[savemenu] ...". */
+ * Since the save screen of the overlay (rsx_ui_saves.h) shows the same details, this page is only used where that one cannot be:
+ * Korean and Chinese (its letters lack them), SAVE_LIST=0, or no assets/ui_font.bin. SAVE_MENU=1 always takes this page, 0 never.
+ * Log: "[savemenu] ...". */
 #include <algorithm>
 #include <ctime>
 extern "C" {
 #include "../ps3recomp/libs/system/cellSaveData.h"
+int uiov_dialog_available(void);   /* rsx_ui_overlay.c */
 extern void (*g_ps3_sysutil_tick)(void);   /* cellSysutil.c: every sysutil poll */
 extern __declspec(dllimport) int __stdcall GetDateFormatA(unsigned long, unsigned long, const void*, const char*, char*, int);
 extern __declspec(dllimport) int __stdcall GetTimeFormatA(unsigned long, unsigned long, const void*, const char*, char*, int);
@@ -296,6 +299,11 @@ void search()   /* a thread of its own: the page and the texts are loaded a whil
 void start()
 {
     const char* e = std::getenv("SAVE_MENU"); if (e && *e == '0') return;
+    if (!e || *e != '1') {
+        const char *l = std::getenv("PS3_LANG"), *o = std::getenv("SAVE_LIST");
+        const bool letters = !l || (std::strncmp(l, "korean", 6) && std::strncmp(l, "chinese", 7));
+        if (letters && !(o && !std::strcmp(o, "0")) && uiov_dialog_available()) { std::fprintf(stderr, "[savemenu] the overlay's save screen is used\n"); return; }
+    }
     ppu_register_function(FN_BUILT, native_built); ppu_register_function(FN_CMD, native_cmd); ppu_register_function(FN_TICK, native_tick);
     g_ps3_sysutil_tick = tick; std::thread(search).detach();
 }

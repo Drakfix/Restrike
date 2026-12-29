@@ -1181,9 +1181,10 @@ static int savedata_use_list(const char* prefix)
 }
 
 /* Show the on-screen Save/Load list and wait for the player's choice.
- * Returns: 1 = picked (out_row filled), 0 = cancelled (CELL_SAVEDATA_RET_CANCEL).
+ * Returns: 1 = picked, 2 = the player wants it deleted (out_row filled for both), 0 = cancelled (CELL_SAVEDATA_RET_CANCEL).
  * Never waits forever: exits immediately if the window is closing, or after
  * 5 seconds with no frame presented. */
+static int s_pick_index;   /* the row of the last answer */
 static int savedata_pick_from_list(int is_save, const uiov_save_row* rows, int count,
                                    int initial_sel, uiov_save_row* out_row)
 {
@@ -1214,9 +1215,10 @@ static int savedata_pick_from_list(int is_save, const uiov_save_row* rows, int c
         nanosleep(&ts, NULL);
 #endif
     }
-    if (res == 1 && chosen >= 0 && chosen < count) {
+    if (res > 0 && chosen >= 0 && chosen < count) {
         if (out_row) *out_row = rows[chosen];
-        return 1;
+        s_pick_index = chosen;
+        return res;
     }
     return 0;
 }
@@ -1390,7 +1392,13 @@ s32 cellSaveDataListLoad2(u32 version, CellSaveDataSetList* setList,
                 return CELL_SAVEDATA_ERROR_NODATA;
             }
             uiov_save_row picked;
-            int ok = savedata_pick_from_list(0, rows, n_rows, init_sel, &picked);
+            int ok;
+            while ((ok = savedata_pick_from_list(0, rows, n_rows, init_sel, &picked)) == 2) {   /* delete one, then the list again */
+                if (!picked.read_path[0]) ps3_save_delete(picked.dir_name);
+                n_rows = savedata_build_load_rows(s_save_root, bkup, prefix, rows, UIOV_SAVES_MAX_ROWS, &init_sel);
+                if (n_rows <= 0) { uiov_saves_close(); ok = 0; break; }
+                init_sel = s_pick_index < n_rows ? s_pick_index : n_rows - 1;   /* stay where the player was */
+            }
             free(rows);
             if (!ok) {
                 free(dirList); s_pick_done++;
