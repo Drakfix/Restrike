@@ -9,14 +9,16 @@
  * draw per shadow distance that adds the sun and the ambient light ("sun pass"), and only then water, sky, fog, particles, glow and
  * HUD. This pass runs on the lit picture between the last sun pass and the first draw after it into the same picture, so
  * nothing of what follows is ever darkened.
+ * Underground there is no sun pass. The game has one full-screen draw for the ambient light instead ("ambient pass"), and it comes
+ * before the lamps. So the place is always the first draw into the picture that is not one more light.
  *
  * HOW MUCH. Only ambient light may get less. The lit colour divided by the surface's own colour is the light on it; what is above
  * the usual ambient level is sun or lamp, and that share stays as it is. The game multiplies light and colour without
  * linearizing them, so the same is done here.
  *
- * CAMERA. The sun pass's vertex program reads the picture's axes in the world from c464 (forward, 100 long), c465 (half the
+ * CAMERA. The vertex programs of both passes read the picture's axes in the world from c464 (forward, 100 long), c465 (half the
  * height) and c466 (half the width). They are taken at record time and checked: at right angles, and the shape of the picture.
- * The same draws' fragment program turns depth into distance with 10.0001 / (1.00001 - depth) (cm).
+ * The fragment programs turn depth into distance with 10.0001 / (1.00001 - depth) (cm).
  *
  * BOUNCED LIGHT. The same search, wider (8 m), at half size: whatever hides a part of the sky from a point sends it the light it has
  * in the lit picture, from its lit side only. Fewer steps find less, so each level has a gain, measured against 24 x 48 steps on
@@ -251,11 +253,11 @@ enum { AO_OFF, AO_LOW, AO_MEDIUM, AO_HIGH };
 enum { AOT_AO, AOT_IN, AOT_OUT, AOT_PRE, AOT_GI0, AOT_GI1, AOT_N };
 enum { AO_SRVS = 7, AO_VIEWS = 10, AO_TABS = 4, AO_SETS = 4 };   /* descriptors: tables per frame, frames (the card can still read the one before) */
 
-/* What a sun pass tells: filled by the thread that records it, handed over with its batch (ao_handoff, recorders idle). */
-typedef struct { int vs_idx; u32 rt_off, zeta_off, zw, zh, t0, t1; float ax[3][3], tx, ty; } AoScene;
+/* What a sun or ambient pass tells: filled by the thread that records it, handed over with its batch (ao_handoff, recorders idle). */
+typedef struct { int vs_idx; u32 rt_off, zeta_off, zw, zh, alb, nrm, blend_key; float ax[3][3], tx, ty; } AoScene;
 static AoScene s_ao_rec, s_ao_exec;
 static volatile LONG s_ao_rec_st;   /* 0 = none in this batch, 1 = being written, 2 = there */
-static int s_ao_has, s_ao_pending;  /* render thread: this batch has a sun pass; the last one ended before the place was reached */
+static int s_ao_has, s_ao_pending;  /* render thread: this batch has a sun or ambient pass; the last one ended before the place was reached */
 
 static volatile int s_ao_pick = -1, s_gi_pick = -1;   /* the settings menu's choice (rsx_gfxset), -1 = none yet */
 static int ao_parse(const char* v)
@@ -283,17 +285,29 @@ static int gi_mode(void)
     return s_ao.init >= 0 ? m : AO_OFF;
 }
 
-/* The sun pass: a full-screen draw that adds light, reading the G-buffer's colour and normal and the scene's depth. */
-static int ao_is_sun(const D3D12DrawRecord* r)
+/* A full-screen draw that adds light and reads the G-buffer's colour and normal and the scene's depth. 1 = sun pass (colour, normal,
+ * depth), 2 = ambient pass (normal, depth, something else, colour), 0 = neither. */
+static int ao_is_pass(const D3D12DrawRecord* r)
 {
-    return r->blend && r->rt_off && !r->is_clear && !r->rt_mrt[0] && r->vertex_count >= 3 && r->vertex_count <= 6 && r->zeta_off &&
-           r->tex[0].set && r->tex[1].set && r->tex[2].set && r->tex[2].raw == r->zeta_off && r->tex[0].raw != r->zeta_off &&
-           r->tex[1].raw != r->tex[0].raw && r->rt_w == s_d3d.width && r->rt_h == s_d3d.height && r->vp_w == s_d3d.width && r->vp_h == s_d3d.height;
+    if (!r->blend || !r->rt_off || r->is_clear || r->rt_mrt[0] || r->vertex_count < 3 || r->vertex_count > 6 || !r->zeta_off ||
+        r->rt_w != s_d3d.width || r->rt_h != s_d3d.height || r->vp_w != s_d3d.width || r->vp_h != s_d3d.height ||
+        !r->tex[0].set || !r->tex[1].set || r->tex[0].raw == r->zeta_off || r->tex[1].raw == r->tex[0].raw) return 0;
+    if (r->tex[2].set && r->tex[2].raw == r->zeta_off) return 1;
+    return r->tex[1].raw == r->zeta_off && r->tex[3].set && r->tex[3].raw != r->zeta_off && r->tex[3].raw != r->tex[0].raw ? 2 : 0;
+}
+/* One more light on the scene: added to it in the same way, and reads its depth and normals. */
+static int ao_is_light(const D3D12DrawRecord* r, const AoScene* a)
+{
+    int z = 0, n = 0;
+    for (int i = 0; i < 4; i++) if (r->tex[i].set) { z |= r->tex[i].raw == a->zeta_off; n |= r->tex[i].raw == a->nrm; }
+    return r->blend && !r->is_clear && r->blend_key == a->blend_key && z && n;
 }
 /* Record time, any recording thread, every draw. */
 static __declspec(noinline) void ao_note(const rsx_state* st, const D3D12DrawRecord* r)
 {
-    if (!r->blend || s_ao_rec_st || !(ao_mode() | gi_mode()) || BC->mute || !ao_is_sun(r)) return;
+    if (!r->blend || s_ao_rec_st || !(ao_mode() | gi_mode()) || BC->mute) return;
+    const int kind = ao_is_pass(r);
+    if (!kind) return;
     const float (*c)[4] = (const float (*)[4])st->vertex_constants;
     AoScene n; float l[3];
     static const int reg[3] = { 466, 465, 464 };   /* right, up, forward */
@@ -309,9 +323,9 @@ static __declspec(noinline) void ao_note(const rsx_state* st, const D3D12DrawRec
     }
     n.tx = l[0] / l[2]; n.ty = l[1] / l[2];
     if (fabsf(n.tx * (float)s_d3d.height / (n.ty * (float)s_d3d.width) - 1.0f) > 0.05f) return;
-    n.vs_idx = r->vs_idx; n.rt_off = r->rt_off; n.zeta_off = r->zeta_off; n.zw = r->zw; n.zh = r->zh;
-    n.t0 = r->tex[0].raw; n.t1 = r->tex[1].raw;
-    if (InterlockedCompareExchange(&s_ao_rec_st, 1, 0) != 0) return;   /* all sun passes of a frame have the same camera */
+    n.vs_idx = r->vs_idx; n.rt_off = r->rt_off; n.zeta_off = r->zeta_off; n.zw = r->zw; n.zh = r->zh; n.blend_key = r->blend_key;
+    n.alb = r->tex[kind == 1 ? 0 : 3].raw; n.nrm = r->tex[kind == 1 ? 1 : 0].raw;
+    if (InterlockedCompareExchange(&s_ao_rec_st, 1, 0) != 0) return;   /* all these passes of a frame have the same camera */
     s_ao_rec = n;
     InterlockedExchange(&s_ao_rec_st, 2);
 }
@@ -323,7 +337,7 @@ static void ao_handoff(void)
     s_ao_rec_st = 0;
 }
 /* Replay: the draw to run in front of, 0xFFFFFFFF = none in this batch. A frame can come in several batches: when one ends right
- * after a sun pass, the place is looked for in the next. */
+ * after a light, the place is looked for in the next. */
 static u32 ao_find(void)
 {
     if (!(ao_mode() | gi_mode())) { s_ao_pending = 0; return 0xFFFFFFFFu; }
@@ -333,12 +347,12 @@ static u32 ao_find(void)
     if (s_ao_has)
         for (at = n; at > 0; at--) {
             const D3D12DrawRecord* r = &RFD(at - 1);
-            if (r->is_vp && r->rt_off == a->rt_off && r->vs_idx == a->vs_idx && r->tex[0].raw == a->t0 && ao_is_sun(r)) break;
+            if (r->is_vp && r->rt_off == a->rt_off && r->vs_idx == a->vs_idx && ao_is_pass(r)) break;
         }
     if (s_ao_has && !at) { s_ao_pending = 0; return found; }
     for (u32 i = at; i < n; i++) {
         const D3D12DrawRecord* r = &RFD(i);
-        if (!r->is_vp || r->rt_off != a->rt_off) continue;
+        if (!r->is_vp || r->rt_off != a->rt_off || ao_is_light(r, a)) continue;
         if (!r->is_clear) found = i;
         s_ao_pending = 0;
         return found;
@@ -457,7 +471,7 @@ static __declspec(noinline) int ao_run(void)
     const AoScene* a = &s_ao_exec; const u32 w = RBW, h = RBH;
     const int mode = ao_mode(), gi = gi_mode(), half = mode != AO_HIGH || h > 1600, slices = mode == AO_LOW ? 2 : half && mode == AO_HIGH ? 4 : 3,
               steps = mode == AO_LOW ? 4 : half && mode == AO_HIGH ? 8 : 6;
-    const int lit = ao_rt(a->rt_off), alb = ao_rt(a->t0), nrm = ao_rt(a->t1), z = zs_find_off(a->zeta_off, a->zw, a->zh);
+    const int lit = ao_rt(a->rt_off), alb = ao_rt(a->alb), nrm = ao_rt(a->nrm), z = zs_find_off(a->zeta_off, a->zw, a->zh);
     if (lit < 0 || alb < 0 || nrm < 0 || lit == alb || lit == nrm || alb == nrm || z < 0 || s_zs[z].need_init || s_zs[z].w != w || s_zs[z].h != h) {
         static int said; if (!said) { said = 1; fprintf(stderr, "[AO] scene pictures not found (lit %d, colour %d, normal %d, depth %d): skipped%c", lit, alb, nrm, z, 10); }
         return 0;
