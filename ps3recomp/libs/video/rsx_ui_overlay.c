@@ -242,7 +242,8 @@ int uiov_pad_gate(void)
 
 /* ---------------- input ---------------- */
 enum { IN_OK = 1, IN_BACK = 2, IN_LEFT = 4, IN_RIGHT = 8, IN_TAB = 16, IN_UP = 32, IN_DOWN = 64, IN_SELECT = 128,
-       IN_TABL = 256, IN_TABR = 512 };   /* local: settings tabs, L1 / R1, Q / E */
+       IN_TABL = 256, IN_TABR = 512, IN_RESET = 1024 };   /* local: settings tabs, L1 / R1, Q / E */
+static int s_in_pad = 0;   /* the last input came from a controller */
 static unsigned read_input(HWND hwnd)
 {
     unsigned b = 0;
@@ -256,6 +257,7 @@ static unsigned read_input(HWND hwnd)
         if ((w & XINPUT_GAMEPAD_DPAD_RIGHT) || st.Gamepad.sThumbLX > 16000) b |= IN_RIGHT;
         if ((w & XINPUT_GAMEPAD_DPAD_UP) || st.Gamepad.sThumbLY > 16000) b |= IN_UP;
         if ((w & XINPUT_GAMEPAD_DPAD_DOWN) || st.Gamepad.sThumbLY < -16000) b |= IN_DOWN;
+        if (w & XINPUT_GAMEPAD_Y) b |= IN_RESET;
         if (w & XINPUT_GAMEPAD_BACK) b |= IN_SELECT;
         if (w & XINPUT_GAMEPAD_LEFT_SHOULDER) b |= IN_TABL;
         if (w & XINPUT_GAMEPAD_RIGHT_SHOULDER) b |= IN_TABR;
@@ -265,7 +267,7 @@ static unsigned read_input(HWND hwnd)
       if (m & 0x4000) b |= IN_OK;     if (m & 0x2000) b |= IN_BACK;
       if (m & 0x0080) b |= IN_LEFT;   if (m & 0x0020) b |= IN_RIGHT;
       if (m & 0x0010) b |= IN_UP;     if (m & 0x0040) b |= IN_DOWN;
-      if (m & 0x0001) b |= IN_SELECT;
+      if (m & 0x0001) b |= IN_SELECT; if (m & 0x1000) b |= IN_RESET;
       if (m & 0x0400) b |= IN_TABL;   if (m & 0x0800) b |= IN_TABR; }
 #ifdef PS3RECOMP_SDL3
     {   /* local: PlayStation / Steam pads read through SDL3 (pad_sdl3.c) -- a DualShock 4's Cross must confirm these
@@ -280,11 +282,13 @@ static unsigned read_input(HWND hwnd)
             if ((m & 0x0020) || sp[i].lx > 192) b |= IN_RIGHT;
             if ((m & 0x0010) || sp[i].ly < 64)  b |= IN_UP;
             if ((m & 0x0040) || sp[i].ly > 192) b |= IN_DOWN;
-            if (m & 0x0001) b |= IN_SELECT;
+            if (m & 0x0001) b |= IN_SELECT; if (m & 0x1000) b |= IN_RESET;
             if (m & 0x0400) b |= IN_TABL;   if (m & 0x0800) b |= IN_TABR;
         }
     }
 #endif
+    if (b) s_in_pad = 1;
+    const unsigned pad = b; b = 0;
     if (hwnd && GetForegroundWindow() == hwnd) {
         #define K(vk) (GetAsyncKeyState(vk) & 0x8000)
         if (K(VK_RETURN) || K(VK_SPACE) || K('Z')) b |= IN_OK;
@@ -294,21 +298,25 @@ static unsigned read_input(HWND hwnd)
         if (K(VK_TAB)) b |= IN_TAB;
         if (K('Q')) b |= IN_TABL;
         if (K('E')) b |= IN_TABR;
+        if (K('R')) b |= IN_RESET;
         if (K(VK_UP) || K('W')) b |= IN_UP;
         if (K(VK_DOWN) || K('S')) b |= IN_DOWN;
         #undef K
     }
-    return b;
+    if (b) s_in_pad = 0;
+    return b | pad;
 }
 
 /* ---------------- geometry ---------------- */
 static UVert* s_v; static unsigned s_nv;
+static float s_dx = 0.0f;                  /* everything is moved this far to the right (a menu sliding in) */
 static float s_k, s_vw;                    /* backbuffer px per virtual px, virtual width */
 
 static void quad_uv(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1,
                     const float c0[4], const float c1[4], int horiz)
 {
     if (s_nv + 6 > UIOV_MAX_VERTS) return;
+    x0 += s_dx; x1 += s_dx;
     /* c0 at top/left, c1 at bottom/right */
     const float* tl = c0; const float* tr = horiz ? c1 : c0; const float* bl = horiz ? c0 : c1; const float* br = c1;
     UVert q[4] = {
@@ -390,6 +398,8 @@ static float icon_draw(unsigned code, float x, float y, float size, float alpha)
             (float)(g->x + g->w) / s_aw, (float)(g->y + g->h) / s_ah, c, c, 0);
     return g->adv * sc;
 }
+
+#include "rsx_ui_art.h"
 
 /* word-wrap into at most 12 lines: (start, len) pairs */
 static int wrap(const char* msg, float size, float maxw, int st[12], int ln[12])
@@ -484,6 +494,7 @@ static ID3D12Resource* s_vb[UIOV_FRAMES];
 static UVert* s_vbmap[UIOV_FRAMES];
 static unsigned s_vbi;
 
+static ID3D12Device* s_dev; static UINT s_srv_inc;
 static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
 {
     if (s_gfx_state) return s_gfx_state > 0;
@@ -491,7 +502,7 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
     HRESULT hr;
     /* root signature: 4 VS constants (scale/offset), one SRV table, static linear-clamp sampler */
     D3D12_DESCRIPTOR_RANGE rg = {0};
-    rg.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; rg.NumDescriptors = 1;
+    rg.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; rg.NumDescriptors = 2;   /* the game's font, our pictures */
     rg.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER rp[2]; memset(rp, 0, sizeof rp);
     rp[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; rp[0].Constants.Num32BitValues = 4;
@@ -520,9 +531,9 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
         "struct O { float4 p:SV_POSITION; float2 t:TEXCOORD; float4 c:COLOR; };\n"
         "O main(I i) { O o; o.p = float4(i.p.x * so.x - 1.0, 1.0 - i.p.y * so.y, 0, 1); o.t = i.t; o.c = i.c; return o; }\n";
     static const char ps[] =
-        "Texture2D tx : register(t0); SamplerState sm : register(s0);\n"
+        "Texture2D tx : register(t0); Texture2D ar : register(t1); SamplerState sm : register(s0);\n"
         "struct O { float4 p:SV_POSITION; float2 t:TEXCOORD; float4 c:COLOR; };\n"
-        "float4 main(O i) : SV_TARGET { return tx.Sample(sm, i.t) * i.c; }\n";
+        "float4 main(O i) : SV_TARGET { float4 a = tx.Sample(sm, i.t), b = ar.Sample(sm, i.t - float2(2, 0)); return (i.t.x >= 1.5 ? b : a) * i.c; }\n";
     ID3DBlob *vb = NULL, *pb = NULL;
     hr = D3DCompile(vs, sizeof vs - 1, "uiov_vs", NULL, NULL, "main", "vs_5_0", 0, 0, &vb, &err);
     if (SUCCEEDED(hr)) hr = D3DCompile(ps, sizeof ps - 1, "uiov_ps", NULL, NULL, "main", "ps_5_0", 0, 0, &pb, &err);
@@ -549,7 +560,7 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
     if (FAILED(hr)) { fprintf(stderr, "[uiov] PSO failed 0x%08lX\n", hr); return 0; }
 
     D3D12_DESCRIPTOR_HEAP_DESC hd = {0};
-    hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 1; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 4; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(dev->lpVtbl->CreateDescriptorHeap(dev, &hd, &IID_ID3D12DescriptorHeap, (void**)&s_heap))) { fprintf(stderr, "[uiov] heap failed\n"); return 0; }
 
     D3D12_HEAP_PROPERTIES hpd = {0}, hpu = {0}; hpd.Type = D3D12_HEAP_TYPE_DEFAULT; hpu.Type = D3D12_HEAP_TYPE_UPLOAD;
@@ -573,7 +584,9 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
     sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; sv.Texture2D.MipLevels = 1;
     D3D12_CPU_DESCRIPTOR_HANDLE ch; RSX_D3D12_CPU_HEAP_START(s_heap)(s_heap, &ch);
-    dev->lpVtbl->CreateShaderResourceView(dev, s_tex, &sv, ch);
+    /* two pairs: font + nothing until the pictures are there, then font + pictures (a view in use must not change) */
+    s_dev = dev; s_srv_inc = dev->lpVtbl->GetDescriptorHandleIncrementSize(dev, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    for (int i = 0; i < 4; i++) { D3D12_CPU_DESCRIPTOR_HANDLE h = ch; h.ptr += (SIZE_T)i * s_srv_inc; dev->lpVtbl->CreateShaderResourceView(dev, i & 1 ? NULL : s_tex, &sv, h); }
 
     bdsc.Width = (UINT64)UIOV_MAX_VERTS * sizeof(UVert);
     for (int i = 0; i < UIOV_FRAMES; i++) {
@@ -591,10 +604,8 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
  * the backend only copies/transitions afterwards and re-binds everything next frame. */
 
 /* ===========================================================================
- * v194 SETTINGS MENU (port overlay, same look as the system dialogs).
- * Open: F10 any time; while the game is paused (g_uiov_paused_fn, stubs.cpp: the game's world clock stopped while
- * its real clock runs = pause menu) a hint "F10 / Back  Settings & Quit" is shown -- controller Back or a click on
- * the hint opens it too. Up/Down select, Left/Right (or click / right click) change, Enter/A on a row, Esc/B close.
+ * v194 SETTINGS MENU (port overlay).
+ * Open: F12 any time, or Settings in the game's pause menu. Look: rsx_ui_art.h and rsx_ui_panel.h. Up/Down select, Left/Right (or click / right click) change, Enter/A on a row, Esc/B close.
  * Values live in settings.ini (current directory = infamous-recomp\ for every launcher); main.cpp loads it into the
  * environment at startup (it overrides the launcher). Live settings apply at once through the g_* hooks below;
  * the ones marked "restart" are read once at startup.
@@ -645,6 +656,8 @@ extern volatile int g_ui_pad_port_dz, g_ui_pad_dz_l, g_ui_pad_dz_r, g_ui_pad_cam
 extern volatile int g_ui_autosaves;
 /* the keys F2 to F9 for testing (-1 = not set here, then TEST_KEYS, off when that is missing too) */
 volatile int g_ui_test_keys = -1;
+/* the keys F12, F10 and F1 shown for a moment when the game starts (-1 = not set here, then START_HINT, on when that is missing too) */
+volatile int g_ui_start_hint = -1;
 int ps3_test_keys(void)
 {
     static int env = -1; if (env < 0) { const char* e = getenv("TEST_KEYS"); env = e && *e == '1'; }
@@ -726,6 +739,7 @@ static MItem s_mi[] = {
     { "AUTOSAVES",       "Autosaves Kept",     0, 5, { "10", "0", "5", "25", "50" }, { "10", "Newest Only", "5", "25", "50" } },
     { "AUDIO_VOLUME",    "Master Volume",      0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                       { "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" } },
+    { "START_HINT",      "Key Hints at Start", 0, 2, { "1", "0" }, { "On", "Off" } },   /* hint_tick */
     { "TEST_KEYS",       "Test Keys (F2 to F9)", 0, 2, { "0", "1" }, { "Off", "On" } },
     /* v243K (from PR #25): game language (dialogue, subtitles, HUD); cellSysutil.c + infamous_lang.h read PS3_LANG */
     { "PS3_LANG",        "Language",           1, 12, { "english", "british", "french", "german", "italian", "spanish", "dutch", "polish", "portuguese", "russian", "korean", "chinese_t" },
@@ -737,22 +751,34 @@ static MItem s_mi[] = {
 };
 #define MI_N ((int)(sizeof s_mi / sizeof s_mi[0]))
 #define MOD_N 64                  /* PM_UNITS in rsx_picmods.h */
-#define MOD_VIS 13                /* rows of the Mods tab on screen; more of them scroll */
 #define MOD_0 (MI_N - MOD_N)      /* first row of the Mods tab */
 int rsx_pm_count(void); const char* rsx_pm_name(int i); const char* rsx_pm_envkey(int i); void rsx_pm_set(int i, int on);
 int rsx_pm_info(int i, int* total, int* found, int* other); const char* rsx_pm_above(int i, int* n);
-enum { MR_RESET = MI_N, MR_RESUME = MI_N + 1, MR_QUIT = MI_N + 2, MR_N = MI_N + 3 };   /* local: + Reset to Defaults */
+enum { MR_QUIT = MI_N, MR_N = MI_N + 1 };
 static int s_menu_inited, s_menu_sel, s_menu_confirm, s_menu_csel, s_restart_note;
 static ULONGLONG s_menu_t_open;
 static unsigned s_menu_prev;
 static float s_row_y0[MR_N], s_row_y1[MR_N], s_row_x0, s_row_x1, s_hint_r[4];
-static int s_hint_on, s_menu_quitonly;
+static int s_hint_on, s_menu_quitonly, s_menu_top, s_menu_follow; static ULONGLONG s_reset_ask;
 static int s_wm_on; static ULONGLONG s_wm_last;   /* v238 pause watermark */
 static float s_cbtn[2][4];   /* v195: confirm buttons (mouse) */
-/* local: tabs (Q / E, L1 / R1, or click). Video = display and picture size, Graphics = what is drawn and how, Controls = PAD_*. */
-static const char* const s_tab_name[] = { "General", "Video", "Graphics", "Controls", "Mods" };
+/* The pages and what is on them, in order; a name starting with # is a heading. The order in s_mi[] is that of settings.ini. */
+static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Game", "Mods" };
 #define TAB_N 5
-enum { TAB_GENERAL, TAB_VIDEO, TAB_GRAPHICS, TAB_CONTROLS, TAB_MODS };
+enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS };
+static const char* const s_page[TAB_N][24] = {
+    { "#Picture", "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP",
+      "#Speed", "UI_FPS_CAP", "PRESENT_VSYNC", "LOW_LATENCY", "BACK_BUFFERS", "MEM_FULL",
+      "#Colour", "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT" },
+    { "#Light and shadow", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW",
+      "#City", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "LOD_SHADOW_ORIG", "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "HIDE_LAST",
+      "#Textures", "TEX_ANISO", "TEX_MIPS", "DIST_BLUR" },
+    { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
+      "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
+    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "ROLL_SMOOTH",
+      "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
+    { "#Picture mods" },
+};
 static int s_menu_tab;
 static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
@@ -779,24 +805,33 @@ static int mi_disabled(int i)
 int rsx_reflex_available(void); extern volatile int g_set_reflex;
 static int mi_tab(int i)
 {
-    const char* k = s_mi[i].key;
-    static const char* const video[] = { "FULLSCREEN", "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "LOW_LATENCY", "MEM_FULL" };
-    if (i >= MOD_0) return *k ? TAB_MODS : -1;
-    if (!strncmp(k, "PAD_", 4) || !strcmp(k, "KBM_GLYPHS")) return TAB_CONTROLS;
-    if (!strncmp(k, "COLOR_", 6)) return TAB_VIDEO;
-    for (int v = 0; v < (int)(sizeof video / sizeof video[0]); v++) if (!strcmp(k, video[v])) return TAB_VIDEO;
-    if (mi_live_gfx(k) || strstr(k, "LOD") || !strcmp(k, "BLOCK_SLOTS") || !strcmp(k, "HIDE_LAST") || !strcmp(k, "CAR_PARK_SCALE")) return TAB_GRAPHICS;
-    return TAB_GENERAL;
+    static signed char tab[MI_N]; static int done = 0;
+    if (i >= MOD_0) return *s_mi[i].key ? TAB_MODS : -1;
+    if (!done) {
+        for (int k = 0; k < MOD_0; k++) { tab[k] = TAB_GAME;   /* a row nobody put on a page is not lost: see menu_list */
+            for (int t = 0; t < TAB_N; t++) for (int r = 0; r < 24 && s_page[t][r]; r++) if (!strcmp(s_page[t][r], s_mi[k].key)) tab[k] = (signed char)t; }
+        done = 1; }
+    return tab[i];
 }
-static int tab_side(int t) { return t == TAB_VIDEO || t == TAB_GRAPHICS || t == TAB_MODS; }
 static int mi_restart(int i)   /* resolution and upscaler wait for the next start while FSR frame generation runs */
 {
     return s_mi[i].restart || ((!strcmp(s_mi[i].key, "RES_SCALE") || !strcmp(s_mi[i].key, "DLSS_UP") || !strcmp(s_mi[i].key, "FSR_UP") || !strcmp(s_mi[i].key, "BACK_BUFFERS")) && rsx_gfxset_fixed());
 }
-/* a few lines under the rows of the Video and Graphics tabs, for the selected one */
+/* a few lines under the list, for the selected row */
 static const char* mi_help(int i)
 {
     static const char* const h[][2] = {
+        { "FULLSCREEN",      "F11 switches this too." },
+        { "PS3_LANG",        "Speech, subtitles and menus. Changes the next time you start the game." },
+        { "SKIP_INTRO",      "Goes straight to the title screen, from the next start on." },
+        { "ROLL_SMOOTH",     "Smoothed: Cole no longer snaps upright at the end of a roll." },
+        { "START_HINT",      "Shows the keys for the menus for a few seconds when you start playing." },
+        { "PAD_DZ_RIGHT",    "How far the camera stick has to move before it does something." },
+        { "PAD_DZ_LEFT",     "How far the move stick has to move before it does something." },
+        { "PAD_PORT_DZ",     "A second dead zone on top, for sticks that drift." },
+        { "PAD_CAM_ACCEL",   "How much the camera speeds up while you hold the stick to one side." },
+        { "PAD_MOUSE_SPEED", "Mouse sensitivity while you look around." },
+        { "PAD_RUN_DEFAULT", "What Cole does while you hold a direction key without Shift." },
         { "RES_SCALE",       "Output size of the picture. Costs GPU time only." },
         { "AA_MODE",         "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting." },
         { "DLSS_UP",         "DLAA or upscaling for NVIDIA RTX cards. Locks Anti-Aliasing and FSR while active." },
@@ -837,7 +872,8 @@ static const char* mi_help(int i)
         { "AUDIO_VOLUME",    "Overall game volume." },
     };
     if (s_menu_tab == TAB_MODS && (i < MOD_0 || i >= MI_N))
-        return *s_mi[MOD_0].key ? "" : "No picture mods found. Put a mod's folder into the mods folder of your inFamous install and start the game again.";
+        return *s_mi[MOD_0].key ? "" : "No picture mods found. Put a mod's folder into the mods folder of your game and start it again.";
+    if (i == MR_QUIT) return "Closes the game. Asks first.";
     if (i < 0 || i >= MI_N) return "";
     if (i >= MOD_0) {
         static char t[320]; int n = 0, f = 0, o = 0, c = 0;
@@ -866,19 +902,29 @@ static const char* mi_shown(int i)
     if (m->cur != 0 || !(a = rsx_pi_auto())) return m->name[m->cur];
     snprintf(t, sizeof t, "Automatic (%s)", a); return t;
 }
-static int mi_slider(int i) { return i < MI_N && s_mi[i].n >= 11 && strcmp(s_mi[i].key, "UI_FPS_CAP"); }
-/* the rows of the current tab: its settings, then Reset to Defaults, Back and Quit Game */
-static int menu_rows(int* out)
+static int mi_slider(int i) { return i >= 0 && i < MI_N && s_mi[i].n >= 11 && strcmp(s_mi[i].key, "UI_FPS_CAP") && strcmp(s_mi[i].key, "PS3_LANG"); }
+/* the current page: rows, and headings (r = -1) */
+typedef struct { int r; const char* head; } MRow;
+#define MR_MAX (MI_N + 8)
+static int mi_find(const char* k) { for (int i = 0; i < MOD_0; i++) if (!strcmp(s_mi[i].key, k)) return i; return -1; }
+static int menu_list(MRow* o)
 {
-    int n = 0;
-    for (int i = 0; i < MI_N; i++) if (mi_tab(i) == s_menu_tab) out[n++] = i;
-    out[n++] = MR_RESET; out[n++] = MR_RESUME; out[n++] = MR_QUIT;
+    int n = 0; char seen[MI_N]; memset(seen, 0, sizeof seen);
+    const char* const* pg = s_page[s_menu_tab];
+    for (int k = 0; k < 24 && pg[k]; k++) {
+        if (*pg[k] == '#') {
+            if (!strcmp(pg[k], "#Leave")) for (int i = 0; i < MOD_0; i++) if (mi_tab(i) == TAB_GAME && !seen[i]) { o[n].r = i; o[n++].head = NULL; }   /* on no page */
+            o[n].r = -1; o[n++].head = pg[k] + 1; if (!strcmp(pg[k], "#Leave")) { o[n].r = MR_QUIT; o[n++].head = NULL; }
+        } else { const int i = mi_find(pg[k]); if (i >= 0) { seen[i] = 1; o[n].r = i; o[n++].head = NULL; } }
+    }
+    if (s_menu_tab == TAB_MODS) for (int i = MOD_0; i < MI_N; i++) if (*s_mi[i].key) { o[n].r = i; o[n++].head = NULL; }
     return n;
 }
+static int menu_rows(int* out) { MRow l[MR_MAX]; const int m = menu_list(l); int n = 0; for (int i = 0; i < m; i++) if (l[i].r >= 0) out[n++] = l[i].r; return n; }
 static void menu_set_tab(int t)
 {
-    s_menu_tab = (t + TAB_N) % TAB_N;
-    int rows[MR_N]; menu_rows(rows); s_menu_sel = rows[0];
+    s_menu_tab = (t + TAB_N) % TAB_N; s_menu_top = 0; s_menu_follow = 1; s_reset_ask = 0;
+    int rows[MR_N]; s_menu_sel = menu_rows(rows) ? rows[0] : -1;
 }
 static int mi_match(const MItem* m, const char* v)
 {
@@ -929,6 +975,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "ANIM_LOD")) g_set_anim_lod = atoi(v);
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
     else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
+    else if (!strcmp(m->key, "START_HINT")) g_ui_start_hint = atoi(v);
     else if (!strcmp(m->key, "TEST_KEYS")) g_ui_test_keys = atoi(v);
     else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
     else if (!strcmp(m->key, "COLOR_BRIGHT")) g_ui_color_bright = atoi(v);
@@ -980,17 +1027,7 @@ static void menu_init(HWND hwnd)
           for (int i = 0; i < MI_N; i++) if (!s_mi[i].restart && !(s_mi_own[i] && (mi_live_gfx(s_mi[i].key) || mi_tab(i) == TAB_GRAPHICS))) menu_apply(i, hwnd); }
       else for (int i = 0; i < MI_N; i++) if (!strcmp(s_mi[i].key, "FULLSCREEN")) menu_apply(i, hwnd); }   /* local: the default applies too */
 }
-/* The panel's place: 0 = centre (over a darkened picture), 1 = left, the picture beside it untouched. Graphics settings are
- * chosen by eye, so their tab slides to the left; opened with F12 during play the whole menu stays there. */
-static float s_side = 0.0f; static int s_side_all = 0; static ULONGLONG s_side_ms;
 volatile char g_menu_cmd[96]; volatile int g_menu_cmd_req = 0;   /* MEMCMD "menu open|close|tab <n>|<KEY>=<value>" (cellPad.c): benches */
-static void side_tick(void)
-{
-    const ULONGLONG now = GetTickCount64(); const float to = s_side_all || tab_side(s_menu_tab) ? 1.0f : 0.0f;
-    const float dt = now - s_side_ms > 200 ? 0.016f : (float)(now - s_side_ms) / 1000.0f; s_side_ms = now;
-    s_side += (to - s_side) * (1.0f - expf(-dt / 0.07f));
-    if (fabsf(to - s_side) < 0.003f) s_side = to;
-}
 static void menu_open(void)
 {
     if (!rsx_reflex_available()) for (int i = 0; i < MI_N; i++) if (!strcmp(s_mi[i].key, "LOW_LATENCY")) { s_mi[i].n = 2; if (s_mi[i].cur > 1) s_mi[i].cur = 1; }
@@ -1000,7 +1037,7 @@ static void menu_open(void)
 }
 static void menu_close(void)
 {
-    s_menu_open = 0; g_uiov_menu_open = 0; s_menu_close_ms = GetTickCount64(); s_menu_need_clear = 1; s_menu_quitonly = 0; s_side_all = 0;
+    s_menu_open = 0; g_uiov_menu_open = 0; s_menu_close_ms = GetTickCount64(); s_menu_need_clear = 1; s_menu_quitonly = 0; s_reset_ask = 0;
     int dirty = 0; for (int i = 0; i < MI_N; i++) if (s_mi[i].cur != s_mi[i].saved) dirty = 1;
     if (dirty) { menu_save(); for (int i = 0; i < MI_N; i++) s_mi[i].saved = s_mi[i].cur; }
     fprintf(stderr, "[settings] menu closed\n");
@@ -1028,6 +1065,13 @@ static void menu_change(int i, int d, HWND hwnd)
     if (mi_restart(i)) s_restart_note = 1;
     fprintf(stderr, "[settings] %s = %s%s\n", m->key, m->val[m->cur], mi_restart(i) ? " (after restart)" : "");
 }
+/* R, twice: this page back to the defaults */
+static void menu_ask_reset(HWND hwnd)
+{
+    const ULONGLONG now = GetTickCount64(); int rows[MR_N];
+    if (!menu_rows(rows)) return;
+    if (s_reset_ask && now - s_reset_ask < 4000) { menu_reset_tab(hwnd); s_reset_ask = 0; } else s_reset_ask = now;
+}
 /* virtual-px mouse position; 0 if the cursor is not over the game window */
 static int mouse_virt(HWND hwnd, unsigned bbw, unsigned bbh, float* vx, float* vy)
 {
@@ -1038,6 +1082,7 @@ static int mouse_virt(HWND hwnd, unsigned bbw, unsigned bbh, float* vx, float* v
     *vy = pt.y * (UIOV_VW_H / (float)rc.bottom);
     return 1;
 }
+#include "rsx_ui_panel.h"
 /* returns 1 when the menu (or the hint) wants to draw this frame */
 static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
 {
@@ -1048,7 +1093,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     const int f10 = fg && (GetAsyncKeyState(VK_F12) & 0x8000);   /* local: F12 opens and closes it during play; otherwise from the pause menu (g_uiov_request). F10 = trainer page */
     if (g_menu_cmd_req) {   /* benches */
         char c[96]; memcpy(c, (const char*)g_menu_cmd, sizeof c); c[95] = 0; g_menu_cmd_req = 0;
-        if (!strcmp(c, "open")) { if (!s_menu_open && !D.active) { s_side_all = 1; s_side = 1.0f; s_menu_tab = TAB_GRAPHICS; menu_open(); } }
+        if (!strcmp(c, "open")) { if (!s_menu_open && !D.active) { s_menu_tab = TAB_GRAPHICS; menu_open(); } }
         else if (!strcmp(c, "pause")) g_uiov_request = 1;
         else if (!strcmp(c, "rec")) { extern volatile int g_rec_req; g_rec_req = 1; }
         else if (!strcmp(c, "close")) { if (s_menu_open) menu_close(); }
@@ -1056,7 +1101,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         else if (!strncmp(c, "fps ", 4)) { extern volatile int g_uiov_show_fps; g_uiov_show_fps = atoi(c + 4) % 3; }
         else if (strchr(c, '=')) { char* v = strchr(c, '='); *v++ = 0;
             for (int i = 0; i < MI_N; i++) if (!strcmp(s_mi[i].key, c)) { const int k = mi_match(&s_mi[i], v);
-                if (k >= 0) { s_menu_sel = i; if (k != s_mi[i].cur) menu_change(i, k - s_mi[i].cur, hwnd); } } }
+                if (k >= 0) { s_menu_sel = i; s_menu_follow = 1; if (k != s_mi[i].cur) menu_change(i, k - s_mi[i].cur, hwnd); } } }
         fprintf(stderr, "[settings] bench: %s\n", c);
     }
     const int paused = g_uiov_paused_fn ? g_uiov_paused_fn() : 0;
@@ -1088,7 +1133,6 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         } else sel_was = 0;
         f10_was = f10;
         if (open && !D.active) {
-            if (f10) { s_side_all = 1; s_side = 1.0f; if (!tab_side(s_menu_tab)) s_menu_tab = TAB_GRAPHICS; } else s_side = 0.0f;
             menu_open();
             if (open == 2) { s_menu_quitonly = 1; s_menu_confirm = 1; s_menu_csel = 1; }
         }
@@ -1127,24 +1171,27 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         if (dn & IN_TABR) menu_set_tab(s_menu_tab + 1);
         { int rows[MR_N]; const int nr = menu_rows(rows); int at = 0;
           for (int k = 0; k < nr; k++) if (rows[k] == s_menu_sel) at = k;
-          if (dn & IN_UP)   at = (at + nr - 1) % nr;
-          if (dn & IN_DOWN) at = (at + 1) % nr;
-          s_menu_sel = rows[at]; }
+          const int wh = InterlockedExchange(&s_uiov_wheel, 0) / WHEEL_DELTA;   /* the mouse wheel stops at the ends */
+          if (nr) {
+              if (dn & IN_UP)   at = (at + nr - 1) % nr;
+              if (dn & IN_DOWN) at = (at + 1) % nr;
+              if (wh) { at -= wh; if (at < 0) at = 0; if (at >= nr) at = nr - 1; }
+              s_menu_sel = rows[at]; } else s_menu_sel = -1;
+          if (wh || (dn & (IN_UP | IN_DOWN))) { s_menu_follow = 1; s_reset_ask = 0; } }
         {   /* local: holding left / right on a slider repeats (after 350 ms, every 50 ms) */
             static ULONGLONG rep_t; static unsigned rep_k;
-            if (dn & (IN_LEFT | IN_RIGHT)) { rep_k = dn & (IN_LEFT | IN_RIGHT); rep_t = now + 350; }
-            else if (rep_k && (in & rep_k) && mi_slider(s_menu_sel) && now >= rep_t) { dn |= rep_k; rep_t = now + 50; }
+            if (dn & (IN_LEFT | IN_RIGHT)) { s_reset_ask = 0; rep_k = dn & (IN_LEFT | IN_RIGHT); rep_t = now + 350; }
+            else if (rep_k && (in & rep_k) && s_menu_sel >= 0 && mi_slider(s_menu_sel) && now >= rep_t) { dn |= rep_k; rep_t = now + 50; }
             if (!(in & rep_k)) rep_k = 0;
         }
-        if (s_menu_sel < MI_N) {
+        if (s_menu_sel >= 0 && s_menu_sel < MI_N) {
             if (dn & IN_LEFT)  menu_change(s_menu_sel, -1, hwnd);
             if (dn & IN_RIGHT) menu_change(s_menu_sel, +1, hwnd);
             if ((dn & IN_OK) && !mi_slider(s_menu_sel)) menu_change(s_menu_sel, +1, hwnd);
         } else if (dn & IN_OK) {
-            if (s_menu_sel == MR_RESET) menu_reset_tab(hwnd);
-            if (s_menu_sel == MR_RESUME) { menu_close(); return 0; }
             if (s_menu_sel == MR_QUIT) { s_menu_confirm = 1; s_menu_csel = 1; }
         }
+        if (dn & IN_RESET) menu_ask_reset(hwnd);
         if (dn & (IN_BACK | IN_SELECT)) { menu_close(); return 0; }
     }
     /* mouse: hover selects, left click = next value / activate, right click = previous value */
@@ -1155,6 +1202,9 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
       if (!s_menu_confirm && mouse_virt(hwnd, bbw, bbh, &vx, &vy)) {   /* local: tabs */
           if (lb && !lb_was) for (int t = 0; t < TAB_N; t++)
               if (vx >= s_tab_r[t][0] && vx <= s_tab_r[t][2] && vy >= s_tab_r[t][1] && vy <= s_tab_r[t][3]) { if (t != s_menu_tab) menu_set_tab(t); lb_was = lb; rb_was = rb; return 1; }
+          if (lb && !lb_was) { const int h = foot_hit(vx, vy);
+              if (h == PF_CLOSE) { lb_was = lb; rb_was = rb; menu_close(); return 0; }
+              if (h == PF_RESET) menu_ask_reset(hwnd); }
           if (s_drag >= 0 && s_trk_x1[s_drag] > s_trk_x0[s_drag]) {
               MItem* m = &s_mi[s_drag]; float f = (vx - s_trk_x0[s_drag]) / (s_trk_x1[s_drag] - s_trk_x0[s_drag]);
               if (f < 0) f = 0; if (f > 1) f = 1;
@@ -1166,6 +1216,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
           POINT pt; GetCursorPos(&pt);
           for (int r = 0; r < MR_N; r++) if (vy >= s_row_y0[r] && vy <= s_row_y1[r]) {
               if (pt.x != s_last.x || pt.y != s_last.y) s_menu_sel = r;
+              if ((lb && !lb_was) || (rb && !rb_was)) { s_menu_sel = r; s_reset_ask = 0; }
               if (lb && !lb_was && mi_slider(r) && vx >= s_trk_x0[r] - 16.0f && vx <= s_trk_x1[r] + 16.0f) {   /* local: grab the slider */
                   s_drag = r; MItem* m = &s_mi[r]; float f = (vx - s_trk_x0[r]) / (s_trk_x1[r] - s_trk_x0[r]);
                   if (f < 0) f = 0; if (f > 1) f = 1;
@@ -1173,8 +1224,6 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
                   if (k != m->cur) menu_change(r, k - m->cur, hwnd);
               }
               else if (lb && !lb_was) { if (r < MI_N) menu_change(r, +1, hwnd);
-                                   else if (r == MR_RESET) menu_reset_tab(hwnd);
-                                   else if (r == MR_RESUME) { s_last = pt; lb_was = lb; menu_close(); return 0; }
                                    else { s_menu_confirm = 1; s_menu_csel = 1; } }
               if (rb && !rb_was && r < MI_N) menu_change(r, -1, hwnd);
           }
@@ -1212,170 +1261,128 @@ static void build_hint(void)
     text_draw(t, (int)strlen(t), x0 + 16.0f, y0 + 20.0f - sz * 0.62f, sz, wt);
     s_hint_r[0] = x0; s_hint_r[1] = y0; s_hint_r[2] = x1; s_hint_r[3] = y1;
 }
-/* text broken into lines no wider than w; returns the height used */
-static float text_wrap(const char* t, float x, float y, float w, float sz, const float col[4])
-{
-    const float y0 = y;
-    while (*t) {
-        int n = 0, ok = 0;
-        while (t[n]) { while (t[n] && t[n] != ' ') n++; if (ok && text_width(t, n, sz) > w) break; ok = n; while (t[n] == ' ') n++; }
-        text_draw(t, ok, x, y, sz, col); y += sz * 1.25f;
-        t += ok; while (*t == ' ') t++;
-    }
-    return y - y0;
-}
-static float mix(float a, float b, float t) { return a + (b - a) * t; }
 static void build_menu(void)
 {
-    static const float BLUE[3] = { 0.36f, 0.72f, 1.0f };
-    /* v243K: rows shrink when the list grows (720-unit virtual height): 40 units / 26 pt up to 11 rows */
-    /* local: no 30-unit floor any more (17 rows with the stick settings): rows end above the footer lines */
-    /* local: tabs -- only the current tab's rows; 40-unit rows, smaller only when a tab would run into the footer */
-    int rows[MR_N]; int nrow = menu_rows(rows);
-    static int s_mod_top; int mod_up = 0, mod_dn = 0;   /* Mods tab: the part of a long list that is on screen */
-    if (s_menu_tab == TAB_MODS && nrow - 3 > MOD_VIS) {
-        const int n = nrow - 3; int at = n - 1; for (int k = 0; k < n; k++) if (rows[k] == s_menu_sel) at = k;
-        if (at <= s_mod_top) s_mod_top = at - 1;                                   /* one row more than the selected one stays in sight */
-        if (at >= s_mod_top + MOD_VIS - 1) s_mod_top = at - MOD_VIS + 2;
-        if (s_mod_top > n - MOD_VIS) s_mod_top = n - MOD_VIS; if (s_mod_top < 0) s_mod_top = 0;
-        mod_up = s_mod_top; mod_dn = n - MOD_VIS - s_mod_top;
-        memmove(rows, rows + s_mod_top, MOD_VIS * sizeof rows[0]); memmove(rows + MOD_VIS, rows + n, 3 * sizeof rows[0]); nrow = MOD_VIS + 3;
-    }
-    side_tick();
-    const float sd = s_side, sl = sd * sd * (3.0f - 2.0f * sd);   /* 0 centre .. 1 left */
-    const float half = mix(400.0f, 246.0f, sl), px0 = mix(0.0f, 14.0f, sl), px1 = mix(s_vw, 14.0f + 2.0f * 270.0f, sl);
-    const float top = mix(92.0f, 40.0f, sl), bot = mix(UIOV_VW_H - 70.0f, UIOV_VW_H - 26.0f, sl), fade = 30.0f;
-    const float rows_h = mix(398.0f, 440.0f, sl), rmax = mix(40.0f, 32.0f, sl);
-    const int has_sep = (s_menu_tab == TAB_VIDEO);
-    const float extra = 0.4f + (has_sep ? 0.45f : 0.0f);
-    const float rh = (nrow + extra) * rmax <= rows_h ? rmax : rows_h / (nrow + extra);
-    const float cx = (px0 + px1) * 0.5f, lsz = rh * mix(0.65f, 0.60f, sl);
-    float c0[4], c1[4], wt[4], gr[4], bl[4];
-    if (s_menu_quitonly) {   /* v195: "Quit Game" from the pause menu: only the confirmation */
-        rgba(wt, 0.97f, 0.97f, 0.97f, 1); rgba(gr, 0.60f, 0.60f, 0.60f, 1); rgba(bl, BLUE[0], BLUE[1], BLUE[2], 1);
-        goto confirm;
-    }
-    if (sl < 1.0f) { rgba(c0, 0, 0, 0, 0.55f * (1.0f - sl)); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0); }
-    rgba(c0, 0, 0, 0, 0); rgba(c1, 0, 0, 0, 0.86f);
-    rect(px0, top - fade, px1, top, c0, c1, 0); rect(px0, top, px1, bot, c1, c1, 0); rect(px0, bot, px1, bot + mix(fade, 20.0f, sl), c1, c0, 0);
-    const float lh = mix(520.0f, 262.0f, sl), lx0 = cx - lh, lx1 = cx + lh, ys[2] = { top, bot - 2.0f };
-    for (int i = 0; i < 2; i++) {
-        rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.95f);
-        rect(lx0, ys[i], cx, ys[i] + 2, c0, c1, 1); rect(cx, ys[i], lx1, ys[i] + 2, c1, c0, 1);
-    }
-    rgba(wt, 0.97f, 0.97f, 0.97f, 1); rgba(gr, mix(0.60f, 0.72f, sl), mix(0.60f, 0.72f, sl), mix(0.60f, 0.72f, sl), 1); rgba(bl, BLUE[0], BLUE[1], BLUE[2], 1);
-    const char* title = "SETTINGS"; const float hsz0 = mix(38.0f, 26.0f, sl);
-    text_draw(title, 8, cx - text_width(title, 8, hsz0) * 0.5f, top + 10.0f, hsz0, wt);
-    {   /* local: tab bar */
-        const float tsz = mix(24.0f, 19.0f, sl), gap = mix(52.0f, 26.0f, sl), ty = top + mix(62.0f, 48.0f, sl), hx = mix(40.0f, 20.0f, sl);
-        float tw = 0; for (int t = 0; t < TAB_N; t++) tw += text_width(s_tab_name[t], (int)strlen(s_tab_name[t]), tsz) + (t ? gap : 0);
-        float tx = cx - tw * 0.5f;
-        const char* hl = "Q / L1", * hr = "E / R1"; const float hsz = mix(17.0f, 13.0f, sl);
-        text_draw(hl, 6, tx - hx - text_width(hl, 6, hsz), ty + 4.0f, hsz, gr);
-        for (int t = 0; t < TAB_N; t++) {
-            const float w = text_width(s_tab_name[t], (int)strlen(s_tab_name[t]), tsz);
-            text_draw(s_tab_name[t], (int)strlen(s_tab_name[t]), tx, ty, tsz, t == s_menu_tab ? wt : gr);
-            if (t == s_menu_tab) rect(tx - 6.0f, ty + tsz + 6.0f, tx + w + 6.0f, ty + tsz + 9.0f, bl, bl, 0);
-            s_tab_r[t][0] = tx - gap * 0.25f; s_tab_r[t][1] = ty - 8.0f; s_tab_r[t][2] = tx + w + gap * 0.25f; s_tab_r[t][3] = ty + tsz + 12.0f;
-            tx += w + gap;
-        }
-        text_draw(hr, 6, tx - gap + hx, ty + 4.0f, hsz, gr);
-    }
-    const float x0 = cx - half, x1 = cx + half, ov = mix(20.0f, 12.0f, sl);
-    s_row_x0 = x0 - ov; s_row_x1 = x1 + ov;
-    for (int r = 0; r < MR_N; r++) { s_row_y0[r] = s_row_y1[r] = -1.0f; s_trk_x0[r] = s_trk_x1[r] = 0.0f; }
-    float y = top + mix(116.0f, 92.0f, sl);
-    for (int ri = 0; ri < nrow; ri++) {
-        const int r = rows[ri];
-        if (has_sep && r < MI_N && !strcmp(s_mi[r].key, "COLOR_BRIGHT") && ri > 0) {
-            const float sy = y + rh * 0.225f - 4.0f;
-            float s0[4], s1[4];
-            rgba(s0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(s1, BLUE[0], BLUE[1], BLUE[2], 0.45f);
-            rect(x0 - ov, sy, cx, sy + 1.5f, s0, s1, 1); rect(cx, sy, x1 + ov, sy + 1.5f, s1, s0, 1);
-            y += rh * 0.45f;
-        }
-        if (r == MR_RESET) y += rh * 0.4f;
-        if (r == MR_RESET && (mod_up || mod_dn)) {
-            char t[64]; if (mod_up && mod_dn) snprintf(t, sizeof t, "%d more above, %d below", mod_up, mod_dn); else snprintf(t, sizeof t, "%d more %s", mod_up + mod_dn, mod_dn ? "below" : "above");
-            text_draw(t, (int)strlen(t), x1 - text_width(t, (int)strlen(t), lsz * 0.8f), y, lsz * 0.8f, gr); }
-        const int on = (r == s_menu_sel) && !s_menu_confirm;
-        const int dis = (r < MI_N) && mi_disabled(r);
-        float dim[4]; rgba(dim, 0.36f, 0.36f, 0.36f, 1.0f);
-        s_row_y0[r] = y - 4.0f; s_row_y1[r] = y + rh - 4.0f;
-        if (on) { rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(c1, BLUE[0], BLUE[1], BLUE[2], dis ? 0.08f : 0.22f);
-                  rect(x0 - ov, y - 4.0f, cx, y + rh - 6.0f, c0, c1, 1); rect(cx, y - 4.0f, x1 + ov, y + rh - 6.0f, c1, c0, 1);
-                  if (!dis) rect(x0 - ov, y + rh - 6.0f, x1 + ov, y + rh - 4.0f, bl, bl, 0); }
-        const float* col = dis ? dim : (on ? wt : gr);
-        if (r < MI_N) {
-            const MItem* m = &s_mi[r]; const char* const vn = mi_shown(r);
-            int ll = (int)strlen(m->label);
-            if (r >= MOD_0 && text_width(m->label, ll, lsz) > x1 - x0 - lsz * 4.5f) {   /* a mod's name can be any length */
-                while (ll > 1 && text_width(m->label, ll, lsz) > x1 - x0 - lsz * 5.5f) ll--;
-                text_draw("...", 3, x0 + text_width(m->label, ll, lsz), y, lsz, col); }
-            text_draw(m->label, ll, x0, y, lsz, col);
-            int upto = 0; const int mb = !mi_restart(r) && (s_menu_tab == TAB_VIDEO || s_menu_tab == TAB_GRAPHICS) ? rsx_mem_of(m->key, m->val[m->cur], &upto) : 0;   /* about how much graphics memory this setting takes */
-            if (mb > 0) { char mt[24]; float g2[4]; rgba(g2, 0.50f, 0.56f, 0.62f, 1); if (mb < 1000) snprintf(mt, sizeof mt, "%s%d MB", upto ? "up to " : "", mb); else snprintf(mt, sizeof mt, "%.1f GB", mb / 1024.0);
-                          text_draw(mt, (int)strlen(mt), x0 + text_width(m->label, ll, lsz) + 10.0f, y + rh * 0.15f, lsz * 0.7f, g2); }
-            if (mi_restart(r)) { const char* rs = "(restart)"; float lw = text_width(m->label, (int)strlen(m->label), lsz);
-                              float g2[4]; rgba(g2, 0.45f, 0.45f, 0.45f, 1); text_draw(rs, 9, x0 + lw + 12.0f, y + rh * 0.15f, lsz * 0.7f, g2); }   /* v243K: scales with the row */
-            if (mi_slider(r)) {   /* local: slider -- track, fill, knob, value on the right */
-                const float tx0 = cx - 0.075f * half, tx1 = cx + 0.425f * half, tyc = y + lsz * 0.55f, f = (float)m->cur / (float)(m->n - 1), kx = tx0 + (tx1 - tx0) * f;
-                float tr[4]; rgba(tr, 1, 1, 1, on ? 0.30f : 0.18f);
-                rect(tx0, tyc - 2.0f, tx1, tyc + 2.0f, tr, tr, 0);
-                float fl[4]; rgba(fl, BLUE[0], BLUE[1], BLUE[2], on ? 1.0f : 0.6f);
-                rect(tx0, tyc - 2.0f, kx, tyc + 2.0f, fl, fl, 0);
-                rect(kx - 5.0f, tyc - lsz * 0.42f, kx + 5.0f, tyc + lsz * 0.42f, on ? wt : gr, on ? wt : gr, 0);
-                s_trk_x0[r] = tx0; s_trk_x1[r] = tx1;
-                const char* nm = m->name[m->cur];
-                text_draw(nm, (int)strlen(nm), x1 - text_width(nm, (int)strlen(nm), lsz), y, lsz, on ? wt : gr);
-            } else {
-            char v[96]; snprintf(v, sizeof v, "%s   %s   %s", (on && !dis) ? "<" : " ", s_mi_own[r] && getenv(m->key) && *getenv(m->key) ? getenv(m->key) : vn, (on && !dis) ? ">" : " ");
-            text_draw(v, (int)strlen(v), x1 - text_width(v, (int)strlen(v), lsz), y, lsz, dis ? dim : (on ? wt : gr));
+    if (!s_menu_quitonly) {
+        MRow l[MR_MAX]; char hd[MR_MAX]; const int n = menu_list(l); int sel = -1;
+        for (int i = 0; i < n; i++) { hd[i] = l[i].r < 0; if (l[i].r >= 0 && l[i].r == s_menu_sel) sel = i; }
+        s_dx = panel_in(s_menu_t_open);
+        static const int head[TAB_N] = { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS };
+        panel_back(head[s_menu_tab]);
+        panel_tabs(s_tab_name, TAB_N, s_menu_tab, s_tab_r);
+        const PList p = panel_list(hd, n, sel, s_menu_follow, &s_menu_top); s_menu_follow = 0;
+        panel_more(&p, n);
+        for (int r = 0; r < MR_N; r++) { s_row_y0[r] = s_row_y1[r] = -1.0f; s_trk_x0[r] = s_trk_x1[r] = 0.0f; }
+        s_row_x0 = 18.0f; s_row_x1 = 470.0f;
+        const float sz = row_sz(p.rh); float y = PN_TOP;
+        for (int i = p.top; i < p.end; i++) {
+            const int r = l[i].r;
+            if (r < 0) { panel_head(l[i].head, y, &p); y += p.hh; continue; }
+            const int on = i == sel && !s_menu_confirm, dis = r < MI_N && mi_disabled(r), f = on && !dis ? ART_BOLD : ART_TEXT;
+            const float* const c = dis ? C_DIM : on ? C_INK : C_BONE, * const vc = dis ? C_DIM : on ? C_INK : C_VAL, ym = y + p.rh * 0.5f;
+            s_row_y0[r] = y; s_row_y1[r] = y + p.rh - 0.01f;
+            if (on) panel_sel(y, p.rh, dis);
+            if (r == MR_QUIT) { art_text(f, "Quit Game", PN_X0, ym, sz, c); y += p.rh; continue; }
+            const MItem* m = &s_mi[r]; const char* own = s_mi_own[r] ? getenv(m->key) : NULL, *v = own && *own ? own : mi_shown(r);
+            /* the value first: the label gets what is left */
+            float vx = PN_X1;
+            if (on && !dis && !mi_slider(r)) { const float aw = art_width(f, "\xE2\x96\xB8", sz); art_text(f, "\xE2\x96\xB8", vx - aw, ym, sz, vc); vx -= aw + 3.0f; }
+            vx -= art_width(f, v, sz); art_text(f, v, vx, ym, sz, vc);
+            if (on && !dis && !mi_slider(r)) { const float aw = art_width(f, "\xE2\x97\x82", sz); vx -= aw + 3.0f; art_text(f, "\xE2\x97\x82", vx, ym, sz, vc); }
+            if (mi_slider(r)) {
+                const float x0 = PN_X0 + 190.0f, x1 = PN_X0 + 280.0f, kx = x0 + (x1 - x0) * (float)m->cur / (float)(m->n - 1); float tr[4];
+                if (on) rgba(tr, 0.043f, 0.043f, 0.047f, 0.35f); else rgba(tr, 1, 1, 1, 0.22f);
+                rect(x0, ym - 1.5f, x1, ym + 1.5f, tr, tr, 0); rect(x0, ym - 1.5f, kx, ym + 1.5f, on ? C_INK : C_AMB, on ? C_INK : C_AMB, 0);
+                rect(kx - 3.5f, ym - 7.0f, kx + 3.5f, ym + 7.0f, on ? C_INK : C_BONE, on ? C_INK : C_BONE, 0);
+                s_trk_x0[r] = x0; s_trk_x1[r] = x1; vx = x0;
             }
-        } else {
-            const char* t = r == MR_RESET ? "Reset to Defaults" : r == MR_RESUME ? "Back" : "Quit Game";
-            text_draw(t, (int)strlen(t), x0, y, lsz, col);
+            int ll = (int)strlen(m->label); const float room = vx - 10.0f - PN_X0;
+            if (art_widthn(f, m->label, ll, sz) > room) {   /* a mod's name can be any length */
+                const float dw = art_width(f, "...", sz);
+                while (ll > 1 && ((m->label[ll] & 0xC0) == 0x80 || art_widthn(f, m->label, ll, sz) > room - dw)) ll--;
+                art_text(f, "...", PN_X0 + art_widthn(f, m->label, ll, sz), ym, sz, c); }
+            art_textn(f, m->label, ll, PN_X0, ym, sz, c);
+            {   /* small, behind the label: about how much graphics memory it takes, or that it waits for the next start */
+                char t[24] = ""; int upto = 0; const int mb = !mi_restart(r) && (s_menu_tab == TAB_DISPLAY || s_menu_tab == TAB_GRAPHICS) ? rsx_mem_of(m->key, m->val[m->cur], &upto) : 0;
+                if (mi_restart(r)) snprintf(t, sizeof t, "next start"); else if (mb >= 1000) snprintf(t, sizeof t, "%.1f GB", mb / 1024.0); else if (mb > 0) snprintf(t, sizeof t, "%s%d MB", upto ? "up to " : "", mb);
+                const float tx = PN_X0 + art_widthn(f, m->label, ll, sz) + 8.0f;
+                if (*t && tx + art_width(ART_TEXT, t, 10.5f) < vx - 6.0f) art_text(ART_TEXT, t, tx, ym + 1.0f, 10.5f, on ? C_INK : C_MUTE);
+            }
+            y += p.rh;
         }
-        y += rh;
+        if (!s_menu_confirm) {
+            const int asked = s_reset_ask && GetTickCount64() - s_reset_ask < 4000;
+            const char* t = asked ? "Press it again to put everything on this page back to the way it was at first." :
+                            s_restart_note && sel >= 0 && s_menu_sel < MI_N && mi_restart(s_menu_sel) ? "Saved. Changes the next time you start the game." : mi_help(s_menu_sel);
+            art_wrap(ART_TEXT, t, PN_X0, PN_BOT + 14.0f, 404.0f, 13.2f, 17.5f, asked ? C_AMB : C_VAL);
+            if (s_menu_tab == TAB_DISPLAY || s_menu_tab == TAB_GRAPHICS) { char ml[128]; rsx_mem_line(ml, sizeof ml); art_text(ART_TEXT, ml, PN_X0, 672.0f, 10.5f, C_MUTE); }
+        }
+        panel_foot(0, "Reset");
+        s_dx = 0.0f;
     }
-    const float fsz = mix(19.0f, 14.5f, sl);
-    const char* foot = s_menu_confirm ? "" : sl > 0.5f ? "Left/Right change    Q/E or L1/R1 tabs    F12, Esc or B close" : "Up/Down select    Left/Right, click or drag change    Q/E or L1/R1 tabs    Esc / B close";
-    if (*foot) text_draw(foot, (int)strlen(foot), cx - text_width(foot, (int)strlen(foot), fsz) * 0.5f, bot - mix(34.0f, 26.0f, sl), fsz, gr);
-    int tab_rs = 0; for (int i = 0; i < MI_N; i++) if (mi_tab(i) == s_menu_tab && mi_restart(i)) tab_rs = 1;   /* local: tabs */
-    const int note = s_restart_note && tab_rs;
-    if (note) { const char* n = "Settings marked (restart) apply the next time the game starts.";
-        float y2[4]; rgba(y2, 1.0f, 0.82f, 0.35f, 1); text_draw(n, (int)strlen(n), cx - text_width(n, (int)strlen(n), fsz) * 0.5f, bot - mix(62.0f, 48.0f, sl), fsz, y2); }
-    if (sl > 0.5f && !s_menu_confirm && !(note && s_menu_sel < MI_N && mi_restart(s_menu_sel))) {   /* what the selected setting does */
-        const char* t = mi_help(s_menu_sel); float hc[4]; rgba(hc, 0.85f, 0.88f, 0.92f, (sl - 0.5f) * 2.0f);
-        float ht = y + 10.0f;
-        if (s_menu_tab == TAB_VIDEO || s_menu_tab == TAB_GRAPHICS) { char ml[128]; rsx_mem_line(ml, sizeof ml); text_draw(ml, (int)strlen(ml), x0, ht, 14.0f, gr); ht += 24.0f; }
-        if (*t) text_wrap(t, x0, ht, x1 - x0, 15.5f, hc);
-    }
-confirm:
     if (s_menu_confirm) {
-        const float qx = s_vw * 0.5f, lx0 = qx - 520.0f, lx1 = qx + 520.0f;
-        rgba(c0, 0, 0, 0, 0.6f); rect(0, 0, s_vw, UIOV_VW_H, c0, c0, 0);
-        const float by0 = UIOV_VW_H * 0.5f - 80.0f, by1 = UIOV_VW_H * 0.5f + 80.0f;
-        rgba(c1, 0.02f, 0.02f, 0.03f, 0.95f); rect(0, by0, s_vw, by1, c1, c1, 0);
-        rect(lx0, by0, lx1, by0 + 2, bl, bl, 0); rect(lx0, by1 - 2, lx1, by1, bl, bl, 0);
-        const char* q = "Quit the game? Unsaved progress will be lost.";
-        text_draw(q, (int)strlen(q), qx - text_width(q, (int)strlen(q), 28.0f) * 0.5f, by0 + 26.0f, 28.0f, wt);
-        const char* yn[2] = { "Quit", "Cancel" };
+        const float cx = s_vw * 0.5f, cy = UIOV_VW_H * 0.5f, y0 = cy - 78.0f, y1 = cy + 78.0f; float a[4], b[4];
+        rgba(a, 0, 0, 0, 0.55f); rect(0, 0, s_vw, UIOV_VW_H, a, a, 0);
+        rgba(a, 0.03f, 0.03f, 0.035f, 0); rgba(b, 0.03f, 0.03f, 0.035f, 0.94f);
+        rect(0, y0 - 24.0f, s_vw, y0, a, b, 0); rect(0, y0, s_vw, y1, b, b, 0); rect(0, y1, s_vw, y1 + 24.0f, b, a, 0);
+        const char* q = "Quit the game?", *q2 = "Anything since your last save is lost.";
+        art_upper(ART_BOLD, q, cx - art_upperw(ART_BOLD, q, 28.0f) * 0.5f, y0 + 30.0f, 28.0f, C_BONE);
+        art_text(ART_TEXT, q2, cx - art_width(ART_TEXT, q2, 16.0f) * 0.5f, y0 + 66.0f, 16.0f, C_VAL);
+        static const char* const yn[2] = { "Quit", "Cancel" };
         for (int i = 0; i < 2; i++) {
-            float bx = qx + (i ? 60.0f : -60.0f - text_width(yn[0], 4, 28.0f));
-            const float* cc = (i == s_menu_csel) ? wt : gr;
-            text_draw(yn[i], (int)strlen(yn[i]), bx, by1 - 62.0f, 28.0f, cc);
-            s_cbtn[i][0] = bx - 16; s_cbtn[i][1] = by1 - 70.0f; s_cbtn[i][2] = bx + text_width(yn[i], (int)strlen(yn[i]), 28.0f) + 16; s_cbtn[i][3] = by1 - 18.0f;
-            if (i == s_menu_csel) rect(bx - 10, by1 - 26.0f, bx + text_width(yn[i], (int)strlen(yn[i]), 28.0f) + 10, by1 - 24.0f, bl, bl, 0);
+            const float bx = cx + (i ? 95.0f : -95.0f), by = y1 - 32.0f, w = art_upperw(ART_BOLD, yn[i], 19.0f) * 0.5f;
+            s_cbtn[i][0] = bx - 75.0f; s_cbtn[i][1] = by - 21.0f; s_cbtn[i][2] = bx + 75.0f; s_cbtn[i][3] = by + 21.0f;
+            if (i == s_menu_csel) art_stroke(ART_SEL, bx - 75.0f, by - 19.0f, bx + 80.0f, by + 19.0f, 1);
+            art_upper(ART_BOLD, yn[i], bx - w, by, 19.0f, i == s_menu_csel ? C_INK : C_VAL);
         }
     }
+}
+/* ---------------- START HINT: the keys that open the menus ----------------
+ * Many players never found them. Shown top right for some seconds, once per start, when Cole first stands in the city (without the
+ * cheats' answer to that: some seconds after the start). Opening a menu ends it. Setting START_HINT, "Key Hints at Start". */
+#define HINT_MS 14000.0f
+static float s_hint_a = 0.0f;
+static int hint_tick(void)
+{
+    static int env = -1, over = 0; static ULONGLONG last, ready, shown_ms; static ULONGLONG t0;
+    if (over) return 0;
+    const ULONGLONG now = GetTickCount64(); const ULONGLONG dt = now - last > 250 ? 16 : now - last; last = now; if (!t0) t0 = now;
+    if (env < 0) { const char* e = getenv("START_HINT"), *h = getenv("PS3_WINDOW_HIDDEN"); env = !(e && *e == '0'); if (h && *h && *h != '0') env = 0; }   /* not in bench pictures */
+    if (!(g_ui_start_hint >= 0 && env ? g_ui_start_hint : env) || s_menu_open || s_tr_open) { over = 1; s_hint_a = 0; return 0; }
+    const uiov_trainer_api* t = g_uiov_trainer;
+    const int busy = D.active || s_sv_open || g_fs_cutscene_open || (g_uiov_paused_fn && g_uiov_paused_fn());
+    const int play = !busy && (t && t->in_play ? t->in_play() : now - t0 > 30000);
+    if (!shown_ms && !play) { ready = 0; return 0; }
+    if (!shown_ms) { if (!ready) ready = now; if (now - ready < 1500) return 0; }
+    if (!busy) shown_ms += dt;   /* a comic or the pause menu does not use it up */
+    if ((float)shown_ms > HINT_MS) { over = 1; s_hint_a = 0; return 0; }
+    if (busy) { s_hint_a = 0; return 0; }
+    s_hint_a = (float)shown_ms / 400.0f; if (s_hint_a > 1.0f) s_hint_a = 1.0f;
+    { const float o = (HINT_MS - (float)shown_ms) / 700.0f; if (o < s_hint_a) s_hint_a = o; }
+    return s_hint_a > 0.0f;
+}
+static void hint_build(void)
+{
+    if (s_hint_a <= 0.0f) return;
+    static const char* const k[3][2] = { { "F12", "Settings, mods" }, { "F10", "Cheats" }, { "F1", "Frame rate" } };
+    const float a = s_hint_a, x = s_vw - 166.0f; float c[4], y = 58.0f;
+    s_dx = (1.0f - a) * 26.0f;
+    if (art_ok()) { const unsigned short* n = s_art_spr[ART_NOTE], *l = s_art_spr[ART_LOGO];
+        art_draw(ART_NOTE, s_vw - 268.0f, -14.0f, s_vw + 92.0f, -14.0f + 360.0f * n[3] / n[2], a * 0.92f); art_draw(ART_LOGO, x, 14.0f, x + 20.0f * l[2] / l[3], 34.0f, a); }
+    else { rgba(c, 0, 0, 0, 0.70f * a); rect(x - 14.0f, 0, s_vw, 122.0f, c, c, 0); rgba(c, 0.93f, 0.92f, 0.90f, a); text_draw("RESTRIKE", 8, x, 12.0f, 20.0f, c); }
+    const int cheats = g_uiov_trainer != NULL;
+    for (int i = 0; i < 3; i++) {
+        if (i == 1 && !cheats) continue;
+        art_key(k[i][0], x, y, 11.0f, 32.0f, a); rgba(c, C_BONE[0], C_BONE[1], C_BONE[2], a); art_text(ART_TEXT, k[i][1], x + 40.0f, y, 12.5f, c); y += 23.0f;
+    }
+    s_dx = 0.0f;
 }
 /* ---------------- F10 trainer page (rsx_ui_trainer.h) ----------------
  * The title supplies the rows (g_uiov_trainer); this draws them in a left-side panel so the game stays visible, owns
  * the pad while open (uiov_pad_gate) and turns input into change() calls.  While closed it draws the title's short
  * "active cheats" line (hud) at the top centre, except on the pause screen. */
 #define TR_MAX_ROWS 64
-static int s_tr_sel = -1, s_tr_scroll;
+static int s_tr_sel = -1, s_tr_top, s_tr_follow = 1;
 static unsigned s_tr_prev, s_tr_rep_key;
 static ULONGLONG s_tr_t_open, s_tr_rep_t;
 static float s_tr_y0[TR_MAX_ROWS], s_tr_y1[TR_MAX_ROWS], s_tr_x0, s_tr_x1;   /* last layout, for the mouse */
@@ -1399,7 +1406,7 @@ static void tr_move(const uiov_trainer_api* t, int n, int d)
 }
 static void tr_open(void)
 {
-    s_tr_open = 1; g_uiov_menu_open = 1; s_tr_t_open = GetTickCount64(); s_tr_prev = 0xFFFFFFFFu; s_tr_rep_key = 0;
+    s_tr_open = 1; g_uiov_menu_open = 1; s_tr_follow = 1; s_tr_t_open = GetTickCount64(); s_tr_prev = 0xFFFFFFFFu; s_tr_rep_key = 0;
     fprintf(stderr, "[trainer] open\n");
 }
 static void tr_close(void)
@@ -1436,6 +1443,8 @@ static int tr_tick(HWND hwnd, unsigned bbw, unsigned bbh)
       else s_tr_rep_key = 0; }
     if (dn & IN_UP)   tr_move(t, n, -1);
     if (dn & IN_DOWN) tr_move(t, n, +1);
+    { const int wh = InterlockedExchange(&s_uiov_wheel, 0) / WHEEL_DELTA; if (wh) tr_move(t, n, wh > 0 ? -1 : +1); if (wh || (dn & (IN_UP | IN_DOWN))) s_tr_follow = 1; }
+    if ((dn & IN_RESET) && t->reset) t->reset();
     if (s_tr_sel >= 0) {
         uiov_trainer_row r;
         if (tr_row(t, s_tr_sel, &r)) {
@@ -1449,7 +1458,9 @@ static int tr_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     /* mouse: hover selects, left click = next value / run, right click = previous value */
     { float vx, vy; static POINT s_last;
       const int lb = fg && (GetAsyncKeyState(VK_LBUTTON) & 0x8000), rb = fg && (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
-      if (mouse_virt(hwnd, bbw, bbh, &vx, &vy) && vx >= s_tr_x0 && vx <= s_tr_x1) {
+      const int over = mouse_virt(hwnd, bbw, bbh, &vx, &vy);
+      if (over && lb && !lb_was) { const int h = foot_hit(vx, vy); if (h == PF_CLOSE) { lb_was = lb; rb_was = rb; tr_close(); return 0; } if (h == PF_RESET && t->reset) t->reset(); }
+      if (over && vx >= s_tr_x0 && vx <= s_tr_x1) {
           POINT pt; GetCursorPos(&pt);
           for (int i = 0; i < n; i++) {
               if (!(s_tr_y1[i] > s_tr_y0[i] && vy >= s_tr_y0[i] && vy <= s_tr_y1[i])) continue;
@@ -1468,73 +1479,43 @@ static void build_trainer(void)
 {
     const uiov_trainer_api* t = g_uiov_trainer;
     if (!t) return;
-    static const float BLUE[3] = { 0.36f, 0.72f, 1.0f };
-    float c0[4], c1[4], wt[4], gr[4], dim[4], bl[4], grn[4];
-    rgba(wt, 0.97f, 0.97f, 0.97f, 1); rgba(gr, 0.62f, 0.62f, 0.62f, 1); rgba(dim, 0.40f, 0.40f, 0.40f, 1);
-    rgba(bl, BLUE[0], BLUE[1], BLUE[2], 1); rgba(grn, 0.55f, 1.0f, 0.55f, 1);
-    const float px0 = 32.0f, px1 = px0 + 600.0f, top = 36.0f, bot = UIOV_VW_H - 36.0f;
-    rgba(c0, 0, 0, 0, 0.84f); rgba(c1, 0, 0, 0, 0.0f);
-    rect(px0, top, px1, bot, c0, c0, 0);
-    rect(px1, top, px1 + 48.0f, bot, c0, c1, 1);
-    rect(px0, top, px1, top + 2, bl, bl, 0);
-    rect(px0, bot - 2, px1, bot, bl, bl, 0);
-    const float x0 = px0 + 30.0f, x1 = px1 - 30.0f;
-    const char* title = t->title ? t->title : "TRAINER";
-    text_draw(title, (int)strlen(title), x0, top + 16.0f, 34.0f, wt);
-    float y = top + 62.0f;
-    { char st[128]; if (t->status && t->status(st, sizeof st)) text_draw(st, (int)strlen(st), x0, y, 19.0f, bl); }
-    y += 36.0f;
-    const float rh = 31.0f, lsz = 21.0f, list_bot = bot - 44.0f;
-    s_tr_x0 = px0; s_tr_x1 = px1;
     int n = t->count ? t->count() : 0; if (n > TR_MAX_ROWS) n = TR_MAX_ROWS;
-    int vis = (int)((list_bot - y) / rh); if (vis < 1) vis = 1;
-    if (s_tr_sel >= 0) {
-        if (s_tr_sel < s_tr_scroll) s_tr_scroll = s_tr_sel;
-        if (s_tr_sel >= s_tr_scroll + vis) s_tr_scroll = s_tr_sel - vis + 1;
-        if (s_tr_scroll > 0 && s_tr_sel == s_tr_scroll) {   /* keep a section title above the selection visible */
-            uiov_trainer_row h; if (tr_row(t, s_tr_scroll - 1, &h) && h.kind == UIOV_TR_HEADER) s_tr_scroll--; }
-    }
-    if (s_tr_scroll > n - vis) s_tr_scroll = n - vis > 0 ? n - vis : 0;
+    static uiov_trainer_row row[TR_MAX_ROWS]; char hd[TR_MAX_ROWS];
+    for (int i = 0; i < n; i++) { if (!tr_row(t, i, &row[i])) { row[i].kind = UIOV_TR_HEADER; row[i].label[0] = 0; } hd[i] = row[i].kind == UIOV_TR_HEADER; }
+    s_dx = panel_in(s_tr_t_open);
+    panel_back(ART_PYLONS);
+    { const char* const nm[1] = { t->title ? t->title : "Cheats" }; panel_tabs(nm, 1, 0, NULL); }
+    const PList p = panel_list(hd, n, s_tr_sel, s_tr_follow, &s_tr_top); s_tr_follow = 0;
+    panel_more(&p, n);
     for (int i = 0; i < TR_MAX_ROWS; i++) s_tr_y0[i] = s_tr_y1[i] = 0.0f;
-    if (s_tr_scroll > 0) text_draw("...", 3, x1 - text_width("...", 3, lsz), y - 26.0f, lsz, gr);
-    for (int i = s_tr_scroll; i < n && i < s_tr_scroll + vis; i++, y += rh) {
-        uiov_trainer_row r;
-        if (!tr_row(t, i, &r)) continue;
-        if (r.kind == UIOV_TR_HEADER) {
-            text_draw(r.label, (int)strlen(r.label), x0, y + 8.0f, 17.0f, bl);
-            rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.30f); rect(x0, y + rh - 5.0f, x1, y + rh - 4.0f, c0, c0, 0);
-            continue;
-        }
-        const int on = i == s_tr_sel, locked = r.kind == UIOV_TR_LOCKED;
-        s_tr_y0[i] = y - 4.0f; s_tr_y1[i] = y + rh - 4.0f;
-        if (on) {
-            rgba(c0, BLUE[0], BLUE[1], BLUE[2], 0.0f); rgba(c1, BLUE[0], BLUE[1], BLUE[2], 0.26f);
-            rect(x0 - 16.0f, y - 4.0f, x1 + 16.0f, y + rh - 6.0f, c1, c0, 1);
-            rect(x0 - 16.0f, y - 4.0f, x0 - 12.0f, y + rh - 6.0f, bl, bl, 0);
-        }
-        text_draw(r.label, (int)strlen(r.label), x0, y, lsz, locked ? dim : on ? wt : gr);
-        char v[96];
-        if (r.kind == UIOV_TR_CHOICE) snprintf(v, sizeof v, "%s  %s  %s", on ? "<" : " ", r.value, on ? ">" : " ");
-        else snprintf(v, sizeof v, "%s", r.value);
-        if (*v) {
-            const float vsz = locked ? lsz * 0.78f : lsz;
-            const float* vc = locked ? dim : (r.kind == UIOV_TR_CHOICE && r.on) ? grn : on ? wt : gr;
-            text_draw(v, (int)strlen(v), x1 - text_width(v, (int)strlen(v), vsz), y + (lsz - vsz) * 0.5f, vsz, vc);
-        }
+    s_tr_x0 = 18.0f; s_tr_x1 = 470.0f;
+    const float sz = row_sz(p.rh); float y = PN_TOP;
+    for (int i = p.top; i < p.end; i++) {
+        const uiov_trainer_row* r = &row[i];
+        if (hd[i]) { panel_head(r->label, y, &p); y += p.hh; continue; }
+        const int on = i == s_tr_sel, locked = r->kind == UIOV_TR_LOCKED, ch = r->kind == UIOV_TR_CHOICE, act = ch && r->on, f = on || act ? ART_BOLD : ART_TEXT;
+        const float ym = y + p.rh * 0.5f; float vx = PN_X1;
+        s_tr_y0[i] = y; s_tr_y1[i] = y + p.rh - 0.01f;
+        if (on) panel_sel(y, p.rh, locked);
+        art_text(on ? ART_BOLD : ART_TEXT, r->label, PN_X0, ym, sz, locked ? C_DIM : on ? C_INK : C_BONE);
+        if (on && ch) { const float aw = art_width(f, "\xE2\x96\xB8", sz); art_text(f, "\xE2\x96\xB8", vx - aw, ym, sz, C_INK); vx -= aw + 3.0f; }
+        const float w = art_width(f, r->value, sz); vx -= w;
+        if (act && !on) art_stroke(ART_ON, vx - 11.0f, ym - 11.0f, vx + w + 9.0f, ym + 11.0f, 1);   /* what is active stands on blue paint */
+        art_text(f, r->value, vx, ym, sz, locked ? C_DIM : on || act ? C_INK : ch ? C_MUTE : C_VAL);
+        if (on && ch) { const float aw = art_width(f, "\xE2\x97\x82", sz); art_text(f, "\xE2\x97\x82", vx - aw - 3.0f, ym, sz, C_INK); }
+        y += p.rh;
     }
-    if (s_tr_scroll + vis < n) text_draw("...", 3, x1 - text_width("...", 3, lsz), y - 8.0f, lsz, gr);
-    const char* foot = "Up/Down select   Left/Right change   Enter run   F10/Esc close";
-    text_draw(foot, (int)strlen(foot), x0, bot - 32.0f, 15.0f, gr);
+    if (s_tr_sel >= 0 && s_tr_sel < n && row[s_tr_sel].help) art_wrap(ART_TEXT, row[s_tr_sel].help, PN_X0, PN_BOT + 14.0f, 404.0f, 13.2f, 17.5f, C_VAL);
+    { char st[128]; if (t->status && t->status(st, sizeof st)) art_text(ART_TEXT, st, PN_X0, 672.0f, 11.5f, C_BLUE); }
+    panel_foot(1, "All off");
+    s_dx = 0.0f;
 }
 static void tr_hud_build(void)
 {
     if (!s_tr_hud_on || !s_tr_hud[0]) return;
-    const int len = (int)strlen(s_tr_hud);
-    const float sz = 17.0f, w = text_width(s_tr_hud, len, sz), x0 = (s_vw - w) * 0.5f - 12.0f, y0 = 6.0f;
-    float bg[4], fg[4];
-    rgba(bg, 0, 0, 0, 0.45f); rgba(fg, 0.55f, 1.0f, 0.55f, 0.92f);
-    rect(x0, y0, x0 + w + 24.0f, y0 + 28.0f, bg, bg, 0);
-    text_draw(s_tr_hud, len, x0 + 12.0f, y0 + 14.0f - sz * 0.62f, sz, fg);
+    const float sz = 12.5f, w = art_width(ART_TEXT, s_tr_hud, sz), x0 = (s_vw - w) * 0.5f - 12.0f; float bg[4];
+    rgba(bg, 0, 0, 0, 0.45f); rect(x0, 6.0f, x0 + w + 24.0f, 28.0f, bg, bg, 0);
+    art_text(ART_TEXT, s_tr_hud, x0 + 12.0f, 17.0f, sz, C_BLUE);
 }
 /* ---------------- Save / Load list (rsx_ui_saves.h) ---------------- */
 static struct {
@@ -2039,6 +2020,7 @@ static void rec_tick(void)
     if (s_rec == 2 && ps3_ft_live_state() == 0) { s_rec = 3; s_rec_until = now + 6000; return; }
     if (s_rec == 3 && (now > s_rec_until || req)) s_rec = 0;
 }
+#define PANEL_OPEN ((s_menu_open && !s_menu_quitonly) || s_tr_open)
 #define HP_W 268.0f   /* the detailed counter's panel */
 #define HP_H 172.0f
 static void rec_build(void)
@@ -2050,7 +2032,7 @@ static void rec_build(void)
     else if (s_rec == 2) snprintf(t, sizeof t, "Saving profile...");
     else snprintf(t, sizeof t, "Profile saved");
     const float sz = 22.0f, w = text_width(t, (int)strlen(t), sz), y = g_uiov_show_fps == 2 ? 16.0f + HP_H + 8.0f : g_uiov_show_fps ? 64.0f : 16.0f;
-    const float x = s_menu_open && s_side > 0.0f ? s_vw - 16.0f - w - 24.0f : 16.0f;   /* beside the menu, like the counter */
+    const float x = PANEL_OPEN ? s_vw - 16.0f - w - 24.0f : 16.0f;   /* beside the menu, like the counter */
     float bg[4], fg[4];
     rgba(bg, 0, 0, 0, 0.55f); rect(x, y, x + w + 24.0f, y + 36.0f, bg, bg, 0);
     if (s_rec == 1) rgba(fg, 1.0f, 0.42f, 0.38f, 1); else rgba(fg, 0.55f, 1.0f, 0.55f, 1);
@@ -2068,7 +2050,7 @@ static void hud_text(float x, float y, float sz, const float col[4], int right, 
 static void hud_detail(void)
 {
     extern volatile float g_hud_gpu_ms; extern volatile unsigned g_hud_vram_mb, g_hud_vram_max, g_hud_size[4];   /* rsx_perfhud.h */
-    const float x0 = s_menu_open && s_side > 0.0f ? s_vw - 16.0f - HP_W : 16.0f, y0 = 16.0f, x1 = x0 + HP_W, l = x0 + 12.0f, r = x1 - 12.0f;
+    const float x0 = PANEL_OPEN ? s_vw - 16.0f - HP_W : 16.0f, y0 = 16.0f, x1 = x0 + HP_W, l = x0 + 12.0f, r = x1 - 12.0f;
     float bg[4], fg[4], wt[4], gr[4], c[4];
     rgba(bg, 0, 0, 0, 0.62f); rect(x0, y0, x1, y0 + HP_H, bg, bg, 0);
     rgba(wt, 0.97f, 0.97f, 0.97f, 1); rgba(gr, 0.70f, 0.73f, 0.77f, 1); fps_col(fg);
@@ -2127,7 +2109,7 @@ static void fps_build(void)
     char t[32]; snprintf(t, sizeof t, "%.0f FPS", s_fps_val);
     const float sz = 26.0f, w = text_width(t, (int)strlen(t), sz);
     float bg[4], fg[4];
-    if (s_menu_open && s_side > 0.0f) {   /* the settings panel is on the left: top right instead */
+    if (PANEL_OPEN) {   /* the settings panel is on the left: top right instead */
         const float x = s_vw - 16.0f - w - 24.0f;
         rgba(bg, 0, 0, 0, 0.55f); rect(x, 16.0f, x + w + 24.0f, 56.0f, bg, bg, 0); fps_col(fg);
         text_draw(t, (int)strlen(t), x + 12.0f, 36.0f - sz * 0.62f, sz, fg); return;
@@ -2153,13 +2135,14 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
     rec_tick();   /* local REC key (F7) */
     /* v194: settings menu / pause hint (when no system dialog is up) */
     if (!D.active && font_load()) {
-        uiov_attach_hwnd(hwnd);
+        uiov_attach_hwnd(hwnd); art_start();
         s_k = bbh / UIOV_VW_H; s_vw = bbw / s_k;
         int want = saves_tick(hwnd, bbw, bbh);
         if (!s_sv_open) {
             want |= s_menu_open ? 0 : tr_tick(hwnd, bbw, bbh);   /* F10 trainer page / active-cheat line */
             if (!s_tr_open) want |= menu_tick(hwnd, bbw, bbh);
             want |= skip_tick();
+            want |= hint_tick();
         }
         if (want && gfx_init(dev, rtfmt)) {
             s_last_draw_ms = GetTickCount64();
@@ -2170,7 +2153,7 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
                 skip_build();
                 if (s_tr_open) build_trainer();
                 else if (s_menu_open) build_menu();
-                else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); }   /* v238 */
+                else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); hint_build(); }   /* v238 */
             }
             fps_build();   /* v212 */
             if (s_nv) uiov_draw_list(cl, rtv, bbw, bbh);
@@ -2264,6 +2247,7 @@ static void uiov_draw_list(ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_H
         cl->lpVtbl->ResourceBarrier(cl, 1, &b);
         s_tex_uploaded = 1;
     }
+    { D3D12_CPU_DESCRIPTOR_HANDLE h; RSX_D3D12_CPU_HEAP_START(s_heap)(s_heap, &h); h.ptr += (SIZE_T)3 * s_srv_inc; art_upload(s_dev, cl, h); }
     D3D12_VIEWPORT vp = { 0, 0, (float)bbw, (float)bbh, 0, 1 };
     D3D12_RECT sc = { 0, 0, (LONG)bbw, (LONG)bbh };
     cl->lpVtbl->OMSetRenderTargets(cl, 1, &rtv, FALSE, NULL);
@@ -2271,7 +2255,7 @@ static void uiov_draw_list(ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_H
     cl->lpVtbl->RSSetScissorRects(cl, 1, &sc);
     cl->lpVtbl->SetGraphicsRootSignature(cl, s_rs);
     cl->lpVtbl->SetDescriptorHeaps(cl, 1, &s_heap);
-    D3D12_GPU_DESCRIPTOR_HANDLE gh; RSX_D3D12_GPU_HEAP_START(s_heap)(s_heap, &gh);
+    D3D12_GPU_DESCRIPTOR_HANDLE gh; RSX_D3D12_GPU_HEAP_START(s_heap)(s_heap, &gh); if (art_ok()) gh.ptr += (UINT64)2 * s_srv_inc;
     cl->lpVtbl->SetGraphicsRootDescriptorTable(cl, 1, gh);
     float so[4] = { 2.0f / s_vw, 2.0f / UIOV_VW_H, 0, 0 };
     cl->lpVtbl->SetGraphicsRoot32BitConstants(cl, 0, 4, so, 0);

@@ -27,6 +27,7 @@ typedef struct uiov_trainer_row {
     int  on;              /* CHOICE: highlight the value as active (non-default) */
     char label[48];
     char value[64];
+    const char* help;     /* one or two sentences under the list, NULL = none */
 } uiov_trainer_row;
 
 typedef struct uiov_trainer_api {
@@ -37,6 +38,8 @@ typedef struct uiov_trainer_api {
     int  (*status)(char* text, size_t capacity);       /* one line under the heading (player state), 0 none */
     int  (*hud)(char* text, size_t capacity);          /* short "active cheats" line drawn while the page is
                                                           closed, 0 = nothing active                        */
+    void (*reset)(void);                               /* everything off (key R), render thread like change()  */
+    int  (*in_play)(void);                             /* 1 = the player is in the world (start hint)       */
 } uiov_trainer_api;
 
 /* rsx_ui_overlay.c; NULL until a title installs a table. */

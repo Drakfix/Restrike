@@ -901,15 +901,10 @@ void trainer_tick(void)
 
 /* ---- rows ----------------------------------------------------------------------------------------------------- */
 enum Row {
-    R_H_PLAYER, R_GOD, R_REFILL, R_MAXHP, R_ENERGY,
-    R_H_MOVE, R_JUMP, R_SPEED, R_TELEPORT,
-    R_H_PROGRESS, R_XP, R_KARMA_GOOD, R_KARMA_EVIL,
-    R_H_LOOK, R_MODEL, R_HIDE_COLE,
-    R_H_WORLD, R_KILL_ENEMIES, R_KILL_CIVILIANS,
+    R_H_STAYS, R_GOD, R_ENERGY, R_MAXHP, R_SPEED, R_HIDE_COLE, R_MODEL,
+    R_H_ONCE, R_REFILL, R_XP, R_KARMA_GOOD, R_KARMA_EVIL, R_KILL_ENEMIES, R_KILL_CIVILIANS,
     R_N
 };
-
-const char* kLocked = "not mapped yet";
 
 void set(uiov_trainer_row* o, int kind, const char* label, const char* value = "", int on = 0)
 {
@@ -923,11 +918,11 @@ bool recent(const std::atomic<long long>& ms) { const long long t = ms.load(); r
 
 int api_count(void) { return R_N; }
 
-int api_row(int i, uiov_trainer_row* o)
+int fill_row(int i, uiov_trainer_row* o)
 {
     char v[64];
     switch (i) {
-    case R_H_PLAYER:   set(o, UIOV_TR_HEADER, "Player"); return 1;
+    case R_H_STAYS:    set(o, UIOV_TR_HEADER, "Stays on"); return 1;
     case R_GOD:        { const int on = g_god.load(); set(o, UIOV_TR_CHOICE, "God Mode", on ? "On" : "Off", on); return 1; }
     case R_REFILL:
         if (recent(g_res_refill_ms)) { const int r = g_res_refill.load();
@@ -936,20 +931,15 @@ int api_row(int i, uiov_trainer_row* o)
         return 1;
     case R_MAXHP:      { const int k = g_maxhp.load(); set(o, UIOV_TR_CHOICE, "Max Health", kMaxHpName[k], k != 0); return 1; }
     case R_ENERGY:     { const int on = g_energy.load(); set(o, UIOV_TR_CHOICE, "Infinite Energy", on ? "On" : "Off", on); return 1; }
-    case R_H_MOVE:     set(o, UIOV_TR_HEADER, "Movement"); return 1;
-    case R_JUMP:       set(o, UIOV_TR_LOCKED, "Super Jump", kLocked); return 1;
     case R_SPEED:      { const int k = g_speed.load(); set(o, UIOV_TR_CHOICE, "Super Speed", kSpeedName[k], k != 0); return 1; }
-    case R_TELEPORT:   set(o, UIOV_TR_LOCKED, "Teleport to Waypoint", kLocked); return 1;
-    case R_H_PROGRESS: set(o, UIOV_TR_HEADER, "Progression"); return 1;
     case R_XP:
         if (recent(g_res_xp_ms)) { const int r = g_res_xp.load();
             if (r >= 0) std::snprintf(v, sizeof v, "now %d", r); else std::snprintf(v, sizeof v, "not loaded");
-            set(o, UIOV_TR_ACTION, "Add 1000 XP", v); }
-        else set(o, UIOV_TR_ACTION, "Add 1000 XP");
+            set(o, UIOV_TR_ACTION, "Add XP", v); }
+        else set(o, UIOV_TR_ACTION, "Add XP", "+1000");
         return 1;
-    case R_KARMA_GOOD: set(o, UIOV_TR_ACTION, "Karma +100 (Good)"); return 1;
-    case R_KARMA_EVIL: set(o, UIOV_TR_ACTION, "Karma -100 (Evil)"); return 1;
-    case R_H_LOOK:     set(o, UIOV_TR_HEADER, "Appearance"); return 1;
+    case R_KARMA_GOOD: set(o, UIOV_TR_ACTION, "Good Karma", "+100"); return 1;
+    case R_KARMA_EVIL: set(o, UIOV_TR_ACTION, "Evil Karma", "+100"); return 1;
     case R_MODEL: {
         const int k = g_model_req.load(), st = g_model_status.load();
         const char* nm = k == 0 ? "Cole" : k <= kCharsN ? kChars[k - 1].name : "Nearby pedestrian";
@@ -963,7 +953,7 @@ int api_row(int i, uiov_trainer_row* o)
         else std::snprintf(v, sizeof v, "%s", nm);
         set(o, UIOV_TR_CHOICE, "Player Model", v, k != 0); return 1; }
     case R_HIDE_COLE:  { const int on = g_hide_cole.load(); set(o, UIOV_TR_CHOICE, "Hide Cole", on ? "On" : "Off", on); return 1; }
-    case R_H_WORLD:    set(o, UIOV_TR_HEADER, "World"); return 1;
+    case R_H_ONCE:     set(o, UIOV_TR_HEADER, "Use once"); return 1;
     case R_KILL_ENEMIES:
         if (recent(g_res_enemies_ms)) { std::snprintf(v, sizeof v, "killed %d", g_res_enemies.load()); set(o, UIOV_TR_ACTION, "Kill Enemies", v); }
         else set(o, UIOV_TR_ACTION, "Kill Enemies");
@@ -974,6 +964,33 @@ int api_row(int i, uiov_trainer_row* o)
         return 1;
     default: return 0;
     }
+}
+
+const char* row_help(int i)
+{
+    switch (i) {
+    case R_GOD:            return "Cole takes no damage.";
+    case R_ENERGY:         return "Powers cost no energy.";
+    case R_MAXHP:          return "Gives Cole more health than the game does.";
+    case R_SPEED:          return "Cole runs faster.";
+    case R_HIDE_COLE:      return "Cole is not drawn. Good for pictures of the city.";
+    case R_MODEL:          return "Play as somebody else. It can take a moment until they are loaded.";
+    case R_REFILL:         return "Fills Cole's health up again.";
+    case R_XP:             return "Gives you 1000 experience points to spend.";
+    case R_KARMA_GOOD:     return "Moves your karma towards Hero.";
+    case R_KARMA_EVIL:     return "Moves your karma towards Infamous.";
+    case R_KILL_ENEMIES:   return "Kills every enemy that is loaded around you.";
+    case R_KILL_CIVILIANS: return "Kills every civilian that is loaded around you.";
+    default: return nullptr;
+    }
+}
+int api_row(int i, uiov_trainer_row* o) { const int r = fill_row(i, o); o->help = row_help(i); return r; }
+
+/* R: everything that stays on goes off */
+void api_reset(void)
+{
+    g_god.store(0); g_energy.store(0); g_maxhp.store(0); g_speed.store(0); g_hide_cole.store(0); g_model_req.store(0);
+    std::fprintf(stderr, "[TRAINER] all off\n");
 }
 
 void api_change(int i, int dir)
@@ -1015,6 +1032,7 @@ void api_change(int i, int dir)
     }
 }
 
+int api_in_play(void) { return player_object() != 0; }
 int api_status(char* t, size_t cap)
 {
     const uint32_t obj = player_object();
@@ -1032,13 +1050,13 @@ int api_hud(char* t, size_t cap)
     char mdl[48] = "";
     if (md) { const int mk = g_model_req.load();
               std::snprintf(mdl, sizeof mdl, "  Playing as %s", mk <= kCharsN ? kChars[mk - 1].name : "pedestrian"); }
-    std::snprintf(t, cap, "TRAINER%s%s%s%s%s%s%s%s", god ? "  God Mode" : "", en ? "  Infinite Energy" : "",
+    std::snprintf(t, cap, "Cheats on:%s%s%s%s%s%s%s%s", god ? "  God Mode" : "", en ? "  Infinite Energy" : "",
                   k ? "  Max Health " : "", k ? kMaxHpName[k] : "", sp ? "  Speed " : "", sp ? kSpeedName[sp] : "",
                   hc ? "  Cole hidden" : "", mdl);
     return 1;
 }
 
-const uiov_trainer_api kApi = { "TRAINER", api_count, api_row, api_change, api_status, api_hud };
+const uiov_trainer_api kApi = { "Cheats", api_count, api_row, api_change, api_status, api_hud, api_reset, api_in_play };
 
 } // namespace
 

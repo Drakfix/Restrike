@@ -678,7 +678,7 @@ impl App {
                     }
                 }
             }
-            if groups[self.tab].0 == "Video" {
+            if groups[self.tab].0 == "Display" {
                 for a in &added {
                     let t = format!(
                         "Added from {}, version {}.",

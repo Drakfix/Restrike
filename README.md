@@ -30,7 +30,7 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **Smoother and more direct**
 
-- **A smoother forward roll.** Cole no longer snaps upright at the end. *On; **Settings** > **General** > **Forward Roll**
+- **A smoother forward roll.** Cole no longer snaps upright at the end. *On; **Settings** > **Game** > **Forward Roll**
   brings the original back.*
 - **Run by default** on the keyboard; Shift then walks. *Off; **Settings** > **Default Movement (Keyboard)**.*
 
@@ -108,7 +108,7 @@ This part is dombom645's work and mostly their own description. The numbers come
 - **Detailed City Blocks:** the original keeps the 8 nearest blocks in full detail; up to 16 are possible now. Costs frame rate.
 - **Saving and loading inside the game's own menu.** Stay on a save for a second to see its details. A deleted save moves to the
   folder `savedata_deleted` next to your saves.
-- **Triple buffering**, with double as an option (**Settings** > **Video** > **Buffering**).
+- **Triple buffering**, with double as an option (**Settings** > **Display** > **Buffering**).
 - **The USA disc** (`BCUS98119`).
 - **Much higher frame rates.** On the test PC (8-core CPU, mid-range RTX card, 1080p) the busy plaza at the
   start went from 38.5 fps in the original to about 155 fps. Other PCs will see other numbers.
@@ -265,7 +265,7 @@ See [installer/README.md](installer/README.md) for every step and the maintainer
 
 ## Playing
 
-Start **Restrike** from the desktop or the Start menu and press **Play**. **Settings** open into Video, Graphics, Controls
+Start **Restrike** from the desktop or the Start menu and press **Play**. **Settings** open into Display, Graphics, Controls
 and Game, saved to `settings.ini`; the same settings are in the game's pause menu under **Settings**.
 **Saves** shows how far each save is, makes backups, restores them and copies saves from another install of this port.
 Saves that are replaced are backed up first. Backups are in `infamous-recomp\gamedata\save-backups`.
@@ -280,14 +280,16 @@ previous controls. The same setting in `settings.ini` is `PAD_MOUSE_NATIVE=1` fo
 Hold the right mouse button to aim and click the left button to shoot. Hold **Alt** to release the pointer.
 On the map (**Tab**), move the mouse to pan and use the wheel to zoom.
 
-**F10** opens the in-game trainer: God Mode, Infinite Energy, Refill Health,
-Max Health x2/x5/x10, Add XP, Karma +/-, Kill Enemies / Civilians, Super Speed
-and Player Model (play as Zeke, Trish, Kessler, Alden or John). Set `TRAINER=0`
-to turn it off.
+**F10** opens the cheats: God Mode, Infinite Energy, Max Health x2/x5/x10, Super Speed, Hide Cole and Player Model (play as
+Zeke, Trish, Kessler, Alden or John) stay on until you turn them off; Refill Health, Add XP, Good and Evil Karma, Kill Enemies
+and Kill Civilians work once. **R** turns everything off. Set `TRAINER=0` to leave the cheats out.
+
+When you start playing, these keys are shown in a corner for a few seconds. **Settings** > **Game** > **Key Hints at Start**
+turns that off.
 
 **F12** opens the settings while you play, without the pause menu. **F1** shows the frame rate, a second press shows
 details (a graph of the frame times, the slowest 1% and 0.1%, graphics card, graphics memory and CPU use) and a third press
-hides it. If the frame rate often drops for a moment, try **Graphics Memory** on Reserved (Settings, Graphics).
+hides it. If the frame rate often drops for a moment, try **Graphics Memory** on Reserved (**Settings** > **Display**).
 **F11** switches full screen. **F2** to **F9** are test keys and do nothing unless you turn on **Test Keys** in the
 settings: some change how the city is drawn, others write test recordings into the game folder.
 
@@ -338,10 +340,10 @@ Good to know:
 The game can use NVIDIA DLSS / DLAA or AMD FSR 3 for a better picture. FSR 1.0 is built in.
 The others belong to NVIDIA and AMD, so they are not part of the download. The launcher gets them for you:
 
-1. Open **Settings** > **Video** and press **Add** next to **NVIDIA DLSS** or **AMD FSR 3**.
+1. Open **Settings** > **Display** and press **Add** next to **NVIDIA DLSS** or **AMD FSR 3**.
 2. Accept the license. The launcher downloads only the files the game needs (60 or 84 MB) straight from NVIDIA's or AMD's own
    GitHub page, checks them, and rebuilds the part of the game that uses them. That takes a few minutes.
-3. Choose what you want under **Upscaling**, there or in the game's own menu (pause, **Settings**, **Video**). It
+3. Choose what you want under **Upscaling**, there or in the game's own menu (pause, **Settings**, **Display**). It
    changes right away.
 
 You can also tick them in Setup, so they are there from the start (in RecompLauncher, only there). **Remove** in the same place takes them out again. Updates
@@ -390,6 +392,6 @@ upscaler or mods you have enabled.
 - [RPCS3](https://rpcs3.net), used to decrypt the game executable.
 - Sucker Punch Productions, for the game.
 - [Lorenzo Aiello](https://github.com/aiellolorenzo23) and [ibrahimpuri](https://github.com/ibrahimpuri), who supported the original project.
-- The controller icons use the font [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) (SIL Open Font License,
+- The menus and the controller icons use the font [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) (SIL Open Font License,
   [text](infamous-recomp/tools/fonts/OFL.txt)).
 - [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and AMD for FSR 1.0 (MIT). Their notices are in the files.

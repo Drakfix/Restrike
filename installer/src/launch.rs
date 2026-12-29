@@ -767,6 +767,14 @@ const GAME: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "START_HINT",
+        label: "Key Hints at Start",
+        hint: "Shows the keys for the menus for a few seconds when you start playing.",
+        vals: &["1", "0"],
+        names: &["On", "Off"],
+        fallback: 0,
+    },
+    Row {
         key: "TEST_KEYS",
         label: "Test Keys (F2 to F9)",
         hint: "Extra keys for finding problems in the game. Leave this off to play.",
@@ -832,6 +840,7 @@ const INI_ORDER: &[&str] = &[
     "SKIP_INTRO",
     "AUTOSAVES",
     "AUDIO_VOLUME",
+    "START_HINT",
     "TEST_KEYS",
     "PS3_LANG",
 ];
@@ -983,7 +992,7 @@ fn cached_features(exe: &Path, cache: &Path) -> Option<Features> {
     Some(f)
 }
 
-/// The tabs of the in-game menu: Video = display and picture size, Graphics = what is drawn and how.
+/// The tabs of the in-game menu: Display = screen and picture size, Graphics = what is drawn and how.
 fn groups(features: Option<Features>) -> Vec<(&'static str, Vec<&'static Row>)> {
     let (size, sync) = DISPLAY.split_at(2);
     let mut video: Vec<&'static Row> = size.iter().collect();
@@ -998,7 +1007,7 @@ fn groups(features: Option<Features>) -> Vec<(&'static str, Vec<&'static Row>)> 
     }
     video.extend(sync.iter());
     vec![
-        ("Video", video),
+        ("Display", video),
         ("Graphics", QUALITY.iter().collect()),
         ("Controls", CONTROLS.iter().collect()),
         ("Game", GAME.iter().collect()),

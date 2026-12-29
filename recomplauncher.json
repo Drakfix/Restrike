@@ -90,7 +90,7 @@
     {
       "id": "fullscreen",
       "label": "Display Mode",
-      "group": "Video",
+      "group": "Display",
       "help": "Also switchable in game with F11.",
       "choices": [
         { "label": "Windowed", "set": { "FULLSCREEN": "0" } },
@@ -101,7 +101,7 @@
     {
       "id": "res_scale",
       "label": "Resolution",
-      "group": "Video",
+      "group": "Display",
       "help": "How sharp the game is drawn. Higher needs a faster graphics card.",
       "choices": [
         { "label": "720p", "set": { "RES_SCALE": "1" } },
@@ -115,7 +115,7 @@
     {
       "id": "aa_mode",
       "label": "Anti-Aliasing",
-      "group": "Video",
+      "group": "Display",
       "help": "Post-process anti-aliasing for any GPU. FXAA is fastest; SMAA is sharper with no ghosting.",
       "choices": [
         { "label": "Off", "set": { "AA_MODE": "off" } },
@@ -129,7 +129,7 @@
     {
       "id": "dlss_up",
       "label": "NVIDIA DLSS",
-      "group": "Video",
+      "group": "Display",
       "help": "Needs an NVIDIA RTX card and the DLSS option ticked in the setup. Turn off AMD FSR while using DLSS.",
       "choices": [
         { "label": "Off", "set": { "DLSS_UP": "off" } },
@@ -143,7 +143,7 @@
     {
       "id": "fsr_up",
       "label": "AMD FSR 3 / 4",
-      "group": "Video",
+      "group": "Display",
       "help": "Uses FSR 4 on supported AMD GPUs (RX 6000/7000/9000, Ryzen Z2) and FSR 3.1 on other GPUs, if AMD FSR was ticked in the setup. Turn off NVIDIA DLSS while using FSR.",
       "choices": [
         { "label": "Off", "set": { "FSR_UP": "off" } },
@@ -157,7 +157,7 @@
     {
       "id": "present_vsync",
       "label": "V-Sync",
-      "group": "Video",
+      "group": "Display",
       "help": "On removes tearing. Off reacts a little faster.",
       "choices": [
         { "label": "Off", "set": { "PRESENT_VSYNC": "0" } },
@@ -168,7 +168,7 @@
     {
       "id": "back_buffers",
       "label": "Buffering",
-      "group": "Video",
+      "group": "Display",
       "help": "Double can be a little more responsive with V-Sync on; triple is usually smoother.",
       "choices": [
         { "label": "Triple", "set": { "BACK_BUFFERS": "3" } },
@@ -179,7 +179,7 @@
     {
       "id": "ui_fps_cap",
       "label": "Frame Rate Limit",
-      "group": "Video",
+      "group": "Display",
       "help": "A steady limit can feel smoother than a changing rate.",
       "choices": [
         { "label": "Off", "set": { "UI_FPS_CAP": "0" } },
@@ -204,7 +204,7 @@
     {
       "id": "color_bright",
       "label": "Brightness",
-      "group": "Video",
+      "group": "Display",
       "help": "Makes midtones brighter or darker while keeping black and white in place.",
       "choices": [
         { "label": "50%", "set": { "COLOR_BRIGHT": "50" } },
@@ -234,7 +234,7 @@
     {
       "id": "color_contrast",
       "label": "Contrast",
-      "group": "Video",
+      "group": "Display",
       "help": "Strengthens or softens the difference between dark and bright areas.",
       "choices": [
         { "label": "50%", "set": { "COLOR_CONTRAST": "50" } },
@@ -264,7 +264,7 @@
     {
       "id": "color_sat",
       "label": "Saturation",
-      "group": "Video",
+      "group": "Display",
       "help": "Makes colours stronger or more muted.",
       "choices": [
         { "label": "50%", "set": { "COLOR_SAT": "50" } },
@@ -294,7 +294,7 @@
     {
       "id": "low_latency",
       "label": "Low Latency",
-      "group": "Video",
+      "group": "Display",
       "help": "Starts each frame as late as possible, so the picture follows the controller sooner. The Reflex choices need an NVIDIA card; on others they work like On.",
       "choices": [
         { "label": "Off", "set": { "LOW_LATENCY": "0" } },
@@ -307,7 +307,7 @@
     {
       "id": "mem_full",
       "label": "Graphics Memory",
-      "group": "Video",
+      "group": "Display",
       "help": "As Needed takes memory when a scene needs it; the first time in a heavy place that can stutter for a moment. Reserved takes enough for the heaviest places at once.",
       "choices": [
         { "label": "As Needed", "set": { "MEM_FULL": "0" } },
@@ -801,6 +801,17 @@
         { "label": "50", "set": { "AUTOSAVES": "50" } }
       ],
       "defaults": { "AUTOSAVES": "10" }
+    },
+    {
+      "id": "start_hint",
+      "label": "Key Hints at Start",
+      "group": "Game",
+      "help": "Shows the keys for the menus for a few seconds when you start playing.",
+      "choices": [
+        { "label": "On", "set": { "START_HINT": "1" } },
+        { "label": "Off", "set": { "START_HINT": "0" } }
+      ],
+      "defaults": { "START_HINT": "1" }
     },
     {
       "id": "test_keys",
