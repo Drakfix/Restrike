@@ -140,6 +140,14 @@ impl Launch {
         crate::game::read_sfo(&sfo).ok()?.remove("TITLE_ID")
     }
 
+    /// `game` on the console's hard disk: `PS3_HDD0_ROOT` if set, else it is in the game folder.
+    pub fn hdd_games(&self) -> Option<PathBuf> {
+        match self.env_value("PS3_HDD0_ROOT") {
+            Some(d) => Some(Path::new(&d).join("game")),
+            None => Some(self.content_dir()?.parent()?.join("game")),
+        }
+    }
+
     /// Where the exe-feature cache goes: the installer folder of an install, else next to the game's settings.
     pub fn cache_path(&self) -> PathBuf {
         if self.settings_only {

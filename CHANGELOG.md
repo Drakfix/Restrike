@@ -2,6 +2,10 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Next version
+
+- **Gigawatt Blades:** if you own this DLC, add your file on the Mods page of the launcher, or drop it onto the window.
+
 ## 1.4.0
 
 New menus, controller shortcuts, and dombom645's newest version with higher frame rates.
