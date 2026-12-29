@@ -246,6 +246,7 @@ static int back_buffers_resize(void)
     s_d3d.frame_index = s_d3d.swap_chain->lpVtbl->GetCurrentBackBufferIndex(s_d3d.swap_chain);
     for (u32 i = 0; i < FRAME_COUNT; i++) s_d3d.fence_values[i] = fv;
     if (FAILED(hr)) { fprintf(stderr, "[GFXSET] back buffer %ux%u refused (0x%08lX)%c", BBW, BBH, (unsigned long)hr, 10); return 0; }
+    if (s_d3d.hwnd) PostMessageA(s_d3d.hwnd, WM_VIEW_LAYOUT, 0, 0);   /* the window's own thread moves the picture */
     if (s_screen_copy) { defer_release(s_screen_copy); s_screen_copy = NULL; }
     if (s_d3d.readback_buf) { s_d3d.readback_buf->lpVtbl->Release(s_d3d.readback_buf); s_d3d.readback_buf = NULL; }
     return 1;
