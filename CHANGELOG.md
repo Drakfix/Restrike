@@ -4,7 +4,7 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Next version
 
-- **Gigawatt Blades:** if you own this DLC, add your file on the Mods page of the launcher, or drop it onto the window.
+- **Gigawatt Blades:** if you own this DLC, add your file on the launcher's Mods & DLC page, or drop it onto the window.
 
 ## 1.4.0
 

@@ -36,7 +36,7 @@ enum Page {
 const PAGES: [(Page, &str); 6] = [
     (Page::Home, "Home"),
     (Page::Settings, "Settings"),
-    (Page::Mods, "Mods"),
+    (Page::Mods, "Mods & DLC"),
     (Page::Saves, "Saves"),
     (Page::Updates, "Updates and repair"),
     (Page::About, "About"),
@@ -1077,8 +1077,8 @@ impl App {
     fn mods_page(&mut self, ui: &mut Ui) {
         ui::heading(
             ui,
-            "Mods",
-            "Picture mods made for the PS3 game: other button prompts, HUD colours, clothes.",
+            "Mods & DLC",
+            "Your DLC file, and picture mods: other button prompts, HUD colours, clothes.",
         );
         let ctx = ui.ctx().clone();
         let exe = self.state.launch.exe.clone();
