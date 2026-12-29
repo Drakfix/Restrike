@@ -33,6 +33,7 @@ From dombom645's version:
 Fixes:
 
 - **No more pink line around movies** (issue 17).
+- **Controller, keyboard and mouse work from the first moment.** On some PCs the game ignored them for the first 30 seconds.
 - **Repair and adding DLSS or FSR** could put older files back over an updated installation (fix by dombom645).
 
 Tested in the game with the European version and the USA PlayStation Store version. The USA disc was not tested with this version.
