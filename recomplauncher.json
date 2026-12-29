@@ -155,6 +155,29 @@
       "defaults": { "FSR_UP": "off" }
     },
     {
+      "id": "ultrawide",
+      "label": "Ultrawide Picture",
+      "group": "Display",
+      "help": "For screens wider than 16:9: fills the screen and shows more at the sides.",
+      "choices": [
+        { "label": "Off (black bars)", "set": { "ULTRAWIDE": "0" } },
+        { "label": "On", "set": { "ULTRAWIDE": "1" } }
+      ],
+      "defaults": { "ULTRAWIDE": "0" }
+    },
+    {
+      "id": "uw_hud",
+      "label": "Ultrawide HUD",
+      "group": "Display",
+      "help": "Where health, map and texts go when Ultrawide Picture is on.",
+      "choices": [
+        { "label": "Centered", "set": { "UW_HUD": "1" } },
+        { "label": "Screen Edges", "set": { "UW_HUD": "2" } },
+        { "label": "Stretched", "set": { "UW_HUD": "0" } }
+      ],
+      "defaults": { "UW_HUD": "1" }
+    },
+    {
       "id": "present_vsync",
       "label": "V-Sync",
       "group": "Display",

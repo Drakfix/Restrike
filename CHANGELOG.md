@@ -2,6 +2,17 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Next version
+
+- **No more stretched picture.** On screens that are not 16:9 (ultrawide, 16:10, 5:4) the picture keeps its shape, with black
+  bars around it.
+- **Ultrawide Picture** (Settings > Display, off at first): on a screen wider than 16:9 the game fills the whole screen and
+  shows more of the city at the sides, up to 32:9. It takes effect at the next start and costs graphics card time.
+- **Ultrawide HUD:** health, map and texts in the middle, at the edges of the screen, or stretched.
+
+The placing of the HUD on wide screens is boingusoalgo's work, from
+[their fork](https://github.com/boingusoalgo/inFAMOUSreborn-oalgo).
+
 ## 1.4.0
 
 New menus, controller shortcuts, and dombom645's newest version with higher frame rates.
