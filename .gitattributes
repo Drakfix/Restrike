@@ -14,3 +14,4 @@ installer/generated-us.lock -text
 *.ttf binary
 *.ico binary
 *.dll binary
+infamous-recomp/ui/*.bin binary
