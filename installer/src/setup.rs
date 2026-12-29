@@ -1040,7 +1040,7 @@ pub(crate) fn copy_disc(
     Ok(())
 }
 
-const COPIED: &str = ".copied-from-disc-image";
+pub(crate) const COPIED: &str = ".copied-from-disc-image";
 const COPYING: &str = ".copying-from-disc-image";
 
 /// Delete a copy `copy_disc` made, for RecompLauncher installs only: nobody else keeps files there. Anything else at

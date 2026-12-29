@@ -60,7 +60,7 @@
   },
   "saves": ["{data}/gamedata/dev_hdd0/home/00000001/savedata", "{data}/gamedata/trophies", "{data}/settings.ini"],
   "folders": {
-    "game": [{ "path": "{install}/Infamous (Europe) (Fr,De,Es,It,Nl)" }],
+    "game": [{ "path": "{install}/Infamous (Europe) (Fr,De,Es,It,Nl)", "if": "{install}/Infamous (Europe) (Fr,De,Es,It,Nl)/.copied-from-disc-image" }],
     "mods": [{ "path": "{install}/mods" }],
     "logs": [{ "path": "{data}/logs" }]
   },

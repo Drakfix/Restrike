@@ -652,10 +652,10 @@ pub fn manifest_json(m: &Manifest) -> String {
             )),
         )
     };
-    let link = js(&format!(
-        "{{install}}/{}",
-        m.link_name.as_deref().unwrap_or("game")
-    ));
+    let link_name = m.link_name.as_deref().unwrap_or("game");
+    let link = js(&format!("{{install}}/{link_name}"));
+    // Only a disc image unpacked here has this mark. A folder is linked and read where the player keeps it.
+    let copied = js(&format!("{{install}}/{link_name}/{}", setup::COPIED));
     format!(
         r#"{{
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
@@ -704,7 +704,7 @@ pub fn manifest_json(m: &Manifest) -> String {
   }},
   "saves": ["{{data}}/gamedata/dev_hdd0/home/00000001/savedata", "{{data}}/gamedata/trophies", "{{data}}/settings.ini"],
   "folders": {{
-    "game": [{{ "path": {link} }}],
+    "game": [{{ "path": {link}, "if": {copied} }}],
     "mods": [{{ "path": "{{install}}/mods" }}],
     "logs": [{{ "path": "{{data}}/logs" }}]
   }},
