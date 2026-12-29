@@ -336,7 +336,6 @@ static int savedata_build_load_rows(const char* save_root, const char* backups_r
         svl_header(&rows[count++], "Manual Saves", n_man, 0);
         for (int i = 0; i < n_man && count < max_rows; i++) {
             rows[count] = manuals[i].row;
-            if (init_sel < 0 && rows[count].kind == UIOV_SV_SAVE) init_sel = count;
             count++;
         }
     }
@@ -345,19 +344,18 @@ static int savedata_build_load_rows(const char* save_root, const char* backups_r
         svl_header(&rows[count++], "Autosaves", n_auto, 0);
         for (int i = 0; i < n_auto && count < max_rows; i++) {
             rows[count] = autos[i].row;
-            if (init_sel < 0 && rows[count].kind == UIOV_SV_SAVE) init_sel = count;
             count++;
         }
     }
 
-    {   /* the newest save of both groups */
+    {   /* the newest save of both groups; the list opens on it */
         s64 best = 0; int at = -1, k = 0, m = 0;
         for (int i = 0; i < count; i++) {
             if (rows[i].kind == UIOV_SV_HEADER) { k = 0; m++; continue; }
             const s64 t = m == 1 && n_man > 0 ? manuals[k].mtime : autos[k].mtime; k++;
             if (rows[i].kind == UIOV_SV_SAVE && t > best) { best = t; at = i; }
         }
-        if (at >= 0) rows[at].newest = 1;
+        if (at >= 0) { rows[at].newest = 1; init_sel = at; }
     }
 
     free(autos);

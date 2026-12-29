@@ -221,7 +221,7 @@ int main(int argc, char** argv)
     assert(rows[10].kind == UIOV_SV_HEADER && strcmp(rows[10].name, "Autosaves") == 0);
 
     assert(strcmp(rows[0].completion, "9") == 0 && strcmp(rows[10].completion, "3") == 0);
-    { int newest = 0; for (int i = 0; i < n; i++) { newest += rows[i].newest; if (rows[i].newest) assert(rows[i].kind == UIOV_SV_SAVE); } assert(newest == 1); }
+    { int newest = 0; for (int i = 0; i < n; i++) { newest += rows[i].newest; if (rows[i].newest) assert(rows[i].kind == UIOV_SV_SAVE); } assert(newest == 1 && rows[init_sel].newest); }
 
     /* Damaged slot 5 appears in Load Game as Unreadable (cannot be loaded). */
     int found_unreadable = 0;
