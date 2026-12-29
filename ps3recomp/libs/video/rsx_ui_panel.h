@@ -20,7 +20,8 @@ static float panel_in(ULONGLONG t_open)
 static void panel_back(int head)
 {
     if (art_ok()) {
-        art_part(ART_PANEL, 0, 0, -40.0f, 0, 430.0f, UIOV_VW_H, 0.86f); art_part(ART_PANEL, 0, 1, 430.0f, 0, 720.0f, UIOV_VW_H, 0.86f);
+        const float e = 8.0f / 580.0f;   /* 8 points inside the picture: right at its edge the smaller levels mix in what is beside it */
+        art_part(ART_PANEL, e, e, -40.0f, 0, 434.0f, UIOV_VW_H, 0.86f); art_part(ART_PANEL, e, 1, 434.0f, 0, 720.0f, UIOV_VW_H, 0.86f);
         art_draw(head, 0, 0, 600.0f, 146.0f, 0.95f);
         const unsigned short* r = s_art_spr[ART_LOGO]; art_draw(ART_LOGO, 26.0f, 20.0f, 26.0f + 33.0f * r[2] / r[3], 53.0f, 1);
     } else {
