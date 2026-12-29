@@ -366,6 +366,18 @@
       "defaults": { "BOUNCE_LIGHT": "off" }
     },
     {
+      "id": "sun_glow",
+      "label": "Sun Glow",
+      "group": "Graphics",
+      "help": "The sky shines past the edges of buildings when you look towards the sun. Costs a little graphics card time.",
+      "choices": [
+        { "label": "Off (original)", "set": { "SUN_GLOW": "off" } },
+        { "label": "Low", "set": { "SUN_GLOW": "low" } },
+        { "label": "High", "set": { "SUN_GLOW": "high" } }
+      ],
+      "defaults": { "SUN_GLOW": "off" }
+    },
+    {
       "id": "dist_blur",
       "label": "Distance Blur",
       "group": "Graphics",

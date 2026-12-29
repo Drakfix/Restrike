@@ -381,6 +381,14 @@ const QUALITY: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "SUN_GLOW",
+        label: "Sun Glow",
+        hint: "The sky shines past the edges of buildings when you look towards the sun. Costs a little graphics card time.",
+        vals: &["off", "low", "high"],
+        names: &["Off (original)", "Low", "High"],
+        fallback: 0,
+    },
+    Row {
         key: "DIST_BLUR",
         label: "Distance Blur",
         hint: "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too.",
@@ -775,6 +783,7 @@ const INI_ORDER: &[&str] = &[
     "SHADOW_DIST",
     "AMBIENT_OCC",
     "BOUNCE_LIGHT",
+    "SUN_GLOW",
     "DIST_BLUR",
     "TEX_ANISO",
     "TEX_MIPS",
