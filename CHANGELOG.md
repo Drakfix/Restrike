@@ -2,7 +2,9 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Unreleased
+## 1.5.2
+
+The PS3 trophies now unlock as achievements in RecompLauncher, and Setup also works on drives that are not NTFS.
 
 - **RecompLauncher achievements:** the game's own 49 trophies now unlock in RecompLauncher when you start the game from there.
   Trophies you already earned in this copy are passed on too. Thanks to AletheiaXeno for writing this.
@@ -10,7 +12,8 @@ The section of a version becomes the text of its GitHub release, which the launc
   made after cheating. When started from RecompLauncher, the game also looks for known cheat programs by name, only on your PC.
 - **exFAT and FAT32 drives (experimental):** Setup no longer stops on a drive that is not NTFS. It copies your game into the
   install folder there, which takes about 9 GB more. Your own game folder is not changed.
-- **High frame rates:** fixed a freeze that could happen above 300 FPS, and sound fades that stood still above 120 FPS.
+- **High frame rates:** fixed sound fades that stood still above 120 FPS. On the European version, also fixed a freeze that could
+  happen above 300 FPS; the USA versions don't have that fix yet.
 
 ## 1.5.1
 
