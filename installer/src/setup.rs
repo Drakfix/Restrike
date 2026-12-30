@@ -1157,10 +1157,10 @@ pub(crate) fn run_cli(
                 base = base.max(frac);
                 set(base, &phase, "");
             }
-        } else if let Some(d) = t
-            .strip_prefix('[')
-            .and_then(|x| x.strip_suffix(" downloaded]").or(x.strip_suffix(" copied]")))
-        {
+        } else if let Some(d) = t.strip_prefix('[').and_then(|x| {
+            x.strip_suffix(" downloaded]")
+                .or(x.strip_suffix(" copied]"))
+        }) {
             set(base, "", d);
         } else if t.starts_with('[') && base < 0.25 {
             let mut g = p.lock().unwrap();

@@ -215,7 +215,9 @@ fn files_in(dir: &Path) -> Result<Vec<(PathBuf, u64)>> {
     while let Some(d) = dirs.pop() {
         for e in fs::read_dir(&d).ctx(|| format!("reading {}", d.display()))? {
             let e = e.ctx(|| format!("reading {}", d.display()))?;
-            let m = e.metadata().ctx(|| format!("reading {}", e.path().display()))?;
+            let m = e
+                .metadata()
+                .ctx(|| format!("reading {}", e.path().display()))?;
             if m.is_dir() {
                 dirs.push(e.path());
             } else if m.is_file() {
@@ -239,7 +241,8 @@ fn copy_game(dst: &Path, g: &game::Game) -> Result<()> {
     let same = is_copy_of(dst, &g.root);
     let ours = dst.join(setup::COPIED).is_file() || dst.join(setup::COPYING).is_file();
     if ours && !same {
-        fs::remove_dir_all(dst).ctx(|| format!("removing the earlier copy in {}", dst.display()))?;
+        fs::remove_dir_all(dst)
+            .ctx(|| format!("removing the earlier copy in {}", dst.display()))?;
     } else if !ours && fs::read_dir(dst).is_ok_and(|mut d| d.next().is_some()) {
         bail!(
             "{} already exists and is not your game folder ({}).\n    Move it away or point --game at it.",
@@ -267,7 +270,9 @@ fn copy_game(dst: &Path, g: &game::Game) -> Result<()> {
     }
     if !missing.is_empty() {
         util::heading("Copying the game");
-        util::info("This drive can't hold a link to your game, so it is copied here (experimental).");
+        util::info(
+            "This drive can't hold a link to your game, so it is copied here (experimental).",
+        );
         util::write_file(&dst.join(setup::COPYING), stamp.as_bytes())?;
         let (mut done, mut told) = (0u64, 0u64);
         for (f, t, len) in missing {
@@ -275,7 +280,11 @@ fn copy_game(dst: &Path, g: &game::Game) -> Result<()> {
             done += len;
             if done - told >= 200 << 20 || done == total {
                 told = done;
-                println!("[{} of {} copied]", util::human_bytes(done), util::human_bytes(total));
+                println!(
+                    "[{} of {} copied]",
+                    util::human_bytes(done),
+                    util::human_bytes(total)
+                );
             }
         }
     }
