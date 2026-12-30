@@ -17,7 +17,7 @@ Table (infamous-recomp/tools/region/<title id>.txt):
   text   <file> | <European text> | <this version's text>          anything else; must occur, all of them are replaced
                                               (<file> may have folders in front; \\n = a new line)
 Every number that could be an address has to be in the table. An unknown one is an error: never a wrong address in silence."""
-import os, re, sys
+import filecmp, os, re, shutil, sys
 
 LOW, HIGH = 0x10200, 0xC00000                  # code starts at 0x10200, the game's variables end below 0xA00000
 SPU_CODE, SPU_LOW = 'ps3recomp/runtime/spu/', 0x900000    # numbers there are places in SPU memory, except the variables' addresses
@@ -27,7 +27,7 @@ SRC = ('.c', '.cpp', '.h', '.inc', '.m', '.mm')
 HOOKS = ('infamous-recomp/tools/zone_hooks.py', 'infamous-recomp/tools/pad_hooks.py', 'infamous-recomp/tools/shadow_hooks.py',
          'infamous-recomp/tools/pool_hooks.py', 'infamous-recomp/tools/call_hooks.py')
 LISTS = ('infamous-recomp/tools/v300_mem_all.txt',)         # one function name per line: all of them
-LINKED = ('recompiled', 'spu', 'spu-images', 'assets')      # generated for this version already: linked, not copied
+LINKED = ('recompiled', 'spu', 'spu-images', 'assets')      # generated for this version already: linked, copied only if that can't be
 SDKS = ('sdl3', 'dlss-sdk', 'fsr-sdk')                         # beside the two folders; linked if they are there
 
 SPLIT = re.compile(r'''(/\*.*?\*/|//[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+')''', re.S)
@@ -132,14 +132,42 @@ def put(path, data):
     os.replace(path + '.tmp', path); return 1
 
 
+def is_link(path):
+    """a symlink or a junction"""
+    try: return os.path.islink(path) or bool(getattr(os.lstat(path), 'st_file_attributes', 0) & 0x400)
+    except OSError: return False
+
+
+def mirror(src, dst):
+    """dst gets the files of src, with their times, and loses what src does not have. Only what differs is written."""
+    seen = set()
+    for d, dirs, files in os.walk(src):
+        to = os.path.normpath(os.path.join(dst, os.path.relpath(d, src))); os.makedirs(to, exist_ok=True)
+        for f in files:
+            a, b = os.path.join(d, f), os.path.join(to, f); seen.add(os.path.normcase(b))
+            if not os.path.isfile(b) or not filecmp.cmp(a, b, shallow=False): shutil.copy2(a, b)
+            elif abs(os.path.getmtime(a) - os.path.getmtime(b)) > 2: shutil.copystat(a, b)      # FAT keeps even seconds
+    for d, dirs, files in os.walk(dst):
+        for f in files:
+            if os.path.normcase(os.path.normpath(os.path.join(d, f))) not in seen: os.remove(os.path.join(d, f))
+
+
 def link(src, dst):
-    if os.path.lexists(dst):
+    """dst shows what is in src: a junction, or a copy on a drive that can't hold one (exFAT, FAT32, a network share)"""
+    linked = is_link(dst)
+    if not os.path.isdir(src):
+        if not linked and os.path.isdir(dst): shutil.rmtree(dst)       # a copy of what is gone
+        return
+    if linked:
         if os.path.exists(dst) and os.path.samefile(src, dst): return
         os.rmdir(dst) if os.name == 'nt' else os.unlink(dst)
-    if os.name == 'nt':
+    if linked or not os.path.isdir(dst):
+        if os.name != 'nt': return os.symlink(os.path.abspath(src), dst)
         import _winapi
-        _winapi.CreateJunction(os.path.abspath(src), os.path.abspath(dst))
-    else: os.symlink(os.path.abspath(src), dst)
+        os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
+        try: return _winapi.CreateJunction(os.path.abspath(src), os.path.abspath(dst))
+        except OSError: print('this drive can\'t hold a folder link: copying %s' % os.path.basename(src))
+    mirror(src, dst)
 
 
 def main():
@@ -163,11 +191,8 @@ def main():
                 dirs[:] = [x for x in dirs if not (r == '.' and x not in SCOPE) and not (r == 'infamous-recomp' and (x in LINKED or x.startswith('build')))]   # never into a link
                 for f in files:
                     if (r + '/' + f) not in todo and r != '.': os.remove(os.path.join(d, f)); n += 1
-            for d in LINKED:
-                s = os.path.join(root, 'infamous-recomp', d)
-                if os.path.isdir(s): link(s, os.path.join(out, 'infamous-recomp', d))
-            for d in SDKS:
-                if os.path.isdir(os.path.join(root, d)): link(os.path.join(root, d), os.path.join(out, d))
+            for d in LINKED: link(os.path.join(root, 'infamous-recomp', d), os.path.join(out, 'infamous-recomp', d))
+            for d in SDKS: link(os.path.join(root, d), os.path.join(out, d))
             print('%d files, %d changed' % (len(todo), n))
     if bad:
         for b in bad[:int(os.environ.get('REGION_LIST', '40'))]: print('%s:%d: %s' % b)
