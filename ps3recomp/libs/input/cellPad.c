@@ -498,6 +498,25 @@ int ps3_pad_mouse_raw_turn(void)
  * 100 % = 1 (the game), p % = 100 / p (reaches the stick's speed sooner), 0 = Off = no step limit at all (turns at
  * the stick's speed at once and stops with it). PAD_CAM_ACCEL, default 0 = Off. */
 volatile int g_ui_pad_dz_l = -1, g_ui_pad_dz_r = -1, g_ui_pad_cam_accel = -1;
+/* vibration (-1 = not set in the menu, then PAD_RUMBLE, on when that is missing too) */
+volatile int g_ui_pad_rumble = -1;
+static int pad_rumble_on(void)
+{
+    static int env = -1; if (env < 0) { const char* e = getenv("PAD_RUMBLE"); env = !(e && *e == '0'); }
+    return g_ui_pad_rumble >= 0 ? g_ui_pad_rumble : env;
+}
+#if PAD_BACKEND_XINPUT
+static int pad_host_slot(int port);
+#endif
+/* the menu's switch: off also stops motors that run right now (pad_sdl3.c stops its own) */
+void ps3_pad_set_rumble(int on)
+{
+    g_ui_pad_rumble = on != 0;
+#if PAD_BACKEND_XINPUT
+    if (!on) for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) if (s_host_state[i].connected) {
+        XINPUT_VIBRATION vib; memset(&vib, 0, sizeof vib); XInputSetState((DWORD)pad_host_slot(i), &vib); }
+#endif
+}
 static volatile unsigned long long s_rstick_active_ms = 0;
 static int pad_set_pct(volatile int* ui, const char* env, int dflt, int* cache)
 {
@@ -2678,8 +2697,9 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
         return CELL_PAD_ERROR_INVALID_PARAMETER;
 
     param = GUEST_PTR(param, CellPadActParam*);
+    CellPadActParam off;   /* vibration off: the motors are told to stand still, so none is left running */
+    if (!pad_rumble_on()) { memset(&off, 0, sizeof off); param = &off; }
 #if defined(PS3RECOMP_SDL3) && PAD_BACKEND_XINPUT
-    if (!pad_rumble_enabled()) return CELL_OK;   /* PAD_RUMBLE=0 */
     const int slot = port_no < PAD_MAX_HOST_PORTS ? pad_host_slot((int)port_no) : 0;
     if (port_no < PAD_MAX_HOST_PORTS && s_sdl_slot[slot] >= 0) {   /* a PlayStation / Steam controller */
         pad_sdl3_rumble(s_sdl_slot[slot], param->motor[CELL_PAD_ACTUATOR_PARAM_SMALL], param->motor[CELL_PAD_ACTUATOR_PARAM_LARGE]);

@@ -598,6 +598,17 @@
       "defaults": { "PAD_SWAP_TRIGGERS": "0" }
     },
     {
+      "id": "pad_rumble",
+      "label": "Vibration",
+      "group": "Controls",
+      "help": "Off stops the controller from vibrating.",
+      "choices": [
+        { "label": "On", "set": { "PAD_RUMBLE": "1" } },
+        { "label": "Off", "set": { "PAD_RUMBLE": "0" } }
+      ],
+      "defaults": { "PAD_RUMBLE": "1" }
+    },
+    {
       "id": "pad_mouse_native",
       "label": "Mouse Look",
       "group": "Controls",

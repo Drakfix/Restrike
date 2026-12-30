@@ -60,13 +60,14 @@ static PadSdlPad s_snap[MAXPADS];
 static int s_nsnap = 0;
 static volatile LONG s_rumble_req[MAXPADS];   /* small << 8 | large */
 static float s_deadzone = 0.10f;
-static int s_touchpad = 1, s_rumble = 1, s_steam = 1;
+static int s_touchpad = 1, s_steam = 1;
+extern volatile int g_ui_pad_rumble;   /* cellPad.c: the menu's switch, -1 = not set there */
 
 int pad_rumble_enabled(void)
 {
     static int v = -1;
     if (v < 0) { const char* e = getenv("PAD_RUMBLE"); v = (e && *e == '0') ? 0 : 1; }
-    return v;
+    return g_ui_pad_rumble >= 0 ? g_ui_pad_rumble : v;
 }
 
 static HMODULE load_sdl(void)
@@ -118,7 +119,6 @@ static int start(void)
     if ((e = getenv("PAD_DEADZONE")) && *e) { const float d = (float)atof(e) / 100.0f; if (d >= 0.0f && d <= 0.5f) s_deadzone = d; }
     if ((e = getenv("PAD_TOUCHPAD")) && *e == '0') s_touchpad = 0;
     if ((e = getenv("PAD_STEAM_CONTROLLER")) && *e == '0') s_steam = 0;
-    s_rumble = pad_rumble_enabled();
     if ((e = getenv("PAD_LIGHTBAR")) && *e && g_pad_lightbar_rgb == 0) {
         if (!_stricmp(e, "off")) g_pad_lightbar_rgb = 0x01000000u;
         else if (strlen(e) == 6) { char* end = NULL; const unsigned long v = strtoul(e, &end, 16); if (end && !*end) g_pad_lightbar_rgb = 0x01000000u | (uint32_t)v; }
@@ -146,7 +146,7 @@ static int start(void)
         printf("[cellPad] SDL3 gamepad init failed: %s -- XInput only\n", p_SDL_GetError()); fflush(stdout); return 0;
     }
     printf("[cellPad] SDL3 gamepads on (DualSense / DualShock 4%s; deadzone %.0f %%, touchpad %s, rumble %s)\n",
-           s_steam ? " / Steam Controller" : "", s_deadzone * 100.0f, s_touchpad ? "= SELECT" : "off", s_rumble ? "on" : "off");
+           s_steam ? " / Steam Controller" : "", s_deadzone * 100.0f, s_touchpad ? "= SELECT" : "off", pad_rumble_enabled() ? "on" : "off");
     fflush(stdout);
     return 1;
 }
@@ -254,13 +254,13 @@ void pad_sdl3_update(void)
 
     PadSdlPad snap[MAXPADS];
     memset(snap, 0, sizeof snap);
-    const uint32_t led = g_pad_lightbar_rgb;
+    const uint32_t led = g_pad_lightbar_rgb; const int rumble = pad_rumble_enabled();
     for (int i = 0; i < s_nopen; i++) {
         OpenPad* o = &s_open[i];
         read_pad(o->gp, &snap[i]);
         snap[i].kind = o->kind;
         /* PS3 motors hold their setting until the next SetActDirect; SDL rumble runs for a duration -> refresh it */
-        const uint16_t r = s_rumble ? (uint16_t)s_rumble_req[i] : 0;
+        const uint16_t r = rumble ? (uint16_t)s_rumble_req[i] : 0;
         if (r != o->rumble_sent || (r && now >= o->rumble_at)) {
             p_SDL_RumbleGamepad(o->gp, (Uint16)((r & 0xFF) * 257), (Uint16)((r >> 8) * 257), r ? 600 : 0);
             o->rumble_sent = r; o->rumble_at = now + 400;

@@ -547,6 +547,14 @@ const CONTROLS: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "PAD_RUMBLE",
+        label: "Vibration",
+        hint: "Off stops the controller from vibrating.",
+        vals: &["1", "0"],
+        names: &["On", "Off"],
+        fallback: 0,
+    },
+    Row {
         key: "PAD_MOUSE_NATIVE",
         label: "Mouse Look",
         hint: "Native sends mouse movement directly to the camera. Stick uses the previous controls.",
@@ -845,6 +853,7 @@ const INI_ORDER: &[&str] = &[
     "PAD_ICONS",
     "PAD_CROSS",
     "PAD_SWAP_TRIGGERS",
+    "PAD_RUMBLE",
     "PAD_MOUSE_NATIVE",
     "PAD_MOUSE_SPEED",
     "PAD_MOUSE_AIM_SPEED",

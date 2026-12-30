@@ -56,8 +56,8 @@ static void art_start(void)
     if (InterlockedCompareExchange(&s_art_state, 1, 0) != 0) return;
     HANDLE t = CreateThread(NULL, 0, art_thread, NULL, 0, NULL); if (t) CloseHandle(t); else InterlockedExchange(&s_art_state, -1);
 }
-/* the texture, as soon as it is unpacked; 'at' = where its view goes */
-static void art_upload(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_HANDLE at)
+/* the texture, as soon as it is unpacked; at and at2 = the two places of its view */
+static void art_upload(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_HANDLE at, D3D12_CPU_DESCRIPTOR_HANDLE at2)
 {
     if (s_art_up && s_art_state == 3 && ++s_art_age > 600) { s_art_up->lpVtbl->Release(s_art_up); s_art_up = NULL; }   /* long done with */
     if (s_art_state != 2) return;
@@ -84,7 +84,7 @@ static void art_upload(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_C
     b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST; b.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     cl->lpVtbl->ResourceBarrier(cl, 1, &b);
     D3D12_SHADER_RESOURCE_VIEW_DESC sv = {0}; sv.Format = td.Format; sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; sv.Texture2D.MipLevels = ART_LEV;
-    dev->lpVtbl->CreateShaderResourceView(dev, s_art_tex, &sv, at);
+    dev->lpVtbl->CreateShaderResourceView(dev, s_art_tex, &sv, at); dev->lpVtbl->CreateShaderResourceView(dev, s_art_tex, &sv, at2);
     s_art_state = 3; fprintf(stderr, "[uiart] menu pictures ready (%ux%u)%c", s_art_w, s_art_h, 10);
 }
 static int art_ok(void) { return s_art_state == 3; }

@@ -341,6 +341,7 @@ extern "C" void ps3_load_prx_modules(void)
     ultrawide_cam::install();
     save_menu::start();
     infamous_ach_install();   /* trophies in RecompLauncher (achievements.cpp); before the trainer */
+    infamous_trophies_page_install();   /* the Trophies page of the settings menu (trophies_page.cpp) */
     infamous_trainer_install();   /* F10 trainer (trainer.cpp); TRAINER=0 = off */
     ps3_hle_register_ctx(0x8A85674Du, "_cellSpursLFQueuePushBody",
                          infamous_cellSpursLFQueuePushBody);

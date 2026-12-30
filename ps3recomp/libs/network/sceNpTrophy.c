@@ -56,6 +56,7 @@ typedef struct {
     u8                       unlocked[SCE_NP_TROPHY_MAX_NUM_TROPHIES];
     u64                      unlock_time[SCE_NP_TROPHY_MAX_NUM_TROPHIES];
     u8                       reported[SCE_NP_TROPHY_MAX_NUM_TROPHIES];   /* live unlock passed to g_trophy_report_fn */
+    u8                       refused[SCE_NP_TROPHY_MAX_NUM_TROPHIES];    /* said once in the log: games ask again and again */
     u32                      total_trophies;
 } TrophyContext;
 
@@ -183,6 +184,18 @@ void sceNpTrophySetStoragePath(const char* path)
         strncpy(s_storage_path, path, sizeof(s_storage_path) - 1);
         s_storage_path[sizeof(s_storage_path) - 1] = '\0';
     }
+}
+
+/* For menus, any thread: 1 = unlocked (and when), 0 = not yet, -1 = the game has not opened its trophies. */
+int ps3_trophy_state(int trophy_id, unsigned long long* unlock_time)
+{
+    if (trophy_id < 0 || trophy_id >= SCE_NP_TROPHY_MAX_NUM_TROPHIES) return -1;
+    for (int i = 1; i <= SCE_NP_TROPHY_MAX_CONTEXTS; i++)
+        if (s_contexts[i].in_use && s_contexts[i].registered) {
+            if (unlock_time) *unlock_time = s_contexts[i].unlock_time[trophy_id];
+            return s_contexts[i].unlocked[trophy_id] != 0;
+        }
+    return -1;
 }
 
 s32 sceNpTrophyInit(void* poolPtr, u32 poolSize, u32 containerId, u64 options)
@@ -495,7 +508,8 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
         return SCE_NP_TROPHY_ERROR_INVALID_ARGUMENT;
 
     if (g_trophy_allow_fn && !s_contexts[context].unlocked[trophyId] && !g_trophy_allow_fn(trophyId)) {
-        printf("[sceNpTrophy] trophy %d not given (cheats)\n", trophyId);
+        if (!s_contexts[context].refused[trophyId]) printf("[sceNpTrophy] trophy %d not given (cheats)\n", trophyId);
+        s_contexts[context].refused[trophyId] = 1;
         if (platinumId) vm_write32((u32)(uintptr_t)platinumId, (u32)SCE_NP_TROPHY_INVALID_TROPHY_ID);
         return CELL_OK;
     }

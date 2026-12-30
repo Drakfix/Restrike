@@ -191,6 +191,9 @@ static int fd_alloc_dir(DIR* d)
     return -1;
 }
 
+/* Optional, set by the title: told about every file the game opened to read, with its path here (infamous-recomp/achievements.cpp). */
+extern "C" void (*volatile g_fs_opened_fn)(const char* guest_path, const char* host_path) = nullptr;
+
 /* ---- handlers ---- */
 static void cellFsOpen(ppu_context* ctx)
 {
@@ -255,6 +258,7 @@ static void cellFsOpen(ppu_context* ctx)
     int fd = fd_alloc_file(f);
     if (fd < 0) { fclose(f); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EIO; return; }
     if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
+    if (acc == CELL_FS_O_RDONLY && g_fs_opened_fn) g_fs_opened_fn(gpath, hpath);
     g_fd_usm[fd] = (strstr(gpath, ".usm") != nullptr) ? 1 : 0;
     g_fd_cut[fd] = (uint8_t)fs_is_story_cutscene(gpath);
     if (g_fd_cut[fd]) g_fs_cutscene_open++;

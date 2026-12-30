@@ -22,11 +22,15 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
+#include <time.h>
 
 #include "rsx_ui_trainer.h"
 #include "rsx_ui_saves.h"
+#include "rsx_ui_trophies.h"
 /* rsx_ui_trainer.h: the title's trainer page (F10); NULL = no trainer. */
 const uiov_trainer_api* volatile g_uiov_trainer = 0;
+/* rsx_ui_trophies.h: the title's trophies for the menu's Trophies page; NULL = none. */
+const uiov_trophies_api* volatile g_uiov_trophies = 0;
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -423,6 +427,7 @@ static float icon_draw(unsigned code, float x, float y, float size, float alpha)
 }
 
 #include "rsx_ui_art.h"
+#include "rsx_ui_icons.h"
 
 /* word-wrap into at most 12 lines: (start, len) pairs */
 static int wrap(const char* msg, float size, float maxw, int st[12], int ln[12])
@@ -525,7 +530,7 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
     HRESULT hr;
     /* root signature: 4 VS constants (scale/offset), one SRV table, static linear-clamp sampler */
     D3D12_DESCRIPTOR_RANGE rg = {0};
-    rg.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; rg.NumDescriptors = 2;   /* the game's font, our pictures */
+    rg.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; rg.NumDescriptors = 3;   /* the game's font, our pictures, the trophies' icons */
     rg.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER rp[2]; memset(rp, 0, sizeof rp);
     rp[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; rp[0].Constants.Num32BitValues = 4;
@@ -554,9 +559,11 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
         "struct O { float4 p:SV_POSITION; float2 t:TEXCOORD; float4 c:COLOR; };\n"
         "O main(I i) { O o; o.p = float4(i.p.x * so.x - 1.0, 1.0 - i.p.y * so.y, 0, 1); o.t = i.t; o.c = i.c; return o; }\n";
     static const char ps[] =
-        "Texture2D tx : register(t0); Texture2D ar : register(t1); SamplerState sm : register(s0);\n"
+        "Texture2D tx : register(t0); Texture2D ar : register(t1); Texture2D ic : register(t2); SamplerState sm : register(s0);\n"
         "struct O { float4 p:SV_POSITION; float2 t:TEXCOORD; float4 c:COLOR; };\n"
-        "float4 main(O i) : SV_TARGET { float4 a = tx.Sample(sm, i.t), b = ar.Sample(sm, i.t - float2(2, 0)); return (i.t.x >= 1.5 ? b : a) * i.c; }\n";
+        "float4 main(O i) : SV_TARGET { float4 a = tx.Sample(sm, i.t), b = ar.Sample(sm, i.t - float2(2, 0)), d = ic.Sample(sm, i.t - float2(i.t.x >= 7.5 ? 8 : 4, 0));\n"
+        " if (i.t.x >= 7.5) d.rgb = dot(d.rgb, float3(0.299, 0.587, 0.114)).xxx;\n"
+        " return (i.t.x >= 3.5 ? d : i.t.x >= 1.5 ? b : a) * i.c; }\n";
     ID3DBlob *vb = NULL, *pb = NULL;
     hr = D3DCompile(vs, sizeof vs - 1, "uiov_vs", NULL, NULL, "main", "vs_5_0", 0, 0, &vb, &err);
     if (SUCCEEDED(hr)) hr = D3DCompile(ps, sizeof ps - 1, "uiov_ps", NULL, NULL, "main", "ps_5_0", 0, 0, &pb, &err);
@@ -583,7 +590,7 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
     if (FAILED(hr)) { fprintf(stderr, "[uiov] PSO failed 0x%08lX\n", hr); return 0; }
 
     D3D12_DESCRIPTOR_HEAP_DESC hd = {0};
-    hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 4; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 12; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(dev->lpVtbl->CreateDescriptorHeap(dev, &hd, &IID_ID3D12DescriptorHeap, (void**)&s_heap))) { fprintf(stderr, "[uiov] heap failed\n"); return 0; }
 
     D3D12_HEAP_PROPERTIES hpd = {0}, hpu = {0}; hpd.Type = D3D12_HEAP_TYPE_DEFAULT; hpu.Type = D3D12_HEAP_TYPE_UPLOAD;
@@ -607,9 +614,10 @@ static int gfx_init(ID3D12Device* dev, DXGI_FORMAT rtfmt)
     sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; sv.Texture2D.MipLevels = 1;
     D3D12_CPU_DESCRIPTOR_HANDLE ch; RSX_D3D12_CPU_HEAP_START(s_heap)(s_heap, &ch);
-    /* two pairs: font + nothing until the pictures are there, then font + pictures (a view in use must not change) */
+    /* four sets of three (font, pictures, icons): with nothing else, with the pictures, with the icons, with both. What is not there
+     * yet is empty, and a new view only goes into sets that were not used before: a view in use must not change */
     s_dev = dev; s_srv_inc = dev->lpVtbl->GetDescriptorHandleIncrementSize(dev, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    for (int i = 0; i < 4; i++) { D3D12_CPU_DESCRIPTOR_HANDLE h = ch; h.ptr += (SIZE_T)i * s_srv_inc; dev->lpVtbl->CreateShaderResourceView(dev, i & 1 ? NULL : s_tex, &sv, h); }
+    for (int i = 0; i < 12; i++) { D3D12_CPU_DESCRIPTOR_HANDLE h = ch; h.ptr += (SIZE_T)i * s_srv_inc; dev->lpVtbl->CreateShaderResourceView(dev, i % 3 ? NULL : s_tex, &sv, h); }
 
     bdsc.Width = (UINT64)UIOV_MAX_VERTS * sizeof(UVert);
     for (int i = 0; i < UIOV_FRAMES; i++) {
@@ -676,6 +684,7 @@ volatile int g_uiov_request = 0;
 typedef struct { const char* key; const char* label; int restart; int n; const char* val[MI_MAXV]; const char* name[MI_MAXV]; int cur, saved; } MItem;
 /* local: controller stick rows, read by cellPad.c (-1 = not set here) */
 extern volatile int g_ui_pad_port_dz, g_ui_pad_dz_l, g_ui_pad_dz_r, g_ui_pad_cam_accel;
+void ps3_pad_set_rumble(int on);   /* cellPad.c */
 /* older autosaves kept (cellSaveData.c, -1 = not set here) */
 extern volatile int g_ui_autosaves;
 /* the keys F2 to F9 for testing (-1 = not set here, then TEST_KEYS, off when that is missing too) */
@@ -744,6 +753,7 @@ static MItem s_mi[] = {
     { "PAD_DZ_LEFT",     "Move Stick Dead Zone",   0, 21, PCT21("0% (none)", " (original)") },
     { "PAD_CAM_ACCEL",   "Camera Acceleration",    0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                            { "Off", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100% (original)" } },
+    { "PAD_RUMBLE",      "Vibration",          0, 2, { "1", "0" }, { "On", "Off" } },
     { "SHADOWS",         "Shadows",            0, 2, { "1", "0" }, { "On", "Off" } },
     { "SHADOW_RES",      "Shadow Quality",     0, 3, { "1024", "2048", "4096" }, { "Original", "High", "Very High" } },
     { "SHADOW_DIST",     "Shadow Distance",    0, 4, { "1", "1.5", "2", "3" }, { "Original", "1.5x", "2x", "3x" } },
@@ -788,7 +798,8 @@ static MItem s_mi[] = {
 #define MOD_0 (MI_N - MOD_N)      /* first row of the Mods tab */
 int rsx_pm_count(void); const char* rsx_pm_name(int i); const char* rsx_pm_envkey(int i); void rsx_pm_set(int i, int on);
 int rsx_pm_info(int i, int* total, int* found, int* other); const char* rsx_pm_above(int i, int* n);
-enum { MR_QUIT = MI_N, MR_N = MI_N + 1 };
+#define TP_MAX 128                /* the Trophies page: rows of trophies come after the settings' and Quit */
+enum { MR_QUIT = MI_N, MR_TROPHY = MI_N + 1, MR_N = MR_TROPHY + TP_MAX };
 static int s_menu_inited, s_menu_sel, s_menu_confirm, s_menu_csel, s_restart_note;
 static ULONGLONG s_menu_t_open;
 static unsigned s_menu_prev;
@@ -797,9 +808,9 @@ static int s_hint_on, s_menu_quitonly, s_menu_top, s_menu_follow; static ULONGLO
 static int s_wm_on; static ULONGLONG s_wm_last;   /* v238 pause watermark */
 static float s_cbtn[2][4];   /* v195: confirm buttons (mouse) */
 /* The pages and what is on them, in order; a name starting with # is a heading. The order in s_mi[] is that of settings.ini. */
-static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Game", "Mods" };
-#define TAB_N 5
-enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS };
+static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Game", "Mods", "Trophies" };
+#define TAB_N 6
+enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS, TAB_TROPHIES };
 static const char* const s_page[TAB_N][24] = {
     { "#Picture", "FULLSCREEN", "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "AA_MODE", "DLSS_UP", "FSR_UP",
       "#Speed", "UI_FPS_CAP", "PRESENT_VSYNC", "LOW_LATENCY", "BACK_BUFFERS", "MEM_FULL",
@@ -807,11 +818,12 @@ static const char* const s_page[TAB_N][24] = {
     { "#Light and shadow", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW",
       "#City", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "LOD_SHADOW_ORIG", "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "HIDE_LAST",
       "#Textures", "TEX_ANISO", "TEX_MIPS", "DIST_BLUR" },
-    { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
+    { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
       "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
     { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "ROLL_SMOOTH", "CHEATS",
       "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
     { "#Picture mods" },
+    { NULL },   /* trophies: menu_list */
 };
 static int s_menu_tab;
 static float s_tab_r[TAB_N][4];
@@ -851,6 +863,28 @@ static int mi_restart(int i)   /* resolution and upscaler wait for the next star
 {
     return s_mi[i].restart || ((!strcmp(s_mi[i].key, "RES_SCALE") || !strcmp(s_mi[i].key, "DLSS_UP") || !strcmp(s_mi[i].key, "FSR_UP") || !strcmp(s_mi[i].key, "BACK_BUFFERS")) && rsx_gfxset_fixed());
 }
+/* ---- the Trophies page: what is unlocked (newest first), then what is still to get. Nothing to change here ---- */
+static int s_tp_got, s_tp_n; static char s_tp_head[2][40];
+static int tp_get(int row, uiov_trophy* t)   /* row: MR_TROPHY + place in the title's list */
+{
+    const uiov_trophies_api* const a = g_uiov_trophies; memset(t, 0, sizeof *t);
+    return a && row >= MR_TROPHY && row < MR_N && a->get(row - MR_TROPHY, t) && t->name && t->detail;
+}
+static void tp_date(const uiov_trophy* t, char* o, size_t cap, int clock)
+{
+    static const char* const mon[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    const time_t w = (time_t)t->when; const struct tm* const d = t->when ? localtime(&w) : NULL;
+    if (!d) snprintf(o, cap, "Unlocked");
+    else if (clock) snprintf(o, cap, "%d %s %d, %02d:%02d", d->tm_mday, mon[d->tm_mon], d->tm_year + 1900, d->tm_hour, d->tm_min);
+    else snprintf(o, cap, "%d %s %d", d->tm_mday, mon[d->tm_mon], d->tm_year + 1900);
+}
+static const char* tp_grade(char g) { return g == 'G' ? "Gold" : g == 'S' ? "Silver" : "Bronze"; }
+static const char* tp_help(int row)
+{
+    static char o[420]; uiov_trophy t;
+    if (!tp_get(row, &t)) return "This game has no trophies here.";
+    snprintf(o, sizeof o, "%s", t.hidden && !t.unlocked ? "A secret trophy. What it is for shows once you have it." : t.detail); return o;
+}
 /* a few lines under the list, for the selected row */
 static const char* mi_help(int i)
 {
@@ -864,6 +898,7 @@ static const char* mi_help(int i)
         { "PAD_DZ_RIGHT",    "How far the camera stick has to move before it does something." },
         { "PAD_DZ_LEFT",     "How far the move stick has to move before it does something." },
         { "PAD_PORT_DZ",     "A second dead zone on top, for sticks that drift." },
+        { "PAD_RUMBLE",      "Off stops the controller from vibrating at once." },
         { "PAD_CAM_ACCEL",   "How much the camera speeds up while you hold the stick to one side." },
         { "PAD_MOUSE_SPEED", "Mouse sensitivity while you look around." },
         { "PAD_RUN_DEFAULT", "What Cole does while you hold a direction key without Shift." },
@@ -910,6 +945,7 @@ static const char* mi_help(int i)
     };
     if (s_menu_tab == TAB_MODS && (i < MOD_0 || i >= MI_N))
         return *s_mi[MOD_0].key ? "" : "No picture mods found. Put a mod's folder into the mods folder of your game and start it again.";
+    if (s_menu_tab == TAB_TROPHIES) return tp_help(i);
     if (i == MR_QUIT) return "Closes the game. Asks first.";
     if (i < 0 || i >= MI_N) return "";
     if (i >= MOD_0) {
@@ -942,8 +978,24 @@ static const char* mi_shown(int i)
 static int mi_slider(int i) { return i >= 0 && i < MI_N && s_mi[i].n >= 11 && strcmp(s_mi[i].key, "UI_FPS_CAP") && strcmp(s_mi[i].key, "PS3_LANG"); }
 /* the current page: rows, and headings (r = -1) */
 typedef struct { int r; const char* head; } MRow;
-#define MR_MAX (MI_N + 8)
+#define MR_MAX (MI_N + 8 + TP_MAX)
 static int mi_find(const char* k) { for (int i = 0; i < MOD_0; i++) if (!strcmp(s_mi[i].key, k)) return i; return -1; }
+static int tp_list(MRow* o)
+{
+    const uiov_trophies_api* const a = g_uiov_trophies; int all = a ? a->count() : 0; if (all > TP_MAX) all = TP_MAX;
+    int got[TP_MAX], ng = 0, n = 0; unsigned long long at[TP_MAX]; char open[TP_MAX]; uiov_trophy t; s_tp_n = 0;
+    for (int i = 0; i < all; i++) {
+        open[i] = 0; if (!tp_get(MR_TROPHY + i, &t)) continue;
+        s_tp_n++; if (!t.unlocked) { open[i] = 1; continue; }
+        int k = ng++; while (k > 0 && at[k - 1] < t.when) { at[k] = at[k - 1]; got[k] = got[k - 1]; k--; }
+        at[k] = t.when; got[k] = i;
+    }
+    s_tp_got = ng;
+    snprintf(s_tp_head[0], sizeof s_tp_head[0], "Unlocked (%d of %d)", ng, s_tp_n); snprintf(s_tp_head[1], sizeof s_tp_head[1], "Still to get (%d)", s_tp_n - ng);
+    if (ng) { o[n].r = -1; o[n++].head = s_tp_head[0]; for (int i = 0; i < ng; i++) { o[n].r = MR_TROPHY + got[i]; o[n++].head = NULL; } }
+    if (ng < s_tp_n) { o[n].r = -1; o[n++].head = s_tp_head[1]; for (int i = 0; i < all; i++) if (open[i]) { o[n].r = MR_TROPHY + i; o[n++].head = NULL; } }
+    return n;
+}
 static int menu_list(MRow* o)
 {
     int n = 0; char seen[MI_N]; memset(seen, 0, sizeof seen);
@@ -955,6 +1007,7 @@ static int menu_list(MRow* o)
         } else { const int i = mi_find(pg[k]); if (i >= 0) { seen[i] = 1; o[n].r = i; o[n++].head = NULL; } }
     }
     if (s_menu_tab == TAB_MODS) for (int i = MOD_0; i < MI_N; i++) if (*s_mi[i].key) { o[n].r = i; o[n++].head = NULL; }
+    if (s_menu_tab == TAB_TROPHIES) n = tp_list(o);
     return n;
 }
 static int menu_rows(int* out) { MRow l[MR_MAX]; const int m = menu_list(l); int n = 0; for (int i = 0; i < m; i++) if (l[i].r >= 0) out[n++] = l[i].r; return n; }
@@ -1001,6 +1054,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "PAD_DZ_RIGHT")) g_ui_pad_dz_r = atoi(v);
     else if (!strcmp(m->key, "PAD_DZ_LEFT")) g_ui_pad_dz_l = atoi(v);
     else if (!strcmp(m->key, "PAD_CAM_ACCEL")) g_ui_pad_cam_accel = atoi(v);
+    else if (!strcmp(m->key, "PAD_RUMBLE")) ps3_pad_set_rumble(atoi(v));
     else if (!strcmp(m->key, "ROLL_SMOOTH")) g_set_roll_smooth = atoi(v);
     else if (!strcmp(m->key, "LOD_CLASS_SCALE")) { g_set_lod_class = (float)atof(v); rsx_grow_settings(); }
     else if (!strcmp(m->key, "BLOCK_SLOTS")) { extern int blocks_set(int n); blocks_set(atoi(v)); rsx_grow_settings(); }   /* infamous-recomp/main_blocks.h */
@@ -1109,7 +1163,7 @@ static void menu_change(int i, int d, HWND hwnd)
 static void menu_ask_reset(HWND hwnd)
 {
     const ULONGLONG now = GetTickCount64(); int rows[MR_N];
-    if (!menu_rows(rows)) return;
+    if (s_menu_tab == TAB_TROPHIES || !menu_rows(rows)) return;
     if (s_reset_ask && now - s_reset_ask < 4000) { menu_reset_tab(hwnd); s_reset_ask = 0; } else s_reset_ask = now;
 }
 /* virtual-px mouse position; 0 if the cursor is not over the game window */
@@ -1210,6 +1264,12 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
     } else {
         if (dn & IN_TABL) menu_set_tab(s_menu_tab - 1);
         if (dn & IN_TABR) menu_set_tab(s_menu_tab + 1);
+        if (s_menu_tab == TAB_TROPHIES) {   /* a long list: holding up / down goes on */
+            static ULONGLONG tp_t; static unsigned tp_k; const unsigned ud = in & (IN_UP | IN_DOWN);
+            if (dn & (IN_UP | IN_DOWN)) { tp_k = dn & (IN_UP | IN_DOWN); tp_t = now + 350; }
+            else if (tp_k && (ud & tp_k)) { if (now >= tp_t) { dn |= ud & tp_k; tp_t = now + 70; } }
+            else tp_k = 0;
+        }
         { int rows[MR_N]; const int nr = menu_rows(rows); int at = 0;
           for (int k = 0; k < nr; k++) if (rows[k] == s_menu_sel) at = k;
           const int wh = InterlockedExchange(&s_uiov_wheel, 0) / WHEEL_DELTA;   /* the mouse wheel stops at the ends */
@@ -1265,7 +1325,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
                   if (k != m->cur) menu_change(r, k - m->cur, hwnd);
               }
               else if (lb && !lb_was) { if (r < MI_N) menu_change(r, +1, hwnd);
-                                   else { s_menu_confirm = 1; s_menu_csel = 1; } }
+                                   else if (r == MR_QUIT) { s_menu_confirm = 1; s_menu_csel = 1; } }
               if (rb && !rb_was && r < MI_N) menu_change(r, -1, hwnd);
           }
           s_last = pt;
@@ -1308,8 +1368,8 @@ static void build_menu(void)
         MRow l[MR_MAX]; char hd[MR_MAX]; const int n = menu_list(l); int sel = -1;
         for (int i = 0; i < n; i++) { hd[i] = l[i].r < 0; if (l[i].r >= 0 && l[i].r == s_menu_sel) sel = i; }
         s_dx = panel_in(s_menu_t_open);
-        static const int head[TAB_N] = { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS };
-        panel_back(head[s_menu_tab]);
+        static const int head[TAB_N] = { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS };
+        panel_back(head[s_menu_tab]); if (s_menu_tab == TAB_TROPHIES) ico_start();
         panel_tabs(s_tab_name, TAB_N, s_menu_tab, s_tab_r);
         const PList p = panel_list(hd, n, sel, s_menu_follow, &s_menu_top); s_menu_follow = 0;
         panel_more(&p, n);
@@ -1324,6 +1384,21 @@ static void build_menu(void)
             s_row_y0[r] = y; s_row_y1[r] = y + p.rh - 0.01f;
             if (on) panel_sel(y, p.rh, dis);
             if (r == MR_QUIT) { art_text(f, "Quit Game", PN_X0, ym, sz, c); y += p.rh; continue; }
+            if (r >= MR_TROPHY) {   /* the icon beside a mark in the grade's colour, the name, then the day or the grade */
+                static const float gold[4] = { 0.949f, 0.753f, 0.290f, 1 }, silver[4] = { 0.780f, 0.800f, 0.827f, 1 }, bronze[4] = { 0.760f, 0.471f, 0.278f, 1 };
+                uiov_trophy t; if (!tp_get(r, &t)) { y += p.rh; continue; }
+                float g[4]; memcpy(g, t.grade == 'G' ? gold : t.grade == 'S' ? silver : bronze, sizeof g); if (!t.unlocked) g[3] = on ? 0.75f : 0.45f;
+                const float is = p.rh - 3.0f; const float* const gc = on && !t.unlocked ? C_INK : g;   /* a secret one's icon would tell too much */
+                if ((t.hidden && !t.unlocked) || !ico_draw(r - MR_TROPHY, PN_X0 + 6.0f, ym - is * 0.5f, is, !t.unlocked, t.unlocked ? 1.0f : on ? 0.9f : 0.55f))
+                    rect(PN_X0 + 1.0f + is * 0.5f, ym - 5.0f, PN_X0 + 11.0f + is * 0.5f, ym + 5.0f, gc, gc, 0);
+                else rect(PN_X0, ym - is * 0.5f, PN_X0 + 3.0f, ym + is * 0.5f, gc, gc, 0);
+                const float nx = PN_X0 + is + 14.0f;
+                char v[48]; if (t.unlocked) tp_date(&t, v, sizeof v, 0); else snprintf(v, sizeof v, "%s", tp_grade(t.grade));
+                const float w = art_width(f, v, sz * 0.88f);
+                art_text(f, v, PN_X1 - w, ym, sz * 0.88f, on ? C_INK : t.unlocked ? C_BLUE : C_MUTE);
+                art_clip(f, !t.unlocked && t.hidden ? "Secret trophy" : t.name, nx, ym, PN_X1 - w - 10.0f - nx, sz, on ? C_INK : t.unlocked ? C_BONE : C_MUTE);
+                y += p.rh; continue;
+            }
             const MItem* m = &s_mi[r]; const char* own = s_mi_own[r] ? getenv(m->key) : NULL, *v = own && *own ? own : mi_shown(r);
             /* the value first: the label gets what is left */
             float vx = PN_X1;
@@ -1355,10 +1430,20 @@ static void build_menu(void)
             const int asked = s_reset_ask && GetTickCount64() - s_reset_ask < 4000;
             const char* t = asked ? "Press it again to put everything on this page back to the way it was at first." :
                             s_restart_note && sel >= 0 && s_menu_sel < MI_N && mi_restart(s_menu_sel) ? "Saved. Changes the next time you start the game." : mi_help(s_menu_sel);
-            art_wrap(ART_TEXT, t, PN_X0, PN_BOT + 14.0f, 404.0f, 13.2f, 17.5f, asked ? C_AMB : C_VAL);
+            float hx = PN_X0; uiov_trophy tt; const int tr = s_menu_tab == TAB_TROPHIES && tp_get(s_menu_sel, &tt);   /* a trophy: its icon beside the text */
+            if (tr && (tt.unlocked || !tt.hidden) && ico_draw(s_menu_sel - MR_TROPHY, PN_X0, PN_BOT + 4.0f, 54.0f, !tt.unlocked, tt.unlocked ? 1.0f : 0.8f)) hx += 66.0f;
+            art_wrap(ART_TEXT, t, hx, PN_BOT + 14.0f, 404.0f - (hx - PN_X0), 13.2f, 17.5f, asked ? C_AMB : C_VAL);
             if (s_menu_tab == TAB_DISPLAY || s_menu_tab == TAB_GRAPHICS) { char ml[128]; rsx_mem_line(ml, sizeof ml); art_text(ART_TEXT, ml, PN_X0, 672.0f, 10.5f, C_MUTE); }
+            if (s_menu_tab == TAB_MODS && g_uiov_trophies) {   /* always there: what mods mean for the trophies */
+                const char* const off = g_uiov_trophies->blocked ? g_uiov_trophies->blocked() : NULL;
+                art_text(ART_TEXT, off ? off : "Other mods or modified game files turn trophies off. Picture mods don't.", PN_X0, 673.0f, 11.5f, off ? C_AMB : C_BLUE); }
+            if (s_menu_tab == TAB_TROPHIES && s_tp_n) {
+                const char* const off = g_uiov_trophies->blocked ? g_uiov_trophies->blocked() : NULL; char tl[96];
+                if (off) snprintf(tl, sizeof tl, "%s", off); else snprintf(tl, sizeof tl, "%d of %d trophies, %d%%", s_tp_got, s_tp_n, s_tp_got * 100 / s_tp_n);
+                art_text(ART_TEXT, tl, PN_X0, 673.0f, 11.5f, off ? C_AMB : C_BLUE);
+                if (tr && !off) { char td[48], tg[64]; tp_date(&tt, td, sizeof td, 1); snprintf(tg, sizeof tg, "%s, %s", tp_grade(tt.grade), !tt.unlocked ? "locked" : tt.when ? td : "unlocked"); art_textr(ART_TEXT, tg, PN_X1, 673.0f, 11.5f, C_MUTE); } }
         }
-        panel_foot(0, "Reset");
+        panel_foot(0, s_menu_tab == TAB_TROPHIES ? NULL : "Reset");
         s_dx = 0.0f;
     }
     if (s_menu_confirm) {
@@ -2330,7 +2415,10 @@ static void uiov_draw_list(ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_H
         cl->lpVtbl->ResourceBarrier(cl, 1, &b);
         s_tex_uploaded = 1;
     }
-    { D3D12_CPU_DESCRIPTOR_HANDLE h; RSX_D3D12_CPU_HEAP_START(s_heap)(s_heap, &h); h.ptr += (SIZE_T)3 * s_srv_inc; art_upload(s_dev, cl, h); }
+    {   /* sets 1 and 3 have the pictures, 2 and 3 the icons */
+        D3D12_CPU_DESCRIPTOR_HANDLE h, a1, a3, i2, i3; RSX_D3D12_CPU_HEAP_START(s_heap)(s_heap, &h); a1 = a3 = i2 = i3 = h;
+        a1.ptr += (SIZE_T)4 * s_srv_inc; a3.ptr += (SIZE_T)10 * s_srv_inc; i2.ptr += (SIZE_T)8 * s_srv_inc; i3.ptr += (SIZE_T)11 * s_srv_inc;
+        art_upload(s_dev, cl, a1, a3); ico_upload(s_dev, cl, i2, i3); }
     D3D12_VIEWPORT vp = { 0, 0, (float)bbw, (float)bbh, 0, 1 };
     D3D12_RECT sc = { 0, 0, (LONG)bbw, (LONG)bbh };
     cl->lpVtbl->OMSetRenderTargets(cl, 1, &rtv, FALSE, NULL);
@@ -2338,7 +2426,7 @@ static void uiov_draw_list(ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_H
     cl->lpVtbl->RSSetScissorRects(cl, 1, &sc);
     cl->lpVtbl->SetGraphicsRootSignature(cl, s_rs);
     cl->lpVtbl->SetDescriptorHeaps(cl, 1, &s_heap);
-    D3D12_GPU_DESCRIPTOR_HANDLE gh; RSX_D3D12_GPU_HEAP_START(s_heap)(s_heap, &gh); if (art_ok()) gh.ptr += (UINT64)2 * s_srv_inc;
+    D3D12_GPU_DESCRIPTOR_HANDLE gh; RSX_D3D12_GPU_HEAP_START(s_heap)(s_heap, &gh); gh.ptr += (UINT64)(3 * ((art_ok() ? 1 : 0) + (ico_ok() ? 2 : 0))) * s_srv_inc;
     cl->lpVtbl->SetGraphicsRootDescriptorTable(cl, 1, gh);
     float so[4] = { 2.0f / s_vw, 2.0f / UIOV_VW_H, 0, 0 };
     cl->lpVtbl->SetGraphicsRoot32BitConstants(cl, 0, 4, so, 0);

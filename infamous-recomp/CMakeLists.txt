@@ -577,6 +577,7 @@ set(PORT_GAME_SOURCES
     anim_par.cpp  # animation command lists on helper threads
     trainer.cpp      # F10 in-game trainer (trainer.h)
     achievements.cpp # trophies in RecompLauncher (achievements.h)
+    trophies_page.cpp # the Trophies page of the settings menu
 )
 
 add_executable(${PROJECT_NAME}

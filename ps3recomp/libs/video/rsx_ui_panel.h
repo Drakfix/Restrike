@@ -32,12 +32,16 @@ static void panel_back(int head)
 /* the pages' names on one line, the chosen one on paint; their places go to r */
 static void panel_tabs(const char* const* name, int n, int cur, float (*r)[4])
 {
-    const float sz = 14.0f, y = 168.0f, l = 24.0f, w1 = 432.0f; float w[8], tot = 0;
-    for (int i = 0; i < n; i++) { w[i] = art_upperw(ART_BOLD, name[i], sz) + 22.0f; tot += w[i]; }
+    const float y = 168.0f, l = 24.0f, w1 = 432.0f; float w[8], tot, sz = 14.0f, pad = 22.0f;
+    for (;;) {   /* many pages: a little smaller, until they fit on the line */
+        tot = 0; for (int i = 0; i < n; i++) { w[i] = art_upperw(ART_BOLD, name[i], sz) + pad; tot += w[i]; }
+        if (tot <= w1 || sz <= 11.0f) break;
+        sz -= 0.5f; pad -= 2.0f;
+    }
     const float gap = n > 1 ? (w1 - tot) / (float)(n - 1) : 0; float x = l;
     for (int i = 0; i < n; i++) {
         if (i == cur) art_stroke(ART_TAB, x - 3.0f, y - 16.0f, x + w[i] + 7.0f, y + 16.0f, 1);
-        art_upper(ART_BOLD, name[i], x + 11.0f, y, sz, i == cur ? C_INK : C_VAL);
+        art_upper(ART_BOLD, name[i], x + pad * 0.5f, y, sz, i == cur ? C_INK : C_VAL);
         if (r) { r[i][0] = x - gap * 0.5f; r[i][1] = y - 18.0f; r[i][2] = x + w[i] + gap * 0.5f; r[i][3] = y + 18.0f; }
         x += w[i] + gap;
     }
@@ -81,7 +85,7 @@ static float foot_item(float x, const char* const* key, int nk, int b1, int b2, 
     if (id) { s_foot_r[id][0] = x0 - 5.0f; s_foot_r[id][1] = y - 13.0f; s_foot_r[id][2] = x + 5.0f; s_foot_r[id][3] = y + 13.0f; }
     return x + 11.0f;
 }
-/* the keys of what the player used last: keyboard, or the buttons of their controller */
+/* the keys of what the player used last: keyboard, or the buttons of their controller. reset NULL = a page to read only */
 static void panel_foot(int cheats, const char* reset)
 {
     static const char *const ud[] = { "\xE2\x86\x91", "\xE2\x86\x93" }, *const lr[] = { "\xE2\x86\x90", "\xE2\x86\x92" }, *const qe[] = { "Q", "E" };
@@ -89,9 +93,9 @@ static void panel_foot(int cheats, const char* reset)
     static const char *const k_r[] = { "R" }, *const k_en[] = { "Enter" }, *const k_12[] = { "F12" }, *const k_10[] = { "F10" };
     memset(s_foot_r, 0, sizeof s_foot_r);
     const int ar = art_ok();
-    float x = foot_item(PN_X0, ar ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0); x = foot_item(x, ar ? lr : lr1, 2, BT_LEFTRIGHT, -1, "Change", 0);
+    float x = foot_item(PN_X0, ar ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0); if (reset) x = foot_item(x, ar ? lr : lr1, 2, BT_LEFTRIGHT, -1, "Change", 0);
     x = cheats ? foot_item(x, k_en, 1, BT_BOTTOM, -1, "Use", 0) : foot_item(x, qe, 2, BT_L1, BT_R1, "Page", 0);
-    x = foot_item(x, k_r, 1, BT_TOP, -1, reset, PF_RESET);
+    if (reset) x = foot_item(x, k_r, 1, BT_TOP, -1, reset, PF_RESET);
     foot_item(x, cheats ? k_10 : k_12, 1, BT_RIGHT, -1, "Close", PF_CLOSE);
 }
 static int foot_hit(float x, float y) { for (int i = 1; i < PF_N; i++) if (s_foot_r[i][2] > s_foot_r[i][0] && x >= s_foot_r[i][0] && x <= s_foot_r[i][2] && y >= s_foot_r[i][1] && y <= s_foot_r[i][3]) return i; return 0; }

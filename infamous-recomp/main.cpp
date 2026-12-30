@@ -630,7 +630,7 @@ static void load_settings_ini(void)
         *eq = 0; char* v = eq + 1; v[strcspn(v, "\r\n")] = 0;
         if (!strcmp(line, "UPSCALER")) old_ups = *v != 0;
         if (!strcmp(line, "DLSS_UP") || !strcmp(line, "FSR_UP")) new_ups = true;
-        if (!strncmp(line, "MOD_", 4) || !strncmp(line, "PAD_DZ_", 7) || !strcmp(line, "PAD_PORT_DZ") || !strcmp(line, "PAD_CAM_ACCEL") || !strcmp(line, "PAD_ICONS") || !strcmp(line, "PAD_CROSS") || !strcmp(line, "PAD_SWAP_TRIGGERS")) { _putenv_s(line, v); n++; continue; }   /* local: the Mods tab, a row per picture mod; the Controls tab (the stick rows were saved but not read) */
+        if (!strncmp(line, "MOD_", 4) || !strncmp(line, "PAD_DZ_", 7) || !strcmp(line, "PAD_PORT_DZ") || !strcmp(line, "PAD_CAM_ACCEL") || !strcmp(line, "PAD_ICONS") || !strcmp(line, "PAD_CROSS") || !strcmp(line, "PAD_RUMBLE") || !strcmp(line, "PAD_SWAP_TRIGGERS")) { _putenv_s(line, v); n++; continue; }   /* local: the Mods tab, a row per picture mod; the Controls tab (the stick rows were saved but not read) */
         for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++)
             if (!strcmp(line, keys[i])) { _putenv_s(line, v); n++; break; }
     }
