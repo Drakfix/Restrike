@@ -25,6 +25,7 @@
 extern "C" { volatile float g_v237_lodf = 1.0f; }
 #include "infamous_clock_probe.h"
 #include "trainer.h"   /* F10 trainer */
+#include "achievements.h"   /* trophies in RecompLauncher */
 #include "ps3emu/ps3types.h"
 #include "ps3emu/error_codes.h"
 extern "C" uint8_t* vm_base;   /* C linkage: defined in main.cpp */
@@ -339,6 +340,7 @@ extern "C" void ps3_load_prx_modules(void)
     roll_smooth::install();
     ultrawide_cam::install();
     save_menu::start();
+    infamous_ach_install();   /* trophies in RecompLauncher (achievements.cpp); before the trainer */
     infamous_trainer_install();   /* F10 trainer (trainer.cpp); TRAINER=0 = off */
     ps3_hle_register_ctx(0x8A85674Du, "_cellSpursLFQueuePushBody",
                          infamous_cellSpursLFQueuePushBody);

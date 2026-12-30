@@ -412,3 +412,8 @@ Gave the project its first CI and its second platform, in **v0.9.0**.
   standalone library by the [PPSSPP](https://github.com/hrydgard/ppsspp) project
   (`ext/at3_standalone`). LGPL-2.1-or-later, kept as a separable component; see
   its `README.txt` and `COPYING.LGPLv2.1`.
+- **Recomp Achievements** (`third_party/rl_achievements`) — from
+  [elripalda/RecompAchievements](https://github.com/elripalda/RecompAchievements), an unmodified
+  copy under its own `LICENSE` (free for any game). It includes
+  [rcheevos](https://github.com/RetroAchievements/rcheevos) and
+  [cJSON](https://github.com/DaveGamble/cJSON), both MIT. Connected to inFamous by AletheiaXeno.

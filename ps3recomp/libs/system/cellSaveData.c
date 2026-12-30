@@ -985,6 +985,9 @@ static int savedata_native_confirm(const char* dirName, int is_save)
 #endif
 }
 
+/* Optional, set by the title: called after a save was written, or an existing one read. save_path: the folder used. */
+void (*volatile g_savedata_done_fn)(const char* save_path, int is_save) = 0;
+
 /* Core save/load implementation shared by List/Fixed/Auto variants.
  * When !is_save and override_read_path is non-NULL, files and PARAM.SFO are
  * read from override_read_path while the game still sees dirName (e.g. an
@@ -1148,6 +1151,8 @@ static s32 savedata_execute_ex(const char* dirName, const char* override_read_pa
             return CELL_SAVEDATA_ERROR_ACCESS_ERROR;
         }
     }
+
+    if (g_savedata_done_fn && (is_save || !is_new)) g_savedata_done_fn(save_path, is_save);
 
     printf("[cellSaveData] %s complete for '%s'\n",
            is_save ? "SAVE" : "LOAD", dirName);

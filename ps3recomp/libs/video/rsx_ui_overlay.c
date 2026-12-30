@@ -859,7 +859,7 @@ static const char* mi_help(int i)
         { "PS3_LANG",        "Speech, subtitles and menus. Changes the next time you start the game." },
         { "SKIP_INTRO",      "Goes straight to the title screen, from the next start on." },
         { "ROLL_SMOOTH",     "Smoothed: Cole no longer snaps upright at the end of a roll." },
-        { "CHEATS",          "Adds the cheats menu: F10, or View + X on a controller (Select + Square). Off also ends the cheats that are on." },
+        { "CHEATS",          "Adds the cheats menu: F10, or View + X on a controller (Select + Square). Off also ends the cheats that are on. Using a cheat turns trophies off until the next start." },
         { "START_HINT",      "Shows the keys or buttons for the menus for a few seconds when you start playing." },
         { "PAD_DZ_RIGHT",    "How far the camera stick has to move before it does something." },
         { "PAD_DZ_LEFT",     "How far the move stick has to move before it does something." },
