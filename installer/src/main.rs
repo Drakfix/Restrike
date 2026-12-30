@@ -281,11 +281,21 @@ impl Session {
     fn eboot(&self, g: &game::Game, py: Option<&Path>) -> Result<PathBuf> {
         let mut elf = g.eboot_elf();
         // RecompLauncher's players keep their copy as it is: the unlocked file goes to the data folder.
-        let own = managed::eboot_dir(&self.root, g.title_id()).filter(|_| !elf.is_file());
+        // The same if the one in their copy belongs to another version of the game.
+        let right = |p: &Path| {
+            self.o.force || hash::sha256_file(p).is_ok_and(|h| self.m.is_eboot_of(g.title_id(), &h))
+        };
+        let own = managed::eboot_dir(&self.root, g.title_id())
+            .filter(|_| !elf.is_file() || (!right(&elf) && g.eboot_bin().is_file()));
         if let Some(d) = &own {
             elf = d.join("EBOOT.elf");
             if let Some(e) = &self.o.eboot {
                 util::copy_file(e, &elf)?;
+            } else if elf.is_file() && !right(&elf) && g.eboot_bin().is_file() {
+                util::info(
+                    "The program file unlocked earlier is from another copy; it is made again.",
+                );
+                std::fs::remove_file(&elf)?;
             }
         }
         if elf.is_file() {
@@ -405,10 +415,19 @@ fn eboot_hash_check(s: &Session, elf: &Path, lock: Option<&lock::Lock>) -> Resul
         expected.push(e);
     }
     if !expected.is_empty() && !expected.contains(&sha) {
-        let msg = &format!(
-            "this EBOOT.elf is not one of the versions the port was made from ({}, each as first released, without an update)",
-            s.m.title_ids.join(", ")
-        );
+        let msg = &match s.m.title_of_eboot(&sha) {
+            Some(t) => format!(
+                "{} is the program file of another version of the game ({t}{})",
+                elf.display(),
+                game::version_name(t)
+                    .map(|n| format!(", {n}"))
+                    .unwrap_or_default()
+            ),
+            None => format!(
+                "this EBOOT.elf is not one of the versions the port was made from ({}, each as first released, without an update)",
+                s.m.title_ids.join(", ")
+            ),
+        };
         if !s.o.force {
             bail!("{msg}.\n    --force tries anyway; expect the patch step to fail.");
         }
@@ -1372,6 +1391,7 @@ fn real_main(o: Opts) -> Result<()> {
 }
 
 fn main() {
+    util::repair_path();
     let o = match parse_args() {
         Ok(o) => o,
         Err(e) => {

@@ -67,6 +67,7 @@ pub fn refresh_path() {
             let joined = [m, u].into_iter().flatten().collect::<Vec<_>>().join(";");
             std::env::set_var("PATH", joined);
         }
+        util::repair_path();
     }
 }
 
@@ -1015,6 +1016,18 @@ pub(crate) fn copy_disc(
         .retain(|e| !e.path.to_ascii_uppercase().starts_with("PS3_UPDATE/"));
     // An earlier install from a folder left a link to it here.
     crate::pipeline::unlink_if_linked(dest).map_err(estr)?;
+    // The unlocked program file of another version, from an earlier copy, does not belong to this one.
+    if marker.is_file() || dest.join(COPYING).is_file() {
+        let new = img
+            .find("PS3_GAME/PARAM.SFO")
+            .and_then(|e| game::parse_sfo(&img.read_file(&e).ok()?))
+            .and_then(|s| s.get("TITLE_ID").cloned());
+        let old = game::locate(dest).ok().map(|g| g.title_id().to_string());
+        let elf = util::join_slash(dest, "PS3_GAME/USRDIR/EBOOT.elf");
+        if old != new && elf.is_file() {
+            std::fs::remove_file(&elf).map_err(|e| e.to_string())?;
+        }
+    }
     // Says that this folder is a copy made here, also if it never gets finished.
     util::write_file(&dest.join(COPYING), stamp.as_bytes()).map_err(estr)?;
     let mut last = 0f32;

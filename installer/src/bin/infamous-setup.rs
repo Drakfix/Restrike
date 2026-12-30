@@ -916,6 +916,7 @@ impl eframe::App for App {
 }
 
 fn main() {
+    util::repair_path();
     if let Err(e) = eframe::run_native(
         "Restrike Setup",
         ui::options("Restrike Setup"),

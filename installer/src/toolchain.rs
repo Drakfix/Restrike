@@ -226,25 +226,80 @@ fn vs_installation() -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn vs_dev_env(vs: &Path) -> Result<Vec<(String, String)>> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    vs_dev_env_from(vs, &path.to_string_lossy())
+}
+
+/// Visual Studio's developer environment, with the folders of `path` after its own. Its script never sees `path`:
+/// a quote in there, or too many folders, makes it stop.
+#[cfg(windows)]
+fn vs_dev_env_from(vs: &Path, path: &str) -> Result<Vec<(String, String)>> {
     use std::os::windows::process::CommandExt;
     let bat = vs.join(r"Common7\Tools\VsDevCmd.bat");
     if !bat.is_file() {
         bail!("{} is missing", bat.display());
     }
-    let mut c = Command::new("cmd");
-    c.raw_arg(format!(
-        "/s /c \"\"{}\" -arch=x64 -host_arch=x64 >nul 2>&1 && set\"",
-        bat.display()
-    ));
-    let out = util::capture(&mut c).ctx(|| format!("could not run {}", bat.display()))?;
-    let env: Vec<(String, String)> = out
+    let system = util::system_dirs();
+    let mut c = Command::new(Path::new(&system[0]).join("cmd.exe"));
+    // What another developer prompt left behind would be mixed into this one.
+    for (k, _) in std::env::vars_os() {
+        let n = k.to_string_lossy().to_ascii_uppercase();
+        if ["VSCMD_", "__VSCMD", "VCTOOLS", "WINDOWSSDK", "__VCVARS"]
+            .iter()
+            .any(|p| n.starts_with(p))
+            || [
+                "INCLUDE",
+                "EXTERNAL_INCLUDE",
+                "LIB",
+                "LIBPATH",
+                "VSINSTALLDIR",
+                "VCINSTALLDIR",
+                "DEVENVDIR",
+                "UCRTVERSION",
+                "UNIVERSALCRTSDKDIR",
+            ]
+            .contains(&n.as_str())
+        {
+            c.env_remove(&k);
+        }
+    }
+    // /d: no AutoRun commands. A part of Visual Studio that isn't needed here can fail without harm, so what
+    // counts is whether the compiler's variables are there, not the exit code.
+    c.env("PATH", system.join(";"))
+        .raw_arg(format!(
+            "/d /s /c \"\"{}\" -arch=x64 -host_arch=x64 >nul & set\"",
+            bat.display()
+        ))
+        .creation_flags(0x0800_0000)
+        .stdin(Stdio::null());
+    let out = c
+        .output()
+        .ctx(|| format!("could not start {}", bat.display()))?;
+    let mut env: Vec<(String, String)> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| l.split_once('='))
         .filter(|(k, _)| !k.is_empty())
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-    if env_path(&env).is_none() {
-        bail!("VsDevCmd.bat produced no environment");
+    let has = |n: &str| env.iter().any(|(k, _)| k.eq_ignore_ascii_case(n));
+    if !has("PATH") || !has("VCToolsInstallDir") {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let mut why: Vec<&str> = err
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        why.drain(..why.len().saturating_sub(4));
+        bail!(
+            "Visual Studio is installed, but its {} did not work (exit code {}{}{}). Open \"Visual Studio Installer\", choose More > Repair, then try again",
+            bat.display(),
+            out.status.code().unwrap_or(-1),
+            if why.is_empty() { "" } else { ": " },
+            why.join(" / ")
+        );
+    }
+    if let Some((_, v)) = env.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("PATH")) {
+        *v = util::clean_path(&format!("{v};{path}"), &[]);
     }
     Ok(env)
 }
@@ -375,4 +430,29 @@ pub fn run_logged(cmd: &mut Command, log: &Path) -> Result<()> {
         bail!("{msg}");
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// Issues 28 and 29: Visual Studio was installed, but its script stopped at the PC's PATH.
+    #[test]
+    fn a_damaged_path_does_not_stop_visual_studio() {
+        let Some(vs) = vs_installation() else {
+            return;
+        };
+        let long: String = (0..220).map(|i| format!(r"C:\pad\directory{i};")).collect();
+        for path in [
+            r#""C:\Program Files (x86)\A\bin;C:\B"#,
+            r#"C:\B;C:\Program Files (x86)\A\bin""#,
+            r#"C:\B;"C:\A & B (x86)""#,
+            &long,
+        ] {
+            let env = vs_dev_env_from(&vs, path).unwrap();
+            let p = env_path(&env).unwrap();
+            assert!(!p.contains('"'));
+            assert!(util::find_in_path("cl", Some(&p)).is_some());
+        }
+    }
 }

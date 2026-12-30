@@ -509,6 +509,23 @@ impl Manifest {
         self.for_version(|v| v.eboot_sha256.iter().any(|h| h == sha256))
     }
 
+    /// Whether this is the decrypted executable of the version with this title id.
+    pub fn is_eboot_of(&self, title_id: &str, sha256: &str) -> bool {
+        let m = self.for_title_id(title_id);
+        m.eboot_sha256.is_empty() || m.eboot_sha256.iter().any(|h| h == sha256)
+    }
+
+    /// The title id of the version with this decrypted executable.
+    pub fn title_of_eboot(&self, sha256: &str) -> Option<&str> {
+        self.title_ids
+            .iter()
+            .find(|t| {
+                let m = self.for_title_id(t);
+                m.eboot_sha256.iter().any(|h| h == sha256)
+            })
+            .map(String::as_str)
+    }
+
     fn for_version(&self, which: impl Fn(&Version) -> bool) -> Manifest {
         let mut m = self.clone();
         if let Some(v) = self.versions.iter().find(|v| which(v)) {

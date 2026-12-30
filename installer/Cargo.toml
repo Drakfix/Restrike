@@ -1,6 +1,6 @@
 [package]
 name = "infamous-installer"
-version = "1.5.2"
+version = "1.5.3"
 edition = "2021"
 description = "Restrike: builds and launches the inFamous (BCES00220) PC port from the player's own game files"
 license = "MIT"

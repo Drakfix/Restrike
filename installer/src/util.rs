@@ -489,6 +489,52 @@ pub fn can_link(p: &Path) -> bool {
     }
 }
 
+/// A PATH without what breaks programs that read it: quotes (Visual Studio's scripts stop at them, and one stray quote
+/// hides every folder after it), empty entries and repeated ones. `needed` folders are added if they are not in it.
+pub fn clean_path(path: &str, needed: &[String]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let entries = path.split(';').map(|e| e.replace('"', ""));
+    for e in entries.chain(needed.iter().cloned()) {
+        let e = e.trim();
+        let same = |o: &String| {
+            o.trim_end_matches('\\')
+                .eq_ignore_ascii_case(e.trim_end_matches('\\'))
+        };
+        if !e.is_empty() && !out.iter().any(same) {
+            out.push(e.to_string());
+        }
+    }
+    out.join(";")
+}
+
+/// The folders of Windows itself that belong in every PATH.
+#[cfg(windows)]
+pub fn system_dirs() -> Vec<String> {
+    let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    [
+        r"\System32",
+        "",
+        r"\System32\Wbem",
+        r"\System32\WindowsPowerShell\v1.0",
+    ]
+    .map(|d| format!("{win}{d}"))
+    .into()
+}
+
+/// Repair this program's own PATH, which everything it starts inherits. The PC's settings are not changed.
+pub fn repair_path() {
+    #[cfg(windows)]
+    {
+        let mut needed = system_dirs();
+        // winget is here
+        if let Ok(d) = std::env::var("LOCALAPPDATA") {
+            needed.push(format!(r"{d}\Microsoft\WindowsApps"));
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::env::set_var("PATH", clean_path(&path.to_string_lossy(), &needed));
+    }
+}
+
 /// Find an executable on a PATH-style string (PATHEXT handled on Windows).
 pub fn find_in_path(name: &str, path_var: Option<&str>) -> Option<PathBuf> {
     let path_var = match path_var {
@@ -552,6 +598,18 @@ fn finds_a_path_in_any_spelling() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_path_is_repaired() {
+        let needed = [r"C:\Windows\System32".to_string(), r"C:\Apps".to_string()];
+        assert_eq!(
+            clean_path(
+                r#"C:\WINDOWS\system32\;;"C:\Program Files (x86)\A";C:\B"; C:\b ;C:\C"#,
+                &needed
+            ),
+            r"C:\WINDOWS\system32\;C:\Program Files (x86)\A;C:\B;C:\C;C:\Apps"
+        );
+    }
 
     #[test]
     fn globs() {

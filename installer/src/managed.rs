@@ -129,8 +129,29 @@ fn parse(args: &[String]) -> std::result::Result<Args, String> {
     Ok(a)
 }
 
+/// In the data folder: what the last `--prepare` said. RecompLauncher's problem reports only hold what the game's own
+/// start printed, so that start repeats the end of this.
+const SETUP_LOG: &str = "logs/setup.log";
+static LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
+
+/// The end of the last setup's output, without the player's Windows user name.
+pub fn last_setup(root: &Path) -> Option<String> {
+    let t = std::fs::read(util::join_slash(&data_dir(root)?, SETUP_LOG)).ok()?;
+    let t = String::from_utf8_lossy(&t);
+    let l: Vec<&str> = t.lines().collect();
+    let t = l[l.len().saturating_sub(60)..].join("\n");
+    Some(match std::env::var("USERPROFILE") {
+        Ok(h) if h.len() > 3 => t.replace(&h, "%USERPROFILE%"),
+        _ => t,
+    })
+    .filter(|t| !t.is_empty())
+}
+
 /// Lines for RecompLauncher. It may close the pipe; that must not stop a build.
 fn say(line: &str) {
+    if let Some(f) = LOG.lock().unwrap().as_mut() {
+        let _ = writeln!(f, "{}", line.trim_end());
+    }
     let mut o = std::io::stdout().lock();
     let _ = writeln!(o, "{}", line.trim_end());
     let _ = o.flush();
@@ -191,8 +212,10 @@ fn run(root: &Path, args: &[String]) -> std::result::Result<(), Stop> {
     let last = Mutex::new(None);
     let show = |f: f32, phase: &str, detail: &str| progress(&last, f, phase, detail);
     let log = |l: String| say(&l);
+    std::fs::create_dir_all(data.join("logs")).map_err(util::Error::from)?;
+    *LOG.lock().unwrap() = std::fs::File::create(util::join_slash(&data, SETUP_LOG)).ok();
+    util::repair_path();
     show(0.0, "Checking your game", "");
-    std::fs::create_dir_all(&data).map_err(util::Error::from)?;
     let _ = std::fs::create_dir_all(root.join("mods"));
 
     let m = Manifest::load(&root.join("installer").join("infamous.toml"))?;
@@ -241,7 +264,14 @@ fn run(root: &Path, args: &[String]) -> std::result::Result<(), Stop> {
     }
 
     // 3. What would only fail after a long wait.
-    let unlock = unlock(root, &title_id, source.as_ref(), &link, a.unlock.as_deref())?;
+    let unlock = unlock(
+        root,
+        &m,
+        &title_id,
+        source.as_ref(),
+        &link,
+        a.unlock.as_deref(),
+    )?;
     let on_disk = |d: &Path| d.join(".copied-from-disc-image").is_file();
     // a game folder is copied too, if this drive can't hold a link to it
     let bytes = match &source {
@@ -341,6 +371,8 @@ fn run(root: &Path, args: &[String]) -> std::result::Result<(), Stop> {
     setup::run_cli(cmd, root, &p, &Default::default(), &|| false, &set, &log).map_err(|e| {
         if e.contains("not one of the versions") {
             Stop::Input("game", "This copy was changed or updated. Restrike needs the game as first released, without an update.".into())
+        } else if e.contains("program file of another version") {
+            Stop::Input("game", "The program file (EBOOT) in this copy belongs to another version of the game than the rest of it. Choose an unchanged copy.".into())
         } else if e.contains("RPCS3 finished but") {
             Stop::Input("unlock", "RPCS3 could not unlock your copy. Start the game in RPCS3 once, or choose a decrypted EBOOT.elf.".into())
         } else {
@@ -418,6 +450,7 @@ enum Unlock {
 /// What turns a locked program file into one that can be read, if this copy needs that.
 fn unlock(
     root: &Path,
+    m: &Manifest,
     title_id: &str,
     source: Option<&GameSource>,
     link: &Path,
@@ -425,10 +458,17 @@ fn unlock(
 ) -> std::result::Result<Option<Unlock>, Stop> {
     use game::Kind;
     let elf = |p: &Path| matches!(game::classify(p), Ok(Kind::Elf));
+    // Unlocked, and of this version of the game: a file from another one would only fail after the long copy.
+    let right =
+        |p: &Path| elf(p) && hash::sha256_file(p).is_ok_and(|h| m.is_eboot_of(title_id, &h));
     let done = eboot_dir(root, title_id).map(|d| d.join("EBOOT.elf"));
+    if let Some(d) = done.as_ref().filter(|d| d.is_file() && !right(d)) {
+        say("The program file unlocked earlier is from another copy; it is made again.");
+        std::fs::remove_file(d).map_err(util::Error::from)?;
+    }
     let folder = |p: &Path| {
         game::locate(p).is_ok_and(|g| {
-            elf(&g.eboot_elf())
+            right(&g.eboot_elf())
                 || matches!(
                     game::classify(&g.eboot_bin()),
                     Ok(Kind::Elf | Kind::DebugSelf)
@@ -440,19 +480,44 @@ fn unlock(
         None => folder(link),
         Some(GameSource::Iso { path, .. }) => {
             let mut img = crate::iso::open_ready(path, None)?;
-            let mut head = |n: &str| {
-                let e = img.find(&format!("PS3_GAME/USRDIR/{n}"))?;
-                Some(game::classify_head(&img.read_head(&e, 64).ok()?))
-            };
-            head("EBOOT.elf") == Some(Kind::Elf)
-                || matches!(head("EBOOT.BIN"), Some(Kind::Elf | Kind::DebugSelf))
+            let unlocked = img
+                .find("PS3_GAME/USRDIR/EBOOT.elf")
+                .and_then(|e| img.read_file(&e).ok())
+                .is_some_and(|d| {
+                    game::classify_head(&d) == Kind::Elf
+                        && m.is_eboot_of(title_id, &hash::sha256_hex(&d))
+                });
+            let bin = img
+                .find("PS3_GAME/USRDIR/EBOOT.BIN")
+                .and_then(|e| img.read_head(&e, 64).ok())
+                .map(|h| game::classify_head(&h));
+            unlocked || matches!(bin, Some(Kind::Elf | Kind::DebugSelf))
         }
     };
-    if open || done.is_some_and(|d| elf(&d)) {
+    if open || done.is_some_and(|d| right(&d)) {
         return Ok(None);
     }
     match picked {
-        Some(p) if elf(p) => Ok(Some(Unlock::File(p.to_path_buf()))),
+        Some(p) if right(p) => Ok(Some(Unlock::File(p.to_path_buf()))),
+        Some(p) if elf(p) => {
+            let name = |t: &str| match game::version_name(t) {
+                Some(n) => format!("{n}, {t}"),
+                None => t.to_string(),
+            };
+            let of = hash::sha256_file(p)
+                .ok()
+                .and_then(|h| m.title_of_eboot(&h).map(name))
+                .map_or("a changed or updated copy".to_string(), |n| {
+                    format!("another version of the game ({n})")
+                });
+            Err(Stop::Input(
+                "unlock",
+                format!(
+                    "This EBOOT.elf is from {of}, but the copy you chose is {}. Choose the one of your own copy, or rpcs3.exe, which unlocks it for you.",
+                    name(title_id)
+                ),
+            ))
+        }
         Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) => {
             Ok(Some(Unlock::Rpcs3(p.to_path_buf())))
         }
@@ -783,6 +848,50 @@ mod tests {
             have.replace("\r\n", "\n") == manifest_json(&m),
             "recomplauncher.json is out of date: run `infamous-installer launcher-file`"
         );
+    }
+
+    /// Issue 27: the European program file stayed behind and every USA disc after it was refused.
+    #[test]
+    fn a_program_file_of_another_version_is_not_kept() {
+        let d = std::env::temp_dir().join(format!("restrike-unlock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        util::write_file(&util::join_slash(&d, FILES), b"").unwrap();
+        let elf = |n: u8| {
+            let mut e = vec![0u8; 64];
+            e[..6].copy_from_slice(b"\x7fELF\x02\x02");
+            e[0x13] = 21;
+            e[63] = n;
+            e
+        };
+        let (eu, us) = (elf(1), elf(2));
+        let mut m = Manifest::load(&repo().join("installer").join("infamous.toml")).unwrap();
+        m.eboot_sha256 = vec![hash::sha256_hex(&eu)];
+        let v = m.versions.iter_mut().find(|v| v.id == "BCUS98119").unwrap();
+        v.eboot_sha256 = vec![hash::sha256_hex(&us)];
+
+        let (eu_file, us_file) = (d.join("eu.elf"), d.join("us.elf"));
+        util::write_file(&eu_file, &eu).unwrap();
+        util::write_file(&us_file, &us).unwrap();
+        let kept = eboot_dir(&d, "BCUS98119").unwrap().join("EBOOT.elf");
+        let link = d.join("game");
+        let ask = |picked: &Path| unlock(&d, &m, "BCUS98119", None, &link, Some(picked));
+
+        // the stale one goes, and the right one is used
+        util::write_file(&kept, &eu).unwrap();
+        assert!(matches!(ask(&us_file), Ok(Some(Unlock::File(f))) if f == us_file));
+        assert!(!kept.exists());
+        // the wrong one is refused at once, by name
+        match ask(&eu_file) {
+            Err(Stop::Input("unlock", t)) => {
+                assert!(t.contains("BCES00220") && t.contains("BCUS98119"), "{t}")
+            }
+            _ => panic!("the European file was accepted"),
+        }
+        // the right one stays
+        util::write_file(&kept, &us).unwrap();
+        assert!(matches!(ask(&eu_file), Ok(None)));
+        assert!(kept.exists());
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

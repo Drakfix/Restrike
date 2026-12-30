@@ -2,6 +2,17 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.5.3
+
+Fixes for Setup: two problems that stopped it on some PCs although nothing was wrong with the game copy or Visual Studio.
+
+- **"Could not run VsDevCmd.bat":** Setup failed, or tried to install Visual Studio again, if the PC's PATH setting had a quote
+  in it or was very long. Setup no longer depends on that setting, and if Visual Studio itself fails, it now shows the reason.
+- **"This copy was changed or updated" with a good copy:** if the unlocked program file (EBOOT.elf) of another version of the game
+  was used once, Setup kept it and refused every copy after that. It now checks that the file belongs to your version, replaces
+  a wrong one, and tells you before the long copy if you picked the wrong one.
+- **RecompLauncher:** a problem report for a game that is not built yet now includes the end of the last setup.
+
 ## 1.5.2
 
 The PS3 trophies now unlock as achievements in RecompLauncher, and Setup also works on drives that are not NTFS.

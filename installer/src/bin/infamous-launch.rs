@@ -1589,6 +1589,7 @@ fn main() {
     if let (Some(root), true) = (&here, argv.iter().any(|a| a == "--prepare")) {
         std::process::exit(managed::prepare(root, &argv));
     }
+    let folder = here.clone();
     let loaded = if settings_only {
         Launch::from_args(&argv)
     } else {
@@ -1608,6 +1609,9 @@ fn main() {
         Ok(l) => l,
         Err(e) if managed::in_launcher() => {
             eprintln!("{e}");
+            if let Some(l) = folder.and_then(|r| managed::last_setup(&r)) {
+                eprintln!("\nThe last setup ended like this:\n{l}");
+            }
             std::process::exit(managed::NO_BUILD);
         }
         Err(e) => {
