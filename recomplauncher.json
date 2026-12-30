@@ -485,6 +485,17 @@
       "defaults": { "BLOCK_SLOTS": "8" }
     },
     {
+      "id": "map_icons",
+      "label": "Map Icons",
+      "group": "Graphics",
+      "help": "The symbols on the map and minimap. Redrawn: sharper above 720p, the same look.",
+      "choices": [
+        { "label": "Redrawn", "set": { "MAP_ICONS": "1" } },
+        { "label": "Original", "set": { "MAP_ICONS": "0" } }
+      ],
+      "defaults": { "MAP_ICONS": "1" }
+    },
+    {
       "id": "hide_last",
       "label": "Skip Covered Scenery",
       "group": "Graphics",
@@ -815,6 +826,32 @@
         { "label": "Original", "set": { "ROLL_SMOOTH": "0" } }
       ],
       "defaults": { "ROLL_SMOOTH": "1" }
+    },
+    {
+      "id": "tv_pip",
+      "label": "TV Broadcasts",
+      "group": "Game",
+      "help": "Story broadcasts (news and TV Jacker) play in the top right corner while they run on a TV nearby. Ads and cartoons stay on the TVs.",
+      "choices": [
+        { "label": "Top Right Corner", "set": { "TV_PIP": "1" } },
+        { "label": "Only on TVs (original)", "set": { "TV_PIP": "0" } }
+      ],
+      "defaults": { "TV_PIP": "1" }
+    },
+    {
+      "id": "jump_hz",
+      "label": "Parkour Grab Search",
+      "group": "Game",
+      "help": "How often the game looks for something to grab or land on while Cole is in the air. Fewer searches save CPU time in jumps. The PS3 did it about 30 times a second.",
+      "choices": [
+        { "label": "Every Frame", "set": { "JUMP_HZ": "0" } },
+        { "label": "30 per Second", "set": { "JUMP_HZ": "30" } },
+        { "label": "45 per Second", "set": { "JUMP_HZ": "45" } },
+        { "label": "60 per Second", "set": { "JUMP_HZ": "60" } },
+        { "label": "90 per Second", "set": { "JUMP_HZ": "90" } },
+        { "label": "120 per Second", "set": { "JUMP_HZ": "120" } }
+      ],
+      "defaults": { "JUMP_HZ": "0" }
     },
     {
       "id": "skip_intro",

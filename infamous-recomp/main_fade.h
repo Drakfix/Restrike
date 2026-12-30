@@ -11,6 +11,7 @@
  * except in deep slow motion, where it stopped these on the PS3 as well. Its only other use is as the shortest fade that is not done at once.
  * Found by the other inFAMOUS port of SamiEnazi (MIT licence). HIGH_FPS_FIX=0 = as before.
  * The pitch of moving sounds (func_00289FB8) has such a limit too and keeps it: without it every sound costs more in every frame. */
+extern "C" void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 static bool s_high_fps = true;
 static void sound_short_frames(ppu_context* ctx)
 {

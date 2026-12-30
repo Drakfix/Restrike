@@ -22,7 +22,7 @@ typedef struct { OmNote* v[2]; u32 n[2], cap[2]; } OmList;
 #define OM_TAB 16384u
 static OmList s_om_all[OM_LISTS]; static volatile LONG s_om_nl; static __thread OmList* t_om;
 static int s_om_w; static u8 s_om_batch, s_om_last; static int s_om_present;
-static __declspec(noinline) int om_init(void) { const char* e = getenv("OBJ_MV"); return s_om_state = dlss_hooks_on() ? (e && *e == '1' ? 1 : 0) | (rsx_dlss_mask_on() ? 2 : 0) | (rsx_dlss_people_on() ? 4 : 0) : 0; }   /* 1 motion, 2 mask, 4 people's motion (rsx_peoplemv.h) */
+static __declspec(noinline) int om_init(void) { const char* e = getenv("OBJ_MV"); return s_om_state = dlss_hooks_on() && rsx_dlss_collects() ? (e && *e == '1' ? 1 : 0) | (rsx_dlss_mask_on() ? 2 : 0) | (rsx_dlss_people_on() ? 4 : 0) : 0; }   /* 1 motion, 2 mask, 4 people's motion (rsx_peoplemv.h) */
 static __forceinline int om_on(void) { return s_om_state < 0 ? om_init() : s_om_state; }
 
 /* recording: any thread */

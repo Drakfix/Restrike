@@ -2,6 +2,21 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Unreleased
+
+The newest work of [dombom645](https://github.com/dombom645)'s Tuned (test version 5.5) is in. Everything in this section is theirs.
+
+- **TV broadcasts in the corner:** the news and the TV Jacker also play in the top right corner while they run on a TV near Cole,
+  with clear sound and English subtitles. Ads and cartoons stay on the TVs. Settings > Game > TV Broadcasts turns it off.
+- **Sharper HUD, menus and maps with DLSS and FSR:** they are now drawn at the full output resolution. The maps are drawn at a higher
+  resolution too, and their symbols were redrawn in the original look (Settings > Graphics > Map Icons).
+- **Freeze in the Warren fixed:** with more than 8 detailed city blocks the game could stop in the middle of the Warren.
+- **Also fixed:** the big map moved too fast at high frame rates, dirt and posters flickered on walls and floors, the frame rate
+  dropped when a part of the city was unloaded, and some cutscenes had no anti-aliasing with DLSS.
+- **Speed:** 25 more functions of the main thread were rewritten by hand.
+- **Parkour Grab Search** (Settings > Game): how often the game looks for something to grab in the air. Every frame, as before, unless
+  you change it.
+
 ## 1.5.3
 
 Fixes for Setup: two problems that stopped it on some PCs although nothing was wrong with the game copy or Visual Studio.
