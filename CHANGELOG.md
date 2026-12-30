@@ -4,7 +4,10 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Unreleased
 
-The newest work of [dombom645](https://github.com/dombom645)'s Tuned (test version 5.5) is in. Everything in this section is theirs.
+- **Flickering plane fixed:** the plane that flies low over Zeke's roof in the first mission no longer flickers. Skip Covered Scenery
+  now never hides anything that moves.
+
+The newest work of [dombom645](https://github.com/dombom645)'s Tuned (test version 5.5) is in. Everything from here on is theirs.
 
 - **TV broadcasts in the corner:** the news and the TV Jacker also play in the top right corner while they run on a TV near Cole,
   with clear sound and English subtitles. Ads and cartoons stay on the TVs. Settings > Game > TV Broadcasts turns it off.
