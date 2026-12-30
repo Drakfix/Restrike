@@ -299,6 +299,7 @@ let go of it. `PAD_SHORTCUTS=0` turns these shortcuts off.
 When you start playing, the keys or buttons are shown in a corner for a few seconds. **Settings** > **Game** > **Key Hints at Start**
 turns that off.
 
+In the pause menu, **T** or Triangle (Y on an Xbox controller) shows your trophies.
 **F12** opens the settings while you play, without the pause menu. **F1** shows the frame rate, a second press shows
 details (a graph of the frame times, the slowest 1% and 0.1%, graphics card, graphics memory and CPU use) and a third press
 hides it. If the frame rate often drops for a moment, try **Graphics Memory** on Reserved (**Settings** > **Display**).

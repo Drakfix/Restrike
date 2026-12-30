@@ -85,7 +85,7 @@ static float foot_item(float x, const char* const* key, int nk, int b1, int b2, 
     if (id) { s_foot_r[id][0] = x0 - 5.0f; s_foot_r[id][1] = y - 13.0f; s_foot_r[id][2] = x + 5.0f; s_foot_r[id][3] = y + 13.0f; }
     return x + 11.0f;
 }
-/* the keys of what the player used last: keyboard, or the buttons of their controller. reset NULL = a page to read only */
+/* the keys of what the player used last: keyboard, or the buttons of their controller */
 static void panel_foot(int cheats, const char* reset)
 {
     static const char *const ud[] = { "\xE2\x86\x91", "\xE2\x86\x93" }, *const lr[] = { "\xE2\x86\x90", "\xE2\x86\x92" }, *const qe[] = { "Q", "E" };
@@ -93,9 +93,15 @@ static void panel_foot(int cheats, const char* reset)
     static const char *const k_r[] = { "R" }, *const k_en[] = { "Enter" }, *const k_12[] = { "F12" }, *const k_10[] = { "F10" };
     memset(s_foot_r, 0, sizeof s_foot_r);
     const int ar = art_ok();
-    float x = foot_item(PN_X0, ar ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0); if (reset) x = foot_item(x, ar ? lr : lr1, 2, BT_LEFTRIGHT, -1, "Change", 0);
+    float x = foot_item(PN_X0, ar ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0); x = foot_item(x, ar ? lr : lr1, 2, BT_LEFTRIGHT, -1, "Change", 0);
     x = cheats ? foot_item(x, k_en, 1, BT_BOTTOM, -1, "Use", 0) : foot_item(x, qe, 2, BT_L1, BT_R1, "Page", 0);
-    if (reset) x = foot_item(x, k_r, 1, BT_TOP, -1, reset, PF_RESET);
+    x = foot_item(x, k_r, 1, BT_TOP, -1, reset, PF_RESET);
     foot_item(x, cheats ? k_10 : k_12, 1, BT_RIGHT, -1, "Close", PF_CLOSE);
+}
+static void panel_foot_read(void)   /* a page by itself, to read only */
+{
+    static const char *const ud[] = { "\xE2\x86\x91", "\xE2\x86\x93" }, *const ud1[] = { "Up", "Down" }, *const esc[] = { "Esc" };
+    memset(s_foot_r, 0, sizeof s_foot_r);
+    foot_item(foot_item(PN_X0, art_ok() ? ud : ud1, 2, BT_UPDOWN, -1, "Choose", 0), esc, 1, BT_RIGHT, -1, "Close", PF_CLOSE);
 }
 static int foot_hit(float x, float y) { for (int i = 1; i < PF_N; i++) if (s_foot_r[i][2] > s_foot_r[i][0] && x >= s_foot_r[i][0] && x <= s_foot_r[i][2] && y >= s_foot_r[i][1] && y <= s_foot_r[i][3]) return i; return 0; }

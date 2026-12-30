@@ -678,6 +678,7 @@ int (*volatile g_uiov_paused_fn)(void) = 0;
 volatile unsigned long long g_pause_menu_built_ms = 0;   /* infamous-recomp/stubs.cpp: last time the pause menu was built */
 /* v195: set by the native pause-menu entries (stubs.cpp, script natives on the PPU thread): 1 = Settings, 2 = Quit Game */
 volatile int g_uiov_request = 0;
+int (*volatile g_uiov_pause_root_fn)(void) = NULL;   /* the title: 1 = the first page of its pause menu is on screen, the Trophies button goes there */
 /* v243K: val/name 8 -> 12 (Language has 12 choices) */
 /* local: 16 -> 24 (the stick rows have 21 steps) */
 #define MI_MAXV 24
@@ -809,9 +810,10 @@ static int s_wm_on; static ULONGLONG s_wm_last;   /* v238 pause watermark */
 static float s_cbtn[2][4];   /* v195: confirm buttons (mouse) */
 /* The pages and what is on them, in order; a name starting with # is a heading. The order in s_mi[] is that of settings.ini. */
 static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Game", "Mods", "Trophies" };
-#define TAB_N 6
+#define TAB_N 5       /* the settings' tabs; Trophies is a page by itself, opened from the pause menu */
+#define PAGE_N 6
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS, TAB_TROPHIES };
-static const char* const s_page[TAB_N][24] = {
+static const char* const s_page[PAGE_N][24] = {
     { "#Picture", "FULLSCREEN", "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "AA_MODE", "DLSS_UP", "FSR_UP",
       "#Speed", "UI_FPS_CAP", "PRESENT_VSYNC", "LOW_LATENCY", "BACK_BUFFERS", "MEM_FULL",
       "#Colour", "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT" },
@@ -825,7 +827,7 @@ static const char* const s_page[TAB_N][24] = {
     { "#Picture mods" },
     { NULL },   /* trophies: menu_list */
 };
-static int s_menu_tab;
+static int s_menu_tab, s_tab_before; static int s_tp_on; static float s_tp_r[4];   /* s_tp_on: the pause menu shows the Trophies button, at s_tp_r */
 static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
 static int mi_live_gfx(const char* k)   /* the graphics settings rsx_gfxset.h switches while the game runs */
@@ -1013,7 +1015,7 @@ static int menu_list(MRow* o)
 static int menu_rows(int* out) { MRow l[MR_MAX]; const int m = menu_list(l); int n = 0; for (int i = 0; i < m; i++) if (l[i].r >= 0) out[n++] = l[i].r; return n; }
 static void menu_set_tab(int t)
 {
-    s_menu_tab = (t + TAB_N) % TAB_N; s_menu_top = 0; s_menu_follow = 1; s_reset_ask = 0;
+    s_menu_tab = t == TAB_TROPHIES ? t : (t + TAB_N) % TAB_N; s_menu_top = 0; s_menu_follow = 1; s_reset_ask = 0;
     int rows[MR_N]; s_menu_sel = menu_rows(rows) ? rows[0] : -1;
 }
 static int mi_match(const MItem* m, const char* v)
@@ -1129,8 +1131,10 @@ static void menu_open(void)
     s_menu_prev = 0xFFFFFFFFu;
     fprintf(stderr, "[settings] menu open\n");
 }
+static void menu_open_trophies(void) { s_tab_before = s_menu_tab; s_menu_tab = TAB_TROPHIES; menu_open(); }
 static void menu_close(void)
 {
+    if (s_menu_tab == TAB_TROPHIES) menu_set_tab(s_tab_before);
     s_menu_open = 0; g_uiov_menu_open = 0; s_menu_close_ms = GetTickCount64(); s_menu_need_clear = 1; s_menu_quitonly = 0; s_reset_ask = 0;
     int dirty = 0; for (int i = 0; i < MI_N; i++) if (s_mi[i].cur != s_mi[i].saved) dirty = 1;
     if (dirty) { menu_save(); for (int i = 0; i < MI_N; i++) s_mi[i].saved = s_mi[i].cur; }
@@ -1189,6 +1193,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         char c[96]; memcpy(c, (const char*)g_menu_cmd, sizeof c); c[95] = 0; g_menu_cmd_req = 0;
         if (!strcmp(c, "open")) { if (!s_menu_open && !D.active) { s_menu_tab = TAB_GRAPHICS; menu_open(); } }
         else if (!strcmp(c, "pause")) g_uiov_request = 1;
+        else if (!strcmp(c, "trophies")) { if (!s_menu_open && !D.active) menu_open_trophies(); }
         else if (!strcmp(c, "rec")) { extern volatile int g_rec_req; g_rec_req = 1; }
         else if (!strcmp(c, "close")) { if (s_menu_open) menu_close(); }
         else if (!strncmp(c, "tab ", 4)) menu_set_tab(atoi(c + 4));
@@ -1216,7 +1221,22 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
           was_paused = paused;
           const ULONGLONG built = g_pause_menu_built_ms;
           s_wm_on = paused && built && built + 2000 >= t_pause && !D.active && !g_fs_cutscene_open; }
-        if (s_hint_on) {
+        {   /* the Trophies button of the pause menu: Triangle / Y, T, or a click. What was held when it appeared does not count */
+            static int was = 1;
+            s_tp_on = !open && paused && !D.active && !g_fs_cutscene_open && g_uiov_pause_root_fn && g_uiov_pause_root_fn() &&
+                      g_uiov_trophies && g_uiov_trophies->count() > 0;
+            if (!s_tp_on) was = 1;
+            else {
+                const int pad = (read_input(hwnd) & IN_RESET) && ui_pad(), key = fg && (GetAsyncKeyState('T') & 0x8000); float vx, vy;
+                int now_ = pad || key;
+                if (!now_ && fg && (GetAsyncKeyState(VK_LBUTTON) & 0x8000)) now_ = was || (mouse_virt(hwnd, bbw, bbh, &vx, &vy) &&
+                    vx >= s_tp_r[0] && vx <= s_tp_r[2] && vy >= s_tp_r[1] && vy <= s_tp_r[3]) ? 1 : 0;
+                if (now_ && !was) { if (key) s_in_pad = 0; was = 1; s_tp_on = 0; f10_was = f10; menu_open_trophies(); s_chord = 0; }
+                was = now_;
+            }
+        }
+        if (s_menu_open) { }
+        else if (s_hint_on) {
             unsigned in = read_input(hwnd);   /* only polled while paused (XInput on empty slots is slow) */
             if ((in & IN_SELECT) && !sel_was) open = 1;
             sel_was = (in & IN_SELECT) != 0;
@@ -1227,11 +1247,12 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
             lb_was = lb;
         } else sel_was = 0;
         f10_was = f10;
-        if (open && !D.active) {
+        if (s_menu_open) { }
+        else if (open && !D.active) {
             menu_open(); s_chord = 0;   /* this shortcut is used up, below it would close the menu again */
             if (open == 2) { s_menu_quitonly = 1; s_menu_confirm = 1; s_menu_csel = 1; }
         }
-        else return s_hint_on || s_wm_on;
+        else return s_hint_on || s_wm_on || s_tp_on;
     }
     /* ---- menu input ---- */
     unsigned in = read_input(hwnd);
@@ -1262,8 +1283,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
             if (s_menu_quitonly) { menu_close(); return 0; }
         }
     } else {
-        if (dn & IN_TABL) menu_set_tab(s_menu_tab - 1);
-        if (dn & IN_TABR) menu_set_tab(s_menu_tab + 1);
+        if ((dn & (IN_TABL | IN_TABR)) && s_menu_tab != TAB_TROPHIES) menu_set_tab((s_menu_tab + (dn & IN_TABL ? TAB_N - 1 : 1)) % TAB_N);
         if (s_menu_tab == TAB_TROPHIES) {   /* a long list: holding up / down goes on */
             static ULONGLONG tp_t; static unsigned tp_k; const unsigned ud = in & (IN_UP | IN_DOWN);
             if (dn & (IN_UP | IN_DOWN)) { tp_k = dn & (IN_UP | IN_DOWN); tp_t = now + 350; }
@@ -1301,7 +1321,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
       static int s_drag = -1;   /* local: the slider being dragged */
       if (!lb) s_drag = -1;
       if (!s_menu_confirm && mouse_virt(hwnd, bbw, bbh, &vx, &vy)) {   /* local: tabs */
-          if (lb && !lb_was) for (int t = 0; t < TAB_N; t++)
+          if (lb && !lb_was && s_menu_tab != TAB_TROPHIES) for (int t = 0; t < TAB_N; t++)
               if (vx >= s_tab_r[t][0] && vx <= s_tab_r[t][2] && vy >= s_tab_r[t][1] && vy <= s_tab_r[t][3]) { if (t != s_menu_tab) menu_set_tab(t); lb_was = lb; rb_was = rb; return 1; }
           if (lb && !lb_was) { const int h = foot_hit(vx, vy);
               if (h == PF_CLOSE) { lb_was = lb; rb_was = rb; menu_close(); return 0; }
@@ -1351,6 +1371,13 @@ static void build_watermark(void)
     float c[4]; rgba(c, 1.0f, 1.0f, 1.0f, a_max * k);
     text_draw(txt, (int)strlen(txt), (s_vw - w) * 0.5f, 42.0f - sz * 0.62f, sz, c);   /* bar = top ~80 of 720 */
 }
+/* the Trophies button, in the lower black bar of the pause menu, below what the game writes there */
+static void build_tp_key(void)
+{
+    const float h = 26.0f, y = 694.0f, x = s_vw * 0.5f - 322.0f, w = prompt_draw(BT_TOP, "T", x, y, h, 1.0f) + 8.0f;
+    art_text(ART_BOLD, "Trophies", x + w, y, 17.0f, C_BONE);
+    s_tp_r[0] = x - 8.0f; s_tp_r[1] = y - 18.0f; s_tp_r[2] = x + w + art_width(ART_BOLD, "Trophies", 17.0f) + 8.0f; s_tp_r[3] = y + 18.0f;
+}
 static void build_hint(void)
 {
     const char* t = "Back   Settings & Quit";
@@ -1368,9 +1395,9 @@ static void build_menu(void)
         MRow l[MR_MAX]; char hd[MR_MAX]; const int n = menu_list(l); int sel = -1;
         for (int i = 0; i < n; i++) { hd[i] = l[i].r < 0; if (l[i].r >= 0 && l[i].r == s_menu_sel) sel = i; }
         s_dx = panel_in(s_menu_t_open);
-        static const int head[TAB_N] = { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS };
+        static const int head[PAGE_N] = { ART_TV, ART_CITY, ART_PAD, ART_PAGES, ART_CANS, ART_PYLONS };
         panel_back(head[s_menu_tab]); if (s_menu_tab == TAB_TROPHIES) ico_start();
-        panel_tabs(s_tab_name, TAB_N, s_menu_tab, s_tab_r);
+        if (s_menu_tab == TAB_TROPHIES) panel_tabs(s_tab_name + TAB_TROPHIES, 1, 0, NULL); else panel_tabs(s_tab_name, TAB_N, s_menu_tab, s_tab_r);
         const PList p = panel_list(hd, n, sel, s_menu_follow, &s_menu_top); s_menu_follow = 0;
         panel_more(&p, n);
         for (int r = 0; r < MR_N; r++) { s_row_y0[r] = s_row_y1[r] = -1.0f; s_trk_x0[r] = s_trk_x1[r] = 0.0f; }
@@ -1443,7 +1470,7 @@ static void build_menu(void)
                 art_text(ART_TEXT, tl, PN_X0, 673.0f, 11.5f, off ? C_AMB : C_BLUE);
                 if (tr && !off) { char td[48], tg[64]; tp_date(&tt, td, sizeof td, 1); snprintf(tg, sizeof tg, "%s, %s", tp_grade(tt.grade), !tt.unlocked ? "locked" : tt.when ? td : "unlocked"); art_textr(ART_TEXT, tg, PN_X1, 673.0f, 11.5f, C_MUTE); } }
         }
-        panel_foot(0, s_menu_tab == TAB_TROPHIES ? NULL : "Reset");
+        if (s_menu_tab == TAB_TROPHIES) panel_foot_read(); else panel_foot(0, "Reset");
         s_dx = 0.0f;
     }
     if (s_menu_confirm) {
@@ -2321,7 +2348,7 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
                 skip_build();
                 if (s_tr_open) build_trainer();
                 else if (s_menu_open) build_menu();
-                else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); hint_build(); }   /* v238 */
+                else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); if (s_tp_on) build_tp_key(); hint_build(); }   /* v238 */
             }
             fps_build();   /* v212 */
             if (s_nv) uiov_draw_list(cl, rtv, bbw, bbh);

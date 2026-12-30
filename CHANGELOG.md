@@ -13,8 +13,8 @@ The PS3 trophies now unlock as achievements in RecompLauncher, and Setup also wo
   made after cheating. When started from RecompLauncher, the game also looks for known cheat programs by name, only on your PC.
 - **Changed game files and trophies:** when started from RecompLauncher, trophies stay off if the data of the European version was
   modified, or if the mods folder holds anything that can change the game. Picture mods are fine; the Mods tab says so too.
-- **Trophies page:** Settings (F12) > Trophies shows what you have unlocked and what is still missing, with the game's own icons
-  from your copy. It also works without RecompLauncher, and is in English only for now.
+- **Trophies page:** press Triangle (Y on an Xbox controller) or T in the pause menu to see what you have unlocked and what is
+  still missing, with the game's own icons from your copy. It also works without RecompLauncher, and is in English only for now.
 - **Vibration** can be turned off in Settings > Controls and in the launcher.
 - **exFAT and FAT32 drives (experimental):** Setup no longer stops on a drive that is not NTFS. It copies your game into the
   install folder there, which takes about 9 GB more. Your own game folder is not changed.

@@ -11,6 +11,7 @@
  */
 
 #include "ps3emu/region_addr.h"
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <chrono>
@@ -153,6 +154,8 @@ static int infamous_paused_probe(void)
  *     ask the port overlay (rsx_ui_overlay.c g_uiov_request) for the settings page / quit confirmation.
  *   - build: the stripped "assert(count > 0)" + count -> pm_native_trim(lOidCmd) then count: there are only 7 rows,
  *     so with more than 7 available commands Watch Movies, then Dead Drops, then Saved Data are left out.
+ *     It also gets the page, so that the overlay can show its Trophies button there and not on the pages below it
+ *     (all 7 rows are taken): the object keeps its own address at +0x44 and has 1 at +0x2A4 while it is the page on screen.
  * Natives = OPDs in the same dead space -> fake code addresses 0x00FF0000.. registered with ppu_register_function.
  * PAUSE_NATIVE=0 disables. Log: "[pausemenu] ...".
  * =========================================================================*/
@@ -168,12 +171,26 @@ static const uint32_t PM_OID_SETTINGS = OID(0x0002094Du), PM_OID_QUIT = OID(0x00
 
 static void pm_native_settings(ppu_context* ctx) { g_uiov_request = 1; std::fprintf(stderr, "[pausemenu] Settings\n"); ctx->gpr[3] = 0; }
 static void pm_native_quit(ppu_context* ctx)     { g_uiov_request = 2; std::fprintf(stderr, "[pausemenu] Quit Game\n"); ctx->gpr[3] = 0; }
+static std::atomic<uint32_t> s_pm_page{0}, s_pm_vt{0};
+extern "C" int (*volatile g_uiov_pause_root_fn)(void);   /* rsx_ui_overlay.c */
+static int pm_root_shown(void)   /* the list of the pause menu itself is on screen; render thread, only reads */
+{
+    const uint32_t p = s_pm_page.load();
+    return p && vm_read32(p) == s_pm_vt.load() && vm_read32(p + 0x44) == p && vm_read32(p + 0x2A4) == 1;
+}
+static bool pm_readable(uint32_t ea, uint32_t len);
 static void pm_native_trim(ppu_context* ctx)
 {
     g_pause_menu_built_ms = GetTickCount64();   /* the pause menu is being built: it is open now */
     const uint32_t args = (uint32_t)ctx->gpr[4];
     const uint32_t h = args ? vm_read32(args) : 0;
     ctx->gpr[3] = 0;
+    {
+        const uint32_t p = args ? vm_read32(args + 4) : 0;
+        const bool ok = p >= 0x10000u && p < 0xC0000000u && !(p & 3) && pm_readable(p, 0x300) && vm_read32(p + 0x44) == p;
+        if (ok) s_pm_vt = vm_read32(p);
+        if (s_pm_page.exchange(ok ? p : 0) != p || !ok) std::fprintf(stderr, "[pausemenu] page %08X%s\n", p, ok ? "" : " is not one: no Trophies button");
+    }
     if (h < 0x10000u || h >= 0xC0000000u) return;
     const uint32_t data = vm_read32(h), n0 = vm_read32(h + 4);
     if (data < 0x10000u || data >= 0xC0000000u || n0 > 32) return;
@@ -254,10 +271,11 @@ static bool pm_patch_script(uint32_t A)
         OID(0x19F46u), OID(0x19F47u), OID(0x19F48u), OID(0x19F4Au), OID(0x19F49u), OID(0x19F4Bu), OID(0x19F4Du), PM_OID_SETTINGS, PM_OID_QUIT,
         PM_FN_SETTINGS, PM_TOC, PM_FN_QUIT, PM_TOC, PM_FN_TRIM, PM_TOC, 0, 0, 0 };
     pm_write(a_as2, space, 19);
-    /* build: trim(lOidCmd) then count it */
-    const uint32_t b2[23] = { 0x3B040000u, 0x1C040004u, 0x00000014u, 0x22000401u, 0x38040000u, 0x00000001u, opd_t, 0x3A040000u,
+    /* build: trim(lOidCmd, the page) then count it */
+    const uint32_t b2[23] = { 0x3B040000u, 0x1C040004u, 0x00000014u, 0x22000401u,
+                              0x3B040000u, 0x1C040104u, 0x00000000u, 0x22000403u, 0x38080000u, 0x00000003u, opd_t, 0x3A080000u,
                               0x3B040000u, 0x3B040000u, 0x1C040004u, 0x00000014u, 0x22000401u, 0x96000000u, 0x3A040000u, 0x0C040000u, 0x00000018u,
-                              0, 0, 0, 0, 0, 0 };
+                              0, 0 };
     pm_write(a_bld, b2, 23);
     vm_write32(a_avd + 0x1C, 0x02010000u);          /* unknown command -> available */
     vm_write32(a_avq + 0x30, 0x71000000u);          /* quit_demo: mode != 2 */
@@ -333,6 +351,7 @@ static void pm_start()
 extern "C" void ps3_load_prx_modules(void)
 {
     g_uiov_paused_fn = infamous_paused_probe;
+    g_uiov_pause_root_fn = pm_root_shown;
     infamous_clock_probe::init();
     ps3_sampler_start();
     infamous_hangdump_start();
