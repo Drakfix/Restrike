@@ -115,6 +115,10 @@ This part is dombom645's work and mostly their own description. The numbers come
   evenly with a frame rate limit. **Low Latency** goes further, with NVIDIA Reflex on cards that have it.
 - **Faster in 4K** with DLSS and DLAA, and scenery that stands fully behind buildings is not drawn (**Skip Covered Scenery**).
 - **Detailed City Blocks:** the original keeps the 8 nearest blocks in full detail; up to 16 are possible now. Costs frame rate.
+- **TV broadcasts in the corner:** the news and the TV Jacker also play in the top right corner while they run on a TV near
+  Cole, with subtitles (**Settings** > **Game** > **TV Broadcasts**).
+- **Sharper HUD, menus and maps with DLSS and FSR:** they are drawn at the full output resolution (**Settings** > **Graphics** >
+  **Map Icons** for the redrawn map symbols).
 - **Saving and loading inside the game's own menu.** Stay on a save for a second to see its details. A deleted save moves to the
   folder `savedata_deleted` next to your saves.
 - **Triple buffering**, with double as an option (**Settings** > **Display** > **Buffering**).

@@ -2,17 +2,11 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Unreleased
+## 1.6.0
 
-- **Flickering plane fixed:** the plane that flies low over Zeke's roof in the first mission no longer flickers. Skip Covered Scenery
-  now never hides anything that moves.
-- **Missing helicopter fixed:** in "Hunt for the Ray Sphere" the helicopter could be missing at high frame rates, so the mission could not
-  go on. It now swings the same at any frame rate.
-- **Skipped shockwave fixed:** with more than 8 detailed city blocks, the first mission could skip the shockwave in the parking lot where
-  Zeke's gun lies under a car. The mission's list of cars was too short for the bigger city.
-- **Russian message boxes fixed:** they showed blanks instead of Russian letters. The letters come from the game's own Russian font.
+The newest work of dombom645's Tuned (test version 5.5) is in, and four bugs are fixed.
 
-The newest work of [dombom645](https://github.com/dombom645)'s Tuned (test version 5.5) is in. Everything from here on is theirs.
+**New from Tuned, all by [dombom645](https://github.com/dombom645):**
 
 - **TV broadcasts in the corner:** the news and the TV Jacker also play in the top right corner while they run on a TV near Cole,
   with clear sound and English subtitles. Ads and cartoons stay on the TVs. Settings > Game > TV Broadcasts turns it off.
@@ -24,6 +18,16 @@ The newest work of [dombom645](https://github.com/dombom645)'s Tuned (test versi
 - **Speed:** 25 more functions of the main thread were rewritten by hand.
 - **Parkour Grab Search** (Settings > Game): how often the game looks for something to grab in the air. Every frame, as before, unless
   you change it.
+
+**Fixed in Restrike:**
+
+- **Flickering plane fixed:** the plane that flies low over Zeke's roof in the first mission no longer flickers. Skip Covered Scenery
+  now never hides anything that moves.
+- **Missing helicopter fixed:** in "Hunt for the Ray Sphere" the helicopter could be missing at high frame rates, so the mission could not
+  go on. It now swings the same at any frame rate.
+- **Skipped shockwave fixed:** with more than 8 detailed city blocks, the first mission could skip the shockwave in the parking lot where
+  Zeke's gun lies under a car. The mission's list of cars was too short for the bigger city.
+- **Russian message boxes fixed:** they showed blanks instead of Russian letters. The letters come from the game's own Russian font.
 
 ## 1.5.3
 
