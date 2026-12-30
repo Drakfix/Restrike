@@ -8,6 +8,9 @@ The section of a version becomes the text of its GitHub release, which the launc
   Trophies you already earned in this copy are passed on too. Thanks to AletheiaXeno for writing this.
 - **Cheats and trophies:** using anything in the cheats menu turns trophies off until the next start, and so does loading a save
   made after cheating. When started from RecompLauncher, the game also looks for known cheat programs by name, only on your PC.
+- **exFAT and FAT32 drives (experimental):** Setup no longer stops on a drive that is not NTFS. It copies your game into the
+  install folder there, which takes about 9 GB more. Your own game folder is not changed.
+- **High frame rates:** fixed a freeze that could happen above 300 FPS, and sound fades that stood still above 120 FPS.
 
 ## 1.5.1
 
