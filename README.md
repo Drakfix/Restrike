@@ -16,6 +16,7 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 |---|---|
 | **whompay** and contributors | The port itself: the game running on a PC, its settings, trainer, keyboard and mouse support |
 | **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
+| **AletheiaXeno** | RecompLauncher achievements with their cheat protection, the Trophies page and the Vibration setting ([issue 25](https://github.com/Drakfix/Restrike/issues/25)) |
 | **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement, support for the USA PlayStation Store version, and its own launcher, Setup and updates ([details](#what-restrike-adds)) |
 
 **You need your own copy of the game**: the European disc (`BCES00220`), the USA disc (`BCUS98119`) or the USA PlayStation
@@ -70,6 +71,7 @@ You build the game on your own PC from that copy. The game and its data files ar
 - **DLSS, DLAA and FSR 3 with one button.** The launcher or Setup gets the files from NVIDIA or AMD for you; before, you had to
   find and copy them yourself ([details](#dlss-and-fsr-optional)).
 - **Works with RecompLauncher** from version 1.1.0, if you keep your recompiled games there ([details](#with-recomplauncher)).
+  From version 1.5.2 the game's 49 trophies unlock there as achievements, written by AletheiaXeno.
 
 **Small fixes**
 
@@ -402,6 +404,8 @@ upscaler or mods you have enabled.
 - [whompay and the contributors of inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn), who made the port both versions are based on.
 - [boingusoalgo](https://github.com/boingusoalgo/inFAMOUSreborn-oalgo), who found how to widen the game's camera and wrote the placing of
   the HUD on ultrawide screens (MIT, in `ps3recomp/libs/video`).
+- [AletheiaXeno](https://github.com/AletheiaXeno), who wrote the RecompLauncher achievements, the protection against cheats and changed
+  game files, the Trophies page and the Vibration setting.
 - [ps3recomp](https://github.com/sp00nznet/ps3recomp) by sp00nznet and
   contributors (see [ps3recomp/CONTRIBUTORS.md](ps3recomp/CONTRIBUTORS.md)).
 - [RPCS3](https://rpcs3.net), used to decrypt the game executable.
