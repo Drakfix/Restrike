@@ -2,6 +2,20 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.5.1
+
+The city is no longer too bright, and explosions no longer crackle from being too loud.
+
+- **Lighting fixed.** Scenes above ground were much brighter than on the PS3, with washed out colours. In the places we compared,
+  the brightness is now within about 3% of the PS3 version running in an emulator.
+- **If you turned Brightness, Contrast or Saturation down to make up for it,** set them back to 100
+  (Settings > Display), or the picture will now be too dark.
+- **Clean sound in loud scenes.** When many loud sounds came together, such as explosions close to you, everything above full
+  volume was cut off, which crackled. The game now turns the volume down smoothly for a moment instead. On slower PCs, sound can
+  still break up when the game cannot keep up.
+- **RecompLauncher:** Free Up Space no longer offers to delete a game folder you picked yourself. The game needs that folder to
+  start. Thanks to Xarishark for finding and fixing this.
+
 ## 1.5.0
 
 A new save and load screen, no more stretched picture, and experimental support for ultrawide and other screen shapes.

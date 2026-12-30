@@ -22,7 +22,7 @@
 # The port's own name and version. A release is this version tagged as v<version> on GitHub; the launcher
 # offers an update when the newest release is higher than this.
 name = "Restrike"
-version = "1.5.0"
+version = "1.5.1"
 
 [game]
 title = "inFamous"
