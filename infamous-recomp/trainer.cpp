@@ -14,6 +14,7 @@
  */
 #include "ps3emu/region_addr.h"
 #include "trainer.h"
+#include "achievements.h"
 #include "rsx_ui_trainer.h"
 #include "ppu_recomp.h"
 
@@ -995,6 +996,7 @@ void api_reset(void)
 
 void api_change(int i, int dir)
 {
+    infamous_ach_cheat();
     switch (i) {
     case R_GOD: {
         const int v = !g_god.load(); g_god.store(v);
@@ -1039,6 +1041,10 @@ int api_status(char* t, size_t cap)
     if (!obj) { std::snprintf(t, cap, "Cole not loaded yet"); return 1; }
     std::snprintf(t, cap, "Health  %.0f / %.0f     Energy  %.0f / %.0f     XP  %u", rdf(obj + kOffHp), rdf(obj + kOffHpMax),
                   rdf(obj + kOffEnergy), rdf(obj + kOffEnergyMax), vm_read32(kXp));
+    if (infamous_ach_blocked()) {
+        const size_t n = std::strlen(t);
+        if (n < cap) std::snprintf(t + n, cap - n, "     Trophies off until restart");
+    }
     return 1;
 }
 
@@ -1177,5 +1183,6 @@ extern "C" void infamous_trainer_install(void)
     { const char* g = std::getenv("TRAINER_GOD");
       if (g && *g == '1') { g_god.store(1); std::fprintf(stderr, "[TRAINER] god mode ON at start (TRAINER_GOD=1)\n"); }
       g = std::getenv("TRAINER_ENERGY"); if (g && *g == '1') g_energy.store(1);
-      g = std::getenv("TRAINER_SPEED"); if (g && *g) for (int i = 1; i < kSpeedN; i++) if (std::atof(g) == kSpeedMult[i]) g_speed.store(i); }   /* 1.5, 2, 3 or 5 */
+      g = std::getenv("TRAINER_SPEED"); if (g && *g) for (int i = 1; i < kSpeedN; i++) if (std::atof(g) == kSpeedMult[i]) g_speed.store(i);
+      if (g_god.load() || g_energy.load() || g_speed.load()) infamous_ach_cheat(); }   /* 1.5, 2, 3 or 5 */
 }

@@ -2,6 +2,13 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Unreleased
+
+- **RecompLauncher achievements:** the game's own 49 trophies now unlock in RecompLauncher when you start the game from there.
+  Trophies you already earned in this copy are passed on too. Thanks to AletheiaXeno for writing this.
+- **Cheats and trophies:** using anything in the cheats menu turns trophies off until the next start, and so does loading a save
+  made after cheating. When started from RecompLauncher, the game also looks for known cheat programs by name, only on your PC.
+
 ## 1.5.1
 
 The city is no longer too bright, and explosions no longer crackle from being too loud.

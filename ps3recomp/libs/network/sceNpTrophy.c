@@ -39,6 +39,13 @@
  * -----------------------------------------------------------------------*/
 
 static int s_trophy_initialized = 0;
+
+/* Optional, set by the title: told about every trophy. earlier = 1: it was already in the saved file when the
+ * context was registered; 0: the game unlocked it just now (once per trophy and run, also when it was saved before). */
+void (*volatile g_trophy_report_fn)(s32 trophy_id, int earlier) = 0;
+/* Optional, set by the title: 0 = do not give this trophy now (cheats). It is neither saved nor reported, so it can
+ * still be earned later; the game is told that it worked. */
+int (*volatile g_trophy_allow_fn)(s32 trophy_id) = 0;
 static char s_storage_path[512] = "gamedata/trophies";
 
 /* Per-context data */
@@ -48,6 +55,7 @@ typedef struct {
     SceNpCommunicationId     commId;
     u8                       unlocked[SCE_NP_TROPHY_MAX_NUM_TROPHIES];
     u64                      unlock_time[SCE_NP_TROPHY_MAX_NUM_TROPHIES];
+    u8                       reported[SCE_NP_TROPHY_MAX_NUM_TROPHIES];   /* live unlock passed to g_trophy_report_fn */
     u32                      total_trophies;
 } TrophyContext;
 
@@ -320,6 +328,9 @@ s32 sceNpTrophyRegisterContext(SceNpTrophyContext context,
     /* Load any previously saved trophy data */
     trophy_load(&s_contexts[context]);
     s_contexts[context].registered = 1;
+    if (g_trophy_report_fn)
+        for (u32 i = 0; i < s_contexts[context].total_trophies; i++)
+            if (s_contexts[context].unlocked[i]) g_trophy_report_fn((s32)i, 1);
 
     printf("[sceNpTrophy] RegisterContext(ctx=%d, handle=%d, statusCb=0x%08X, "
            "arg=0x%08X) -> loaded saved data\n", context, handle, statusCb, arg);
@@ -482,6 +493,18 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
 
     if (trophyId < 0 || (u32)trophyId >= s_contexts[context].total_trophies)
         return SCE_NP_TROPHY_ERROR_INVALID_ARGUMENT;
+
+    if (g_trophy_allow_fn && !s_contexts[context].unlocked[trophyId] && !g_trophy_allow_fn(trophyId)) {
+        printf("[sceNpTrophy] trophy %d not given (cheats)\n", trophyId);
+        if (platinumId) vm_write32((u32)(uintptr_t)platinumId, (u32)SCE_NP_TROPHY_INVALID_TROPHY_ID);
+        return CELL_OK;
+    }
+
+    if (g_trophy_report_fn && !s_contexts[context].reported[trophyId] &&
+        (!g_trophy_allow_fn || g_trophy_allow_fn(trophyId))) {
+        s_contexts[context].reported[trophyId] = 1;
+        g_trophy_report_fn(trophyId, 0);
+    }
 
     if (s_contexts[context].unlocked[trophyId])
         return SCE_NP_TROPHY_ERROR_ALREADY_UNLOCKED;

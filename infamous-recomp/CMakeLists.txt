@@ -576,6 +576,7 @@ set(PORT_GAME_SOURCES
     main_native.cpp  # hand-written replacements of hot game functions
     anim_par.cpp  # animation command lists on helper threads
     trainer.cpp      # F10 in-game trainer (trainer.h)
+    achievements.cpp # trophies in RecompLauncher (achievements.h)
 )
 
 add_executable(${PROJECT_NAME}
@@ -687,8 +688,23 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
+# Recomp Achievements (ps3recomp/third_party/rl_achievements): the game's trophies in RecompLauncher
+set(RL_ACH_DIR "${PS3RECOMP_DIR}/third_party/rl_achievements")
+file(GLOB RL_ACH_RC "${RL_ACH_DIR}/third_party/rcheevos/src/runtime/*.c" "${RL_ACH_DIR}/third_party/rcheevos/src/util/*.c")
+add_library(rl_achievements STATIC "${RL_ACH_DIR}/src/rl_achievements.c" "${RL_ACH_DIR}/src/rl_ra.c"
+    "${RL_ACH_DIR}/third_party/cjson/cJSON.c" ${RL_ACH_RC})
+target_include_directories(rl_achievements PUBLIC "${RL_ACH_DIR}/include"
+    PRIVATE "${RL_ACH_DIR}/third_party/rcheevos/include" "${RL_ACH_DIR}/third_party/rcheevos/src" "${RL_ACH_DIR}/third_party/cjson")
+target_compile_definitions(rl_achievements PRIVATE RC_DISABLE_LUA)
+target_compile_options(rl_achievements PRIVATE -w)   # upstream code
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(rl_achievements PUBLIC Threads::Threads m)
+endif()
+
 target_link_libraries(${PROJECT_NAME} PRIVATE
     ps3recomp_runtime
+    rl_achievements
 )
 
 # The runtime is C++, and on Apple also Objective-C. Letting CMake infer the
