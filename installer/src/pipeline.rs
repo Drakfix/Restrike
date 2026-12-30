@@ -267,7 +267,7 @@ fn copy_game(dst: &Path, g: &game::Game) -> Result<()> {
     }
     if !missing.is_empty() {
         util::heading("Copying the game");
-        util::info("This drive can't hold a link to your game, so it is copied here.");
+        util::info("This drive can't hold a link to your game, so it is copied here (experimental).");
         util::write_file(&dst.join(setup::COPYING), stamp.as_bytes())?;
         let (mut done, mut told) = (0u64, 0u64);
         for (f, t, len) in missing {

@@ -1229,7 +1229,7 @@ fn phase_for(h: &str) -> Option<(f32, String)> {
         "Game files" => (0.25, "Checking your game"),
         "Checking the generated sources" => (0.26, "Checking for an earlier installation"),
         "Executable" => (0.26, "Unlocking the game's program file"),
-        "Copying the game" => (0.26, "Copying the game to this drive"),
+        "Copying the game" => (0.26, "Copying the game to this drive (experimental)"),
         "Regenerating the game code from your files" => (0.27, "Rebuilding the game code"),
         "Applying the port's patches" => (0.53, "Applying the PC port's changes"),
         "Compiler" => (0.55, "Preparing the compiler"),

@@ -166,7 +166,7 @@ def link(src, dst):
         import _winapi
         os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
         try: return _winapi.CreateJunction(os.path.abspath(src), os.path.abspath(dst))
-        except OSError: print('this drive can\'t hold a folder link: copying %s' % os.path.basename(src))
+        except OSError: print('this drive can\'t hold a folder link: copying %s (experimental)' % os.path.basename(src))
     mirror(src, dst)
 
 
