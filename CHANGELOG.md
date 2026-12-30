@@ -8,6 +8,8 @@ The section of a version becomes the text of its GitHub release, which the launc
   now never hides anything that moves.
 - **Missing helicopter fixed:** in "Hunt for the Ray Sphere" the helicopter could be missing at high frame rates, so the mission could not
   go on. It now swings the same at any frame rate.
+- **Skipped shockwave fixed:** with more than 8 detailed city blocks, the first mission could skip the shockwave in the parking lot where
+  Zeke's gun lies under a car. The mission's list of cars was too short for the bigger city.
 
 The newest work of [dombom645](https://github.com/dombom645)'s Tuned (test version 5.5) is in. Everything from here on is theirs.
 

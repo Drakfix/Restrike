@@ -68,6 +68,7 @@ extern "C" {
 uint32_t ppu_load_elf(const char* path);      /* ELF -> guest RAM, returns entry OPD */
 void     ppu_recomp_register(void);           /* generated: lifted table -> address map */
 void     sound_fade_init(void);               /* main_fade.h */
+void     script_lists_init(void);             /* main_blocks.h */
 void     ppu_hle_init(void);                  /* firmware import NID -> HLE handler */
 void     ppu_sysprx_register(void);           /* boot-critical CRT (sys_initialize_tls, ...) */
 void     ppu_fs_register(void);               /* cellFs over the real game directory */
@@ -1068,6 +1069,7 @@ int main(int argc, char** argv)
 
     ppu_recomp_register();   /* lifted function table -> address map */
     sound_fade_init();       /* slow volume fades at high frame rates (main_fade.h) */
+    script_lists_init();     /* mission scripts' lists with more than eight city blocks (main_blocks.h) */
     ps3_load_prx_modules();  /* this game's lifted system PRX, if it has any */
     ppu_hle_init();          /* firmware import NID -> HLE handlers */
     ppu_sysprx_register();   /* boot-critical CRT */
