@@ -39,6 +39,7 @@ pub struct Step {
 /// know, and one that was left behind by an interrupted update has to be able to finish it.
 const REVISED: &[(&str, u32)] = &[
     ("pad-icons", 2), // 14 sets: with the shoulder buttons and triggers swapped too
+    ("ui-font-cyrillic", 2), // new after 1.5.3: 2 so that an update makes it for those who have the game installed
 ];
 
 impl Step {
