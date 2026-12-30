@@ -5,7 +5,7 @@
 use eframe::egui::{self, pos2, vec2, Id, Rect, RichText, Ui, ViewportCommand};
 use infamous_installer::manifest::Addon;
 use infamous_installer::ui::{self, Karma, Sign, BAD, MARGIN, MUTED, TEXT};
-use infamous_installer::{addons, game, iso, setup, update, util};
+use infamous_installer::{addons, game, iso, pipeline, setup, update, util};
 use setup::{Check, GameInfo, GameProblem, GameSource, Installer};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -259,7 +259,16 @@ impl App {
     }
 
     fn space(&self) -> (u64, Option<u64>) {
-        let copy = self.game_info().map(|i| i.copy_bytes).unwrap_or(0);
+        let mut copy = self.game_info().map(|i| i.copy_bytes).unwrap_or(0);
+        // A game folder is copied too, if the drive can't hold a link to it.
+        if let Some(GameSource::Folder(p)) = &self.game {
+            let link = Path::new(self.location.trim()).join(&self.link_name);
+            if pipeline::cannot_link(p, &link)
+                && !game::locate(p).is_ok_and(|g| pipeline::is_copy_of(&link, &g.root))
+            {
+                copy = self.game_info().map(|i| i.folder_bytes).unwrap_or(0);
+            }
+        }
         let need = if self.existing.is_some() {
             2 << 30
         } else {

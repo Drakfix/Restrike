@@ -427,6 +427,68 @@ pub fn free_space(p: &Path) -> Option<u64> {
     }
 }
 
+/// Whether a folder link (a junction) can be made at `p`: Windows needs a local drive that knows them, so
+/// NTFS or ReFS, not exFAT, FAT32 or a network share. True if Windows can't say.
+pub fn can_link(p: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetVolumePathNameW(path: *const u16, root: *mut u16, len: u32) -> i32;
+            fn GetDriveTypeW(root: *const u16) -> u32;
+            fn GetVolumeInformationW(
+                root: *const u16,
+                name: *mut u16,
+                name_len: u32,
+                serial: *mut u32,
+                component_len: *mut u32,
+                flags: *mut u32,
+                fs_name: *mut u16,
+                fs_name_len: u32,
+            ) -> i32;
+        }
+        const DRIVE_REMOTE: u32 = 4;
+        const FILE_SUPPORTS_REPARSE_POINTS: u32 = 0x80;
+        let mut d = absolute(p);
+        while !d.exists() {
+            match d.parent() {
+                Some(up) => d = up.to_path_buf(),
+                None => return true,
+            }
+        }
+        let w: Vec<u16> = d.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut root = [0u16; 1024];
+        // SAFETY: w and root are NUL-terminated; the lengths and out pointers match the buffers.
+        unsafe {
+            if GetVolumePathNameW(w.as_ptr(), root.as_mut_ptr(), root.len() as u32) == 0 {
+                return true;
+            }
+            if GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE {
+                return false;
+            }
+            let mut flags = 0u32;
+            let none = std::ptr::null_mut();
+            let ok = GetVolumeInformationW(
+                root.as_ptr(),
+                std::ptr::null_mut(),
+                0,
+                none,
+                none,
+                &mut flags,
+                std::ptr::null_mut(),
+                0,
+            );
+            ok == 0 || flags & FILE_SUPPORTS_REPARSE_POINTS != 0
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = p;
+        true
+    }
+}
+
 /// Find an executable on a PATH-style string (PATHEXT handled on Windows).
 pub fn find_in_path(name: &str, path_var: Option<&str>) -> Option<PathBuf> {
     let path_var = match path_var {

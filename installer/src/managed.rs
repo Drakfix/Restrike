@@ -243,6 +243,13 @@ fn run(root: &Path, args: &[String]) -> std::result::Result<(), Stop> {
     // 3. What would only fail after a long wait.
     let unlock = unlock(root, &title_id, source.as_ref(), &link, a.unlock.as_deref())?;
     let on_disk = |d: &Path| d.join(".copied-from-disc-image").is_file();
+    // a game folder is copied too, if this drive can't hold a link to it
+    let bytes = match &source {
+        Some(src @ GameSource::Folder(p)) if pipeline::cannot_link(p, &link) => {
+            setup::check_game(src, &m.title_ids).map_or(0, |i| i.folder_bytes)
+        }
+        _ => bytes,
+    };
     let need = setup::space_needed(0, if on_disk(&link) { 0 } else { bytes });
     let built = m_exe(root).is_some();
     if let (Some(free), false) = (util::free_space(root), built) {
@@ -293,7 +300,9 @@ fn run(root: &Path, args: &[String]) -> std::result::Result<(), Stop> {
             Some(link.clone())
         }
         Some(GameSource::Folder(p)) => {
-            if !inside(p, &link) {
+            // an earlier copy of this same folder stays, so it is not copied again
+            let copied = game::locate(p).is_ok_and(|g| pipeline::is_copy_of(&link, &g.root));
+            if !inside(p, &link) && !copied {
                 setup::forget_copied_disc(&link)?;
             }
             Some(p.clone())

@@ -333,6 +333,8 @@ pub struct GameInfo {
     pub title_id: String,
     /// Bytes to copy (disc images) or 0 (folders are linked, not copied).
     pub copy_bytes: u64,
+    /// What a copy of a game folder takes, on a drive that can't hold a link to it.
+    pub folder_bytes: u64,
     pub encrypted: bool,
     /// The program file still has to be decrypted (by RPCS3).
     pub needs_rpcs3: bool,
@@ -367,6 +369,7 @@ impl std::fmt::Display for GameProblem {
 
 pub fn check_game(src: &GameSource, title_ids: &[String]) -> Result<GameInfo, GameProblem> {
     let other = |e: util::Error| GameProblem::Other(e.to_string());
+    let mut folder_bytes = 0;
     let (sfo, copy_bytes, encrypted, needs_rpcs3) = match src {
         GameSource::Iso { path, .. }
             if path
@@ -409,6 +412,7 @@ pub fn check_game(src: &GameSource, title_ids: &[String]) -> Result<GameInfo, Ga
                 game::classify(&g.eboot_bin()),
                 Ok(game::Kind::Elf | game::Kind::DebugSelf)
             );
+            folder_bytes = crate::pipeline::copy_size(&g).unwrap_or(0);
             (g.sfo, 0, false, !(elf_ok || bin_plain))
         }
     };
@@ -421,6 +425,7 @@ pub fn check_game(src: &GameSource, title_ids: &[String]) -> Result<GameInfo, Ga
         title,
         title_id,
         copy_bytes,
+        folder_bytes,
         encrypted,
         needs_rpcs3,
     })
@@ -1041,7 +1046,7 @@ pub(crate) fn copy_disc(
 }
 
 pub(crate) const COPIED: &str = ".copied-from-disc-image";
-const COPYING: &str = ".copying-from-disc-image";
+pub(crate) const COPYING: &str = ".copying-from-disc-image";
 
 /// Delete a copy `copy_disc` made, for RecompLauncher installs only: nobody else keeps files there. Anything else at
 /// `dest`, such as the link to a player's own folder, stays.
@@ -1154,7 +1159,7 @@ pub(crate) fn run_cli(
             }
         } else if let Some(d) = t
             .strip_prefix('[')
-            .and_then(|x| x.strip_suffix(" downloaded]"))
+            .and_then(|x| x.strip_suffix(" downloaded]").or(x.strip_suffix(" copied]")))
         {
             set(base, "", d);
         } else if t.starts_with('[') && base < 0.25 {
@@ -1224,6 +1229,7 @@ fn phase_for(h: &str) -> Option<(f32, String)> {
         "Game files" => (0.25, "Checking your game"),
         "Checking the generated sources" => (0.26, "Checking for an earlier installation"),
         "Executable" => (0.26, "Unlocking the game's program file"),
+        "Copying the game" => (0.26, "Copying the game to this drive"),
         "Regenerating the game code from your files" => (0.27, "Rebuilding the game code"),
         "Applying the port's patches" => (0.53, "Applying the PC port's changes"),
         "Compiler" => (0.55, "Preparing the compiler"),

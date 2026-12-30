@@ -7,6 +7,7 @@ use crate::game;
 use crate::hash;
 use crate::lock::{Entry, Lock, State};
 use crate::manifest::{Manifest, Step, MAIN_LOCK, MAIN_VERSION};
+use crate::setup;
 use crate::util::{self, Ctx, Result};
 use std::collections::BTreeSet;
 use std::fs;
@@ -104,6 +105,15 @@ pub fn game_vars(v: &mut Vars, m: &Manifest, g: &game::Game, elf: &Path) -> Resu
 /// `PS3_GAME` link in it, so everything finds the layout of a disc. Returns the game as seen there.
 pub fn link_game(ws_root: &Path, link_name: &str, g: &game::Game) -> Result<Option<game::Game>> {
     let dst = ws_root.join(link_name);
+    if cannot_link(&g.root, &dst) {
+        copy_game(&dst, g)?;
+        return Ok(Some(game::Game {
+            usrdir: dst.join("PS3_GAME").join("USRDIR"),
+            root: dst,
+            installed: false,
+            sfo: g.sfo.clone(),
+        }));
+    }
     if !g.installed {
         // The folder made for an installed game before.
         if util::absolute(&dst) != g.root && is_installed_link(&dst) {
@@ -176,6 +186,107 @@ pub fn drop_wiped(build: &Path) -> usize {
         }
     }
     n
+}
+
+/// The game at `game` would have to be linked to `link`, and that drive can't hold a link. A copy that is
+/// already there (of a folder, or unpacked from a disc image) needs none.
+pub fn cannot_link(game: &Path, link: &Path) -> bool {
+    let there = match (game.canonicalize(), link.canonicalize()) {
+        (Ok(g), Ok(l)) => g.starts_with(l),
+        _ => false,
+    };
+    !there && !util::can_link(link)
+}
+
+/// What a copy of the folder `root` is marked with.
+fn copy_stamp(root: &Path) -> String {
+    format!("folder|{}", util::path_str(&util::absolute(root)))
+}
+
+/// `dst` holds a finished copy of the game folder `root`.
+pub fn is_copy_of(dst: &Path, root: &Path) -> bool {
+    fs::read_to_string(dst.join(setup::COPIED)).is_ok_and(|s| s == copy_stamp(root))
+}
+
+/// Every file under `dir`, with its size. Links are not followed.
+fn files_in(dir: &Path) -> Result<Vec<(PathBuf, u64)>> {
+    let mut files = Vec::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for e in fs::read_dir(&d).ctx(|| format!("reading {}", d.display()))? {
+            let e = e.ctx(|| format!("reading {}", d.display()))?;
+            let m = e.metadata().ctx(|| format!("reading {}", e.path().display()))?;
+            if m.is_dir() {
+                dirs.push(e.path());
+            } else if m.is_file() {
+                files.push((e.path(), m.len()));
+            }
+        }
+    }
+    Ok(files)
+}
+
+/// The bytes a copy of this game takes.
+pub fn copy_size(g: &game::Game) -> Result<u64> {
+    Ok(files_in(&g.content_dir())?.iter().map(|f| f.1).sum())
+}
+
+/// For a drive that can't hold a link: `dst` becomes a copy of the game, laid out like a disc. Only a folder that
+/// is empty or holds a copy made here is written to. A finished copy of the same folder only gets what is missing.
+fn copy_game(dst: &Path, g: &game::Game) -> Result<()> {
+    unlink_if_linked(dst)?;
+    let stamp = copy_stamp(&g.root);
+    let same = is_copy_of(dst, &g.root);
+    let ours = dst.join(setup::COPIED).is_file() || dst.join(setup::COPYING).is_file();
+    if ours && !same {
+        fs::remove_dir_all(dst).ctx(|| format!("removing the earlier copy in {}", dst.display()))?;
+    } else if !ours && fs::read_dir(dst).is_ok_and(|mut d| d.next().is_some()) {
+        bail!(
+            "{} already exists and is not your game folder ({}).\n    Move it away or point --game at it.",
+            dst.display(),
+            g.root.display()
+        );
+    }
+    let from = g.content_dir();
+    let to = dst.join("PS3_GAME");
+    let files = files_in(&from)?;
+    let missing: Vec<_> = files
+        .iter()
+        .map(|(f, len)| (f, to.join(f.strip_prefix(&from).unwrap_or(f)), *len))
+        .filter(|(_, t, len)| !fs::metadata(t).is_ok_and(|m| m.len() == *len))
+        .collect();
+    let total: u64 = missing.iter().map(|x| x.2).sum();
+    if let Some(free) = util::free_space(dst) {
+        if free < total {
+            bail!(
+                "not enough free space to copy the game: {} are needed and {} are free.",
+                util::human_bytes(total),
+                util::human_bytes(free)
+            );
+        }
+    }
+    if !missing.is_empty() {
+        util::heading("Copying the game");
+        util::info("This drive can't hold a link to your game, so it is copied here.");
+        util::write_file(&dst.join(setup::COPYING), stamp.as_bytes())?;
+        let (mut done, mut told) = (0u64, 0u64);
+        for (f, t, len) in missing {
+            util::copy_file(f, &t)?;
+            done += len;
+            if done - told >= 200 << 20 || done == total {
+                told = done;
+                println!("[{} of {} copied]", util::human_bytes(done), util::human_bytes(total));
+            }
+        }
+    }
+    // a disc dump has this next to PS3_GAME
+    let sfb = g.root.join("PS3_DISC.SFB");
+    if !g.installed && sfb.is_file() {
+        util::copy_file(&sfb, &dst.join("PS3_DISC.SFB"))?;
+    }
+    util::write_file(&dst.join(setup::COPIED), stamp.as_bytes())?;
+    let _ = fs::remove_file(dst.join(setup::COPYING));
+    Ok(())
 }
 
 /// Remove the link at `dst`, if there is one, so that writing there can't end up in the player's own folder.
@@ -853,5 +964,49 @@ mod tests {
         files.sort();
         assert_eq!(files, [".github/x.yml", ".gitignore", "a.txt"]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_drive_without_links_gets_a_copy() {
+        let d = std::env::temp_dir().join(format!("restrike-copy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        // an installed PlayStation Store game
+        let theirs = d.join("NPUA80480");
+        fs::create_dir_all(theirs.join("USRDIR")).unwrap();
+        fs::write(theirs.join("USRDIR").join("EBOOT.BIN"), b"program").unwrap();
+        let g = game::Game {
+            root: theirs.clone(),
+            installed: true,
+            usrdir: theirs.join("USRDIR"),
+            sfo: Default::default(),
+        };
+        let dst = d.join("install").join("link");
+        fs::create_dir_all(&dst).unwrap();
+        copy_game(&dst, &g).unwrap();
+        let copy = dst.join("PS3_GAME").join("USRDIR").join("EBOOT.BIN");
+        assert_eq!(fs::read(&copy).unwrap(), b"program");
+        assert!(is_copy_of(&dst, &theirs) && !dst.join(setup::COPYING).exists());
+        // again: only what is missing
+        fs::remove_file(&copy).unwrap();
+        copy_game(&dst, &g).unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), b"program");
+        // another folder replaces the copy
+        let other = game::Game {
+            root: d.join("disc"),
+            installed: false,
+            usrdir: d.join("disc").join("PS3_GAME").join("USRDIR"),
+            sfo: Default::default(),
+        };
+        fs::create_dir_all(&other.usrdir).unwrap();
+        fs::write(other.usrdir.join("DATA"), b"disc").unwrap();
+        copy_game(&dst, &other).unwrap();
+        assert!(!copy.exists() && dst.join("PS3_GAME").join("USRDIR").join("DATA").is_file());
+        // a folder that is not a copy made here is left alone
+        let full = d.join("full");
+        fs::create_dir_all(&full).unwrap();
+        fs::write(full.join("mine"), b"x").unwrap();
+        assert!(copy_game(&full, &g).is_err());
+        assert!(full.join("mine").is_file() && theirs.join("USRDIR").is_dir());
+        let _ = fs::remove_dir_all(&d);
     }
 }
