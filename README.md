@@ -408,4 +408,4 @@ upscaler or mods you have enabled.
 - [Lorenzo Aiello](https://github.com/aiellolorenzo23) and [ibrahimpuri](https://github.com/ibrahimpuri), who supported the original project.
 - The menus and the controller icons use the font [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) (SIL Open Font License,
   [text](infamous-recomp/tools/fonts/OFL.txt)).
-- [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and AMD for FSR 1.0 (MIT). Their notices are in the files.
+- [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and for finding the faults above 120 and 300 FPS that `main_fade.h` puts right ([his inFAMOUS port](https://github.com/SamiEnazi/infamous-port), MIT), and AMD for FSR 1.0 (MIT). Their notices are in the files.
