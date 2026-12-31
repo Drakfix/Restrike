@@ -2,6 +2,14 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Not released yet
+
+- **Trains at high frame rates:** a train that had stopped did not start again above about 100 FPS. Now it does.
+- **Aiming at high frame rates:** a shot takes into account what was near your aim a moment before. Above about 100 FPS that moment was too short.
+- **Broken pieces at high frame rates:** pieces of broken things hit each other too early and flew apart too hard.
+
+All three were found by [SamiEnazi's port](https://github.com/SamiEnazi/infamous-port).
+
 ## 1.6.0
 
 The newest work of dombom645's Tuned (test version 5.5) is in, and four bugs are fixed.

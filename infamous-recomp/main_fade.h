@@ -84,6 +84,38 @@ static void turn_speed(ppu_context* ctx)
     }
     func_002802F8(ctx);
 }
+/* Two more that count frames instead of time. Both found by SamiEnazi's port. HIGH_FPS_LOG=1 prints what they see, also with HIGH_FPS_FIX=0.
+ * func_00066F00 (r3 a broken piece): it passes through what it broke off from and through its siblings in the frame of its first turn only (+328 = that
+ * tick). At 240 a second it still sticks in them a frame later and is thrown apart. Here it passes for as long as at 60 frames a second.
+ * func_002AA138 (r3 Cole's aim): while he aims it notes what is near the line he aims along, 16 moments, one a frame. A shot looks from 0.1 s before
+ * to 0.05 s after it. Above 107 frames a second 16 moments are less than that (0.05 s at 270). Here a moment replaces the one before while the two are
+ * less than 16 ticks apart. (SamiEnazi's port calls it a blow; punches do not use it.) */
+void func_00066F00(ppu_context*); void func_002AA138(ppu_context*);
+static bool s_fps_log;
+static uint32_t game_clock(const ppu_context* ctx) { return rd32(rd32((uint32_t)ctx->gpr[2] - 0x7AF4) - 0x7FF0); }   /* +0 the frame's seconds, +4 ticks, +8 the world's seconds, +10 its pace */
+static bool short_frame(uint32_t K) { const float s = rdf(K); return s > 0.0f && s < 1.0f / 66.0f; }
+static void piece_touches(ppu_context* ctx)
+{
+    if (s_fps_log) { static unsigned n; if (++n == 1 || n % 1000 == 0) fprintf(stderr, "[PIECES] %u contacts\n", n); }
+    const uint32_t K = game_clock(ctx), at = (uint32_t)ctx->gpr[3] + 0x328, first = rd32(at), now = rd32(K + 4), passed = now - first; bool free = false;
+    if (first != (uint32_t)-14400 && passed && short_frame(K)) {
+        const float pace = rdf(K + 0x10), len = rdf(K + 8); const uint32_t most = pace > 0.0f && pace < 1.0f ? (uint32_t)(44.0f * pace) : 44u;
+        free = len > 0.0f && len < 1.0f && passed < most && passed + (uint32_t)(len * 1440.0f + 0.5f) < most;
+    }
+    if (free && s_fps_log) { static unsigned n; if (++n <= 40) fprintf(stderr, "[PIECES] piece %08X touched %u ticks after its first turn (48 = two frames at 60)\n", at - 0x328, passed); }
+    if (free && s_high_fps) { vm_write32(at, now); func_00066F00(ctx); drain(ctx); vm_write32(at, first); } else func_00066F00(ctx);
+}
+static void aim_moment(ppu_context* ctx)
+{
+    if (s_fps_log) { static unsigned n; if (++n == 1 || n % 1000 == 0) fprintf(stderr, "[AIM] %u moments\n", n); }
+    const uint32_t R = (uint32_t)ctx->gpr[3] + 0x40, newest = rd32(R + 0x2A10), count = rd32(R + 0x2A14); const auto tick = [R](uint32_t i) { return rd32(R + 0x450 + 608 * (i & 15)); };
+    if (newest < 16 && count <= 16 && count >= 2) {
+        if (s_fps_log && count == 16) { static uint32_t last; const uint32_t now = tick(newest); if (now - last > 1440) { last = now; fprintf(stderr, "[AIM] %08X: 16 moments hold %u ticks (a shot looks at 216)\n", R - 0x40, now - tick(newest + 1)); } }
+        if (s_high_fps && short_frame(game_clock(ctx)) && tick(newest) - tick(newest + 15) < 16) { vm_write32(R + 0x2A10, (newest + 15) & 15); vm_write32(R + 0x2A14, count - 1); }
+    }
+    func_002AA138(ctx);
+}
+static void aim_moment_20(ppu_context* ctx) { ctx->gpr[3] = ctx->gpr[3] - 20; aim_moment(ctx); }   /* func_004BE8F0: the same, asked through the part at +20 */
 extern "C" void sound_fade_init(void)
 {
     if (const char* h = getenv("HIGH_FPS_FIX")) if (*h == '0') s_high_fps = false;
@@ -91,6 +123,8 @@ extern "C" void sound_fade_init(void)
     if (s_high_fps) ppu_register_function(PGM(0x150FF0), pad_strongest);
 #endif
     if (s_high_fps) ppu_register_function(PGM(0x2802F8), turn_speed);
+    if (const char* l = getenv("HIGH_FPS_LOG")) s_fps_log = *l == '1';
+    if (s_high_fps || s_fps_log) { ppu_register_function(PGM(0x66F00), piece_touches); ppu_register_function(PGM(0x2AA138), aim_moment); ppu_register_function(PGM(0x4BE8F0), aim_moment_20); }
     const char* e = getenv("SOUND_FADE_FIX"); if (e && *e == '0') return;
     ppu_register_function(PGM(0x2887E0), sound_vol_a); ppu_register_function(PGM(0x2896C0), sound_vol_b); ppu_register_function(PGM(0x289FB8), sound_vol_c);
 }
