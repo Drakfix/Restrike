@@ -22,6 +22,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 **Settings:**
 
+- **Bloom** (Settings > Graphics > Effects): turn it off to remove the glow around lamps, signs and other bright things. Works right
+  away. Asked for, and the effect found, by ResPulse ([issue 22](https://github.com/Drakfix/Restrike/issues/22)).
 - **NVIDIA DLSS / DLAA** and **AMD FSR** are now also listed in the game's menu when they are not installed, with a line that says where to
   add them ([issue 40](https://github.com/Drakfix/Restrike/issues/40)).
 

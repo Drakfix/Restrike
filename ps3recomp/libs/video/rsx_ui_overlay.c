@@ -803,6 +803,7 @@ static MItem s_mi[] = {
     { "DIST_BLUR",       "Distance Blur",      0, 3, { "game", "nohaze", "off" }, { "Original", "No Haze", "Off" } },
     { "DIST_FOG",        "Distance Fog",       0, 2, { "1", "0" }, { "On (original)", "Off" } },
     { "COLOR_FILTER",    "Colour Filter",      0, 2, { "1", "0" }, { "On (original)", "Off" } },
+    { "BLOOM",           "Bloom",              0, 2, { "1", "0" }, { "On (original)", "Off" } },
     { "CUTSCENE_BARS",   "Cutscene Black Bars", 0, 2, { "1", "0" }, { "On (original)", "Off" } },
     { "TEX_ANISO",       "Texture Filtering",  0, 5, { "-1", "0", "4", "8", "16" }, { "Game Default", "Bilinear", "4x Anisotropic", "8x Anisotropic", "16x Anisotropic" } },
     { "TEX_MIPS",        "Mipmaps",            0, 2, { "1", "0" }, { "On", "Off" } },
@@ -867,7 +868,7 @@ static const char* const s_page[PAGE_N][PAGE_ROWS] = {
     { "#Light and shadow", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW",
       "#City", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "LOD_SHADOW_ORIG", "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "HIDE_LAST",
       "#Textures", "TEX_ANISO", "TEX_MIPS", "MAP_ICONS",
-      "#Effects", "DIST_FOG", "DIST_BLUR", "COLOR_FILTER", "CUTSCENE_BARS" },
+      "#Effects", "DIST_FOG", "DIST_BLUR", "BLOOM", "COLOR_FILTER", "CUTSCENE_BARS" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
       "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_LOOK", "PAD_MOUSE_AIM", "PAD_MOUSE_INVERT_Y", "PAD_MOUSE_FOLLOW", "PAD_RUN_DEFAULT" },
     { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
@@ -880,7 +881,7 @@ static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
 static int mi_live_gfx(const char* k)   /* the graphics settings rsx_gfxset.h switches while the game runs */
 {
-    static const char* const g[] = { "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "DIST_FOG", "COLOR_FILTER", "CUTSCENE_BARS", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
+    static const char* const g[] = { "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "DIST_FOG", "COLOR_FILTER", "BLOOM", "CUTSCENE_BARS", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
     for (int i = 0; i < (int)(sizeof g / sizeof g[0]); i++) if (!strcmp(k, g[i])) return 1;
     return 0;
 }
@@ -977,6 +978,7 @@ static const char* mi_help(int i)
         { "DIST_BLUR",       "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too." },
         { "DIST_FOG",        "Off shows the far city clearly. You also see where it ends: objects popping in and a hard line on the water." },
         { "COLOR_FILTER",    "Off keeps full colour instead of the washed-out look, which grows stronger with distance." },
+        { "BLOOM",           "Off removes the glow around lamps, signs and other bright things. The night looks cleaner, above all on OLED screens." },
         { "CUTSCENE_BARS",   "Off removes the black strips at the top and bottom of cutscenes. You may see things that were meant to be hidden." },
         { "TEX_ANISO",       "Sharper ground and walls seen at a flat angle." },
         { "TEX_MIPS",        "Off = distant surfaces shimmer. Only for comparing." },

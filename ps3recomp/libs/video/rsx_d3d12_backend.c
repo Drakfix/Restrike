@@ -22,8 +22,8 @@
 #include "rsx_primitives.h"
 extern volatile int g_rsx_live_off;   /* local: rsx_commands.c, MEMCMD rsxoff */
 float g_rsx_dist_blur = 0.0f;   /* DIST_BLUR (rsx_gfxset.h): 0 the game's distance blur, 1 without the haze, 2 off; read by one shader (b1[4].w) */
-/* local (issue 22), rsx_gfxset.h, all three live, 0 = the game's look: DIST_FOG off (b1[0].z), COLOR_FILTER off (b1[0].w), CUTSCENE_BARS off */
-float g_rsx_no_fog = 0.0f, g_rsx_no_filter = 0.0f; int g_rsx_no_bars = 0;
+/* local (issue 22), rsx_gfxset.h, all live, 0 = the game's look: DIST_FOG off (b1[0].z), COLOR_FILTER off (b1[0].w), BLOOM off (b1[1].z), CUTSCENE_BARS off */
+float g_rsx_no_fog = 0.0f, g_rsx_no_filter = 0.0f, g_rsx_no_bloom = 0.0f; int g_rsx_no_bars = 0;
 #include "rsx_vertex_fetch.h"
 #include "rsx_texture_layout.h"
 #include <stdio.h>
@@ -5729,6 +5729,17 @@ static ID3D12PipelineState* vp_get_fp_pso_impl(int vsk /* VSK(shader slot, verte
             static int said = 0; if (!said) { said = 1; fprintf(stderr, "[GFXFX] fog and colour step found%c", 10); }
         }
     }
+    /* BLOOM (rsx_b1_pre[1].z, live, 1 = off): the game's last full-screen step lays the light beams and then the blurred bright spots
+     * over the picture. Only the bright spots are left out; the blur itself is one program with other uses and stays. */
+    {
+        static const char* const fx[3] = { "(((h[0]).xyzw) + ((h[1]).xyzw))",                                  /* + the glow */
+                                           "((-((h[0]).wwww)) * ((h[3]).xyzw) + ((h[3]).xyzw))",              /* room for the beams */
+                                           "(((h[0]).xyzw) * (-((h[2]).xyzw)) + ((h[0]).xyzw))" };            /* contrast curve */
+        if (strstr(hlsl, "rsx_b1_pre") && strstr(hlsl, fx[0]) && strstr(hlsl, fx[1]) && strstr(hlsl, fx[2])) {
+            hlsl_replace_all(hlsl, sizeof hlsl, fx[0], "(rsx_b1_pre[1].z > 0.5 ? ((h[0]).xyzw) : (((h[0]).xyzw) + ((h[1]).xyzw)))");
+            static int said = 0; if (!said) { said = 1; fprintf(stderr, "[GFXFX] bloom step found%c", 10); }
+        }
+    }
     /* FP_LIST=1: every program the title actually compiles, with its size. A
      * fragment program that hangs the GPU shows up here as an implausible
      * instruction count long before it shows up as a TDR. */
@@ -8984,7 +8995,7 @@ static void vp_record_fp(u32 slot, const D3D12DrawRecord* dr, u32 vcount)
             }
             ts[_u*4+0] = sx; ts[_u*4+1] = sy; ts[_u*4+2] = 0.0f; ts[_u*4+3] = 0.0f;
         }
-        ts[2] = g_rsx_no_fog; ts[3] = g_rsx_no_filter;
+        ts[2] = g_rsx_no_fog; ts[3] = g_rsx_no_filter; ts[6] = g_rsx_no_bloom;
         /* rsx_alphatest (b1[4]): x=enable, y=ref/255, z=func-0x200. D3D12
          * has no fixed alpha test; guest FPs discard on it dynamically
          * (wave's colour wheel is a disc via alpha test -- without it the

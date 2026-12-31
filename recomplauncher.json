@@ -453,6 +453,17 @@
       "defaults": { "COLOR_FILTER": "1" }
     },
     {
+      "id": "bloom",
+      "label": "Bloom",
+      "group": "Graphics",
+      "help": "Off removes the glow around lamps, signs and other bright things. The night looks cleaner, above all on OLED screens.",
+      "choices": [
+        { "label": "On (original)", "set": { "BLOOM": "1" } },
+        { "label": "Off", "set": { "BLOOM": "0" } }
+      ],
+      "defaults": { "BLOOM": "1" }
+    },
+    {
       "id": "cutscene_bars",
       "label": "Cutscene Black Bars",
       "group": "Graphics",

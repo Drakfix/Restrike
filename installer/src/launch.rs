@@ -446,6 +446,14 @@ const QUALITY: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "BLOOM",
+        label: "Bloom",
+        hint: "Off removes the glow around lamps, signs and other bright things. The night looks cleaner, above all on OLED screens.",
+        vals: &["1", "0"],
+        names: &["On (original)", "Off"],
+        fallback: 0,
+    },
+    Row {
         key: "CUTSCENE_BARS",
         label: "Cutscene Black Bars",
         hint: "Off removes the black strips at the top and bottom of cutscenes. You may see things that were meant to be hidden.",
@@ -915,6 +923,7 @@ const INI_ORDER: &[&str] = &[
     "DIST_BLUR",
     "DIST_FOG",
     "COLOR_FILTER",
+    "BLOOM",
     "CUTSCENE_BARS",
     "TEX_ANISO",
     "TEX_MIPS",
@@ -1504,8 +1513,8 @@ mod tests {
                 continue;
             };
             let key = rest.split('"').next().unwrap();
-            // Only in test builds of the game.
-            if key != "CUTSCENE_SKIP" {
+            // Only in test builds of the game; and lines of the game's menu that say what is not installed.
+            if !["CUTSCENE_SKIP", "DLSS_ADD", "FSR_ADD"].contains(&key) {
                 assert!(rows.iter().any(|r| r.key == key), "{key}");
             }
         }

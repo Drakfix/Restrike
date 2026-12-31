@@ -55,7 +55,7 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **Picture switches**
 
-- **Distance Fog, Colour Filter and Cutscene Black Bars** can each be turned off. *On, as in the original; **Settings** >
+- **Distance Fog, Bloom, Colour Filter and Cutscene Black Bars** can each be turned off. *On, as in the original; **Settings** >
   **Graphics** > **Effects**.*
 
 **Menus you can find and read**
