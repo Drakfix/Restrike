@@ -633,6 +633,14 @@ const CONTROLS: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "PAD_MOUSE_FOLLOW",
+        label: "Camera Follows Cole",
+        hint: "The view turns back behind Cole when the mouse rests while he moves. Off: only the mouse turns it. For Native mouse look.",
+        vals: &["1", "0"],
+        names: &["On (original)", "Off"],
+        fallback: 0,
+    },
+    Row {
         key: "PAD_RUN_DEFAULT",
         label: "Default Movement",
         hint: "Keyboard: hold Shift for the other speed.",
@@ -892,6 +900,7 @@ const INI_ORDER: &[&str] = &[
     "PAD_MOUSE_LOOK",
     "PAD_MOUSE_AIM",
     "PAD_MOUSE_INVERT_Y",
+    "PAD_MOUSE_FOLLOW",
     "PAD_RUN_DEFAULT",
     "PAD_PORT_DZ",
     "PAD_DZ_RIGHT",

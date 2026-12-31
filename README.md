@@ -289,7 +289,8 @@ so it takes a little longer. Controllers work as on the console, and keyboard an
 and any frame rate, with no smoothing, no acceleration and no aim assist. **Mouse Speed** and **Aim Mouse Speed** are under
 **Settings** > **Controls** in the launcher or with **F12** in the game. At 100% and 800 DPI, a full turn takes 11 cm of desk,
 14 cm while aiming. **Mouse Look** > **Stick** makes the mouse work like a controller stick instead.
-In `settings.ini`: `PAD_MOUSE_LOOK`, `PAD_MOUSE_AIM` (per cent) and `PAD_MOUSE_NATIVE` (`1` Native, `0` Stick).
+When the mouse rests while Cole moves, the view slowly turns back behind him, as in the original. **Camera Follows Cole** turns that off.
+In `settings.ini`: `PAD_MOUSE_LOOK`, `PAD_MOUSE_AIM` (per cent), `PAD_MOUSE_NATIVE` (`1` Native, `0` Stick) and `PAD_MOUSE_FOLLOW` (`1` on, `0` off).
 
 Hold the right mouse button to aim and click the left button to shoot. Hold **Alt** to release the pointer.
 On the map (**Tab**), move the mouse to pan and use the wheel to zoom.

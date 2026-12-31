@@ -355,7 +355,7 @@ static void pad_mouse_lstick(u32 ctrl, long dx, long dy, double dt, int captured
  * and forgets what is left; sideways counted 2.5 times as much as up and down; and while aiming, the help that pulls a stick towards
  * an enemy bent and slowed the mouse. Now each count turns the camera by the same angle, added right to the angle the game keeps. */
 static int s_native, s_right_stick;
-volatile int g_ui_mouse_native = -1, g_ui_mouse_invert_y = -1;
+volatile int g_ui_mouse_native = -1, g_ui_mouse_invert_y = -1, g_ui_mouse_follow = -1;
 extern volatile int g_ui_mouse_look, g_ui_mouse_aim;   /* per cent, 0 = not set there */
 static MouseReader s_orbit_in, s_aim_in, s_stick_in;
 static long s_orbit_dx, s_orbit_dy;
@@ -416,10 +416,13 @@ static int pad_mouse_heard(u32 ctrl)
 /* Third-person camera (func_00073AB8), where it asks whether the right stick is pushed: does the mouse steer? For a while after the
  * last movement it still does, so the view stays where it was put. Without that the camera went back to its own ways in every frame
  * without a count (a slow hand, or more frames than the mouse sends), and to and fro between the two. */
-static double pad_mouse_hold(void)
+static int pad_mouse_steers(void)
 {
-    static double v = -1; if (v < 0) v = pad_envi("PAD_MOUSE_HOLD", 2500);
-    return v;
+    static double hold = -1; if (hold < 0) hold = pad_envi("PAD_MOUSE_HOLD", 2500);
+    static int env = -1; if (env < 0) env = pad_envi("PAD_MOUSE_FOLLOW", 1) != 0;
+    /* PAD_MOUSE_FOLLOW=0 ("Camera Follows Cole" off): for good, until a controller's stick is used */
+    if (!(g_ui_mouse_follow >= 0 ? g_ui_mouse_follow : env) && s_look_is_mouse) return 1;
+    return pad_ms() - s_orbit_ms < hold;
 }
 int ps3_pad_mouse_orbit(u32 cam, u32 ctrl)
 {
@@ -433,7 +436,8 @@ int ps3_pad_mouse_orbit(u32 cam, u32 ctrl)
     const int moved = pad_mouse_take(&s_orbit_in, &s_orbit_dx, &s_orbit_dy);
     if (!pad_mouse_heard(ctrl)) { s_orbit_dx = s_orbit_dy = 0; s_orbit_ms = -1e9; return 0; }
     if (moved) { s_orbit_ms = pad_ms(); s_look_is_mouse = 1; }
-    return g_pad_mouse_captured && !s_pad_kbm_map_active && pad_ms() - s_orbit_ms < pad_mouse_hold();
+    if (s_right_stick) s_look_is_mouse = 0;
+    return g_pad_mouse_captured && !s_pad_kbm_map_active && pad_mouse_steers();
 }
 /* ... and where it has its new angles: yaw (left is more), pitch (down is more), distance.
  * cam+0x290 holds an axis (1 yaw, 2 pitch). Only the lesson at the start of the story sets it: "look up at the chopper", then
@@ -610,7 +614,7 @@ void ps3_pad_mouse_inject(u32 ctrl)
  * Controller stick unchanged. PAD_MOUSE_RAWTURN=0 = off. */
 int ps3_pad_mouse_raw_turn(void)
 {
-    if (s_native) return !s_right_stick && pad_ms() - s_orbit_ms < pad_mouse_hold();   /* no stick: no speed left over */
+    if (s_native) return !s_right_stick && pad_mouse_steers();   /* no stick: no speed left over */
     static int on = -1;
     if (on < 0) { on = pad_envi("PAD_MOUSE_RAWTURN", 1);
                   printf("[cellPad] v153 mouse raw turn (no turn acceleration / axis snap): %s\n", on ? "ON" : "off"); fflush(stdout); }

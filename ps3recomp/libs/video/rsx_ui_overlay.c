@@ -693,7 +693,7 @@ volatile int g_ui_map_icons = -1;    /* local: -1 env, 0 the game's small map sy
 volatile int g_ui_pad_cross = -1;    /* local: -1 env, 0 hide the black cross behind the HUD's four buttons, 1 keep it */
 extern volatile int g_ui_pad_swap;   /* cellPad.c: -1 env, 0 L1/R1 (original), 1 L2/R2 (triggers) */
 const char* rsx_pi_auto(void); const char* rsx_pi_mod(void);
-extern volatile int g_ui_mouse_native, g_ui_mouse_invert_y;   /* cellPad.c */
+extern volatile int g_ui_mouse_native, g_ui_mouse_invert_y, g_ui_mouse_follow;   /* cellPad.c */
 volatile int g_ui_mouse_look = 0, g_ui_mouse_aim = 0;   /* mouse speed in per cent, 0 = the environment's -- cellPad.c, mouse_look.h */
 volatile int g_set_vsync = -1;       /* -1 env, 0/1 -- rsx_d3d12_backend.c present_sync_interval */
 int rsx_back_buffers(void);            /* rsx_d3d12_backend.c: picture buffers in use */
@@ -781,6 +781,7 @@ static MItem s_mi[] = {
     { "PAD_MOUSE_LOOK",  "Mouse Speed",        0, 24, MOUSE24 },
     { "PAD_MOUSE_AIM",   "Aim Mouse Speed",    0, 24, MOUSE24 },
     { "PAD_MOUSE_INVERT_Y", "Invert Mouse Y",   0, 2, { "0", "1" }, { "Off", "On" } },
+    { "PAD_MOUSE_FOLLOW", "Camera Follows Cole", 0, 2, { "1", "0" }, { "On (original)", "Off" } },
     { "PAD_RUN_DEFAULT", "Default Movement (Keyboard)", 0, 2, { "0", "1" }, { "Walk (Shift: Run)", "Run (Shift: Walk)" } },
     /* local: controller sticks (cellPad.c): the port's extra dead zone, the game's own dead zone per stick, camera turn acceleration */
     { "PAD_PORT_DZ",     "Extra Stick Dead Zone (port)", 0, 2, { "0", "1" }, { "Off", "On (24%)" } },
@@ -864,7 +865,7 @@ static const char* const s_page[PAGE_N][PAGE_ROWS] = {
       "#Textures", "TEX_ANISO", "TEX_MIPS", "MAP_ICONS",
       "#Effects", "DIST_FOG", "DIST_BLUR", "COLOR_FILTER", "CUTSCENE_BARS" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
-      "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_LOOK", "PAD_MOUSE_AIM", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
+      "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_LOOK", "PAD_MOUSE_AIM", "PAD_MOUSE_INVERT_Y", "PAD_MOUSE_FOLLOW", "PAD_RUN_DEFAULT" },
     { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
       "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
     { "#Picture mods" },
@@ -988,6 +989,7 @@ static const char* mi_help(int i)
         { "PAD_MOUSE_NATIVE", "Native: the view follows your hand exactly. Stick: the mouse works like a controller stick." },
         { "PAD_MOUSE_AIM", "The same while you aim." },
         { "PAD_MOUSE_INVERT_Y", "Move the mouse up to look down." },
+        { "PAD_MOUSE_FOLLOW", "The view turns back behind Cole when the mouse rests while he moves. Off: only the mouse turns it. For Native mouse look." },
         { "JUMP_HZ",         "How often the game looks for something to grab or land on while Cole is in the air. Fewer searches save CPU time in jumps. The PS3 did it about 30 times a second." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
         { "TEST_KEYS",       "Extra keys for finding problems in the game. Leave this off to play." },
@@ -1102,6 +1104,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "PAD_MOUSE_LOOK")) g_ui_mouse_look = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_AIM")) g_ui_mouse_aim = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_INVERT_Y")) g_ui_mouse_invert_y = atoi(v);
+    else if (!strcmp(m->key, "PAD_MOUSE_FOLLOW")) g_ui_mouse_follow = atoi(v);
     else if (!strcmp(m->key, "PAD_RUN_DEFAULT")) g_ui_run_default = atoi(v);
     else if (!strcmp(m->key, "PAD_PORT_DZ")) g_ui_pad_port_dz = atoi(v);
     else if (!strcmp(m->key, "PAD_DZ_RIGHT")) g_ui_pad_dz_r = atoi(v);

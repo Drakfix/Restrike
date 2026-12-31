@@ -13,6 +13,8 @@ The section of a version becomes the text of its GitHub release, which the launc
   - Clicks and keys reach the game sooner: they are now read every 4 ms instead of every 16 ms.
   - **Mouse Speed** and **Aim Mouse Speed** are now in per cent, from 10% to 1000%. Mouse Speed starts again at 100%, because the old
     numbers have no equal. If you had changed the aim speed, it is carried over.
+  - **Camera Follows Cole** is new under Settings > Controls. Turn it off and the view no longer turns back behind Cole when the mouse
+    rests: only the mouse moves it.
 - **Three new picture switches** under Settings > Graphics > Effects, all on as before until you change them ([issue 22](https://github.com/Drakfix/Restrike/issues/22), effects found by ResPulse):
   - **Distance Fog:** off shows the far city clearly, and also where it ends.
   - **Colour Filter:** off keeps full colour instead of the washed-out look.
