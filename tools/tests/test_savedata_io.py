@@ -39,7 +39,7 @@ def compile_and_run_c(testcase, c_source, extra_includes, args, env=None):
         else:
             inc_flags = [f"-I{p}" for p in includes]
             comp = subprocess.run(
-                ["cc", "-Wall", "-Wextra", *inc_flags, src, "-o", exe],
+                ["cc", "-Wall", "-Wextra", *inc_flags, src, "-o", exe, "-lm"],
                 cwd=td, capture_output=True, text=True,
             )
         testcase.assertEqual(comp.returncode, 0, msg=f"Compile failed:\n{comp.stdout}\n{comp.stderr}")

@@ -24,7 +24,7 @@ PLAYER_SLOTS = {
 }
 OFF_POS = 0x90
 OFF_HEALTH_MAX = 0x750
-TURN_PX = 1600 / (2 * math.pi)  # mouse pixels per radian at mouse speed 450
+TURN_PX = 3600 / (2 * math.pi)  # mouse counts per radian at Mouse Speed 100% (mouse_look.h)
 
 
 class UserInput(RuntimeError):

@@ -2026,17 +2026,6 @@ static LRESULT CALLBACK d3d12_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         ps3_pad_release_mouse();
         break;
     }
-    case WM_INPUT: {
-        extern void ps3_pad_raw_mouse(long dx, long dy, long wheel);
-        RAWINPUT ri; UINT sz = sizeof(ri);
-        if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
-            ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
-            const RAWMOUSE* m = &ri.data.mouse;
-            ps3_pad_raw_mouse(m->lLastX, m->lLastY,
-                              (m->usButtonFlags & RI_MOUSE_WHEEL) ? (SHORT)m->usButtonData : 0);
-        }
-        break;             /* DefWindowProc does the raw-input cleanup */
-    }
     case WM_CLOSE:
         s_d3d.window_closed = 1;
         DestroyWindow(hwnd);
@@ -20114,15 +20103,6 @@ int rsx_d3d12_backend_init(u32 width, u32 height, const char* title)
                  title ? title : "ps3recomp");
     }
     s_d3d.hwnd = create_window(BBW, BBH, title);   /* v154: window at the internal resolution (clamped to the screen) */
-    {   /* v153: raw mouse input for mouse-look (PAD_RAWINPUT=0 = cursor deltas as before) */
-        const char* e = getenv("PAD_RAWINPUT");
-        if (s_d3d.hwnd && !(e && e[0] == '0')) {
-            RAWINPUTDEVICE rid;
-            rid.usUsagePage = 0x01; rid.usUsage = 0x02; rid.dwFlags = 0; rid.hwndTarget = s_d3d.hwnd;
-            BOOL ok = RegisterRawInputDevices(&rid, 1, sizeof(rid));
-            fprintf(stderr, "[d3d12] v153 raw mouse input %s\n", ok ? "registered" : "FAILED (cursor deltas)");
-        }
-    }
     if (!s_d3d.hwnd) {
         printf("[D3D12] ERROR: Window creation failed\n");
         return -1;

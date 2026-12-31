@@ -431,6 +431,39 @@
       "defaults": { "DIST_BLUR": "game" }
     },
     {
+      "id": "dist_fog",
+      "label": "Distance Fog",
+      "group": "Graphics",
+      "help": "Off shows the far city clearly. You also see where it ends: objects popping in and a hard line on the water.",
+      "choices": [
+        { "label": "On (original)", "set": { "DIST_FOG": "1" } },
+        { "label": "Off", "set": { "DIST_FOG": "0" } }
+      ],
+      "defaults": { "DIST_FOG": "1" }
+    },
+    {
+      "id": "color_filter",
+      "label": "Colour Filter",
+      "group": "Graphics",
+      "help": "Off keeps full colour instead of the washed-out look, which grows stronger with distance.",
+      "choices": [
+        { "label": "On (original)", "set": { "COLOR_FILTER": "1" } },
+        { "label": "Off", "set": { "COLOR_FILTER": "0" } }
+      ],
+      "defaults": { "COLOR_FILTER": "1" }
+    },
+    {
+      "id": "cutscene_bars",
+      "label": "Cutscene Black Bars",
+      "group": "Graphics",
+      "help": "Off removes the black strips at the top and bottom of cutscenes. You may see things that were meant to be hidden.",
+      "choices": [
+        { "label": "On (original)", "set": { "CUTSCENE_BARS": "1" } },
+        { "label": "Off", "set": { "CUTSCENE_BARS": "0" } }
+      ],
+      "defaults": { "CUTSCENE_BARS": "1" }
+    },
+    {
       "id": "tex_aniso",
       "label": "Texture Filter",
       "group": "Graphics",
@@ -623,7 +656,7 @@
       "id": "pad_mouse_native",
       "label": "Mouse Look",
       "group": "Controls",
-      "help": "Native sends mouse movement directly to the camera. Stick uses the previous controls.",
+      "help": "Native: the view follows your hand exactly. Stick: the mouse works like a controller stick.",
       "choices": [
         { "label": "Native", "set": { "PAD_MOUSE_NATIVE": "1" } },
         { "label": "Stick", "set": { "PAD_MOUSE_NATIVE": "0" } }
@@ -631,44 +664,70 @@
       "defaults": { "PAD_MOUSE_NATIVE": "1" }
     },
     {
-      "id": "pad_mouse_speed",
+      "id": "pad_mouse_look",
       "label": "Mouse Speed",
       "group": "Controls",
-      "help": "How fast the camera follows the mouse.",
+      "help": "How far the view turns when you move the mouse.",
       "choices": [
-        { "label": "1 (Very Slow)", "set": { "PAD_MOUSE_SPEED": "3600" } },
-        { "label": "2", "set": { "PAD_MOUSE_SPEED": "2800" } },
-        { "label": "3", "set": { "PAD_MOUSE_SPEED": "2200" } },
-        { "label": "4", "set": { "PAD_MOUSE_SPEED": "1600" } },
-        { "label": "5", "set": { "PAD_MOUSE_SPEED": "1200" } },
-        { "label": "6", "set": { "PAD_MOUSE_SPEED": "900" } },
-        { "label": "7", "set": { "PAD_MOUSE_SPEED": "650" } },
-        { "label": "8", "set": { "PAD_MOUSE_SPEED": "450" } },
-        { "label": "9", "set": { "PAD_MOUSE_SPEED": "325" } },
-        { "label": "10", "set": { "PAD_MOUSE_SPEED": "225" } },
-        { "label": "11 (Fast)", "set": { "PAD_MOUSE_SPEED": "150" } }
+        { "label": "10%", "set": { "PAD_MOUSE_LOOK": "10" } },
+        { "label": "15%", "set": { "PAD_MOUSE_LOOK": "15" } },
+        { "label": "20%", "set": { "PAD_MOUSE_LOOK": "20" } },
+        { "label": "25%", "set": { "PAD_MOUSE_LOOK": "25" } },
+        { "label": "30%", "set": { "PAD_MOUSE_LOOK": "30" } },
+        { "label": "40%", "set": { "PAD_MOUSE_LOOK": "40" } },
+        { "label": "50%", "set": { "PAD_MOUSE_LOOK": "50" } },
+        { "label": "60%", "set": { "PAD_MOUSE_LOOK": "60" } },
+        { "label": "70%", "set": { "PAD_MOUSE_LOOK": "70" } },
+        { "label": "80%", "set": { "PAD_MOUSE_LOOK": "80" } },
+        { "label": "90%", "set": { "PAD_MOUSE_LOOK": "90" } },
+        { "label": "100%", "set": { "PAD_MOUSE_LOOK": "100" } },
+        { "label": "110%", "set": { "PAD_MOUSE_LOOK": "110" } },
+        { "label": "125%", "set": { "PAD_MOUSE_LOOK": "125" } },
+        { "label": "150%", "set": { "PAD_MOUSE_LOOK": "150" } },
+        { "label": "175%", "set": { "PAD_MOUSE_LOOK": "175" } },
+        { "label": "200%", "set": { "PAD_MOUSE_LOOK": "200" } },
+        { "label": "250%", "set": { "PAD_MOUSE_LOOK": "250" } },
+        { "label": "300%", "set": { "PAD_MOUSE_LOOK": "300" } },
+        { "label": "400%", "set": { "PAD_MOUSE_LOOK": "400" } },
+        { "label": "500%", "set": { "PAD_MOUSE_LOOK": "500" } },
+        { "label": "600%", "set": { "PAD_MOUSE_LOOK": "600" } },
+        { "label": "800%", "set": { "PAD_MOUSE_LOOK": "800" } },
+        { "label": "1000%", "set": { "PAD_MOUSE_LOOK": "1000" } }
       ],
-      "defaults": { "PAD_MOUSE_SPEED": "450" }
+      "defaults": { "PAD_MOUSE_LOOK": "100" }
     },
     {
-      "id": "pad_mouse_aim_speed",
+      "id": "pad_mouse_aim",
       "label": "Aim Mouse Speed",
       "group": "Controls",
-      "help": "Mouse sensitivity while aiming.",
+      "help": "The same while you aim.",
       "choices": [
-        { "label": "1 (Very Slow)", "set": { "PAD_MOUSE_AIM_SPEED": "3600" } },
-        { "label": "2", "set": { "PAD_MOUSE_AIM_SPEED": "2800" } },
-        { "label": "3", "set": { "PAD_MOUSE_AIM_SPEED": "2200" } },
-        { "label": "4", "set": { "PAD_MOUSE_AIM_SPEED": "1600" } },
-        { "label": "5", "set": { "PAD_MOUSE_AIM_SPEED": "1200" } },
-        { "label": "6", "set": { "PAD_MOUSE_AIM_SPEED": "900" } },
-        { "label": "7", "set": { "PAD_MOUSE_AIM_SPEED": "650" } },
-        { "label": "8", "set": { "PAD_MOUSE_AIM_SPEED": "450" } },
-        { "label": "9", "set": { "PAD_MOUSE_AIM_SPEED": "325" } },
-        { "label": "10", "set": { "PAD_MOUSE_AIM_SPEED": "225" } },
-        { "label": "11 (Fast)", "set": { "PAD_MOUSE_AIM_SPEED": "150" } }
+        { "label": "10%", "set": { "PAD_MOUSE_AIM": "10" } },
+        { "label": "15%", "set": { "PAD_MOUSE_AIM": "15" } },
+        { "label": "20%", "set": { "PAD_MOUSE_AIM": "20" } },
+        { "label": "25%", "set": { "PAD_MOUSE_AIM": "25" } },
+        { "label": "30%", "set": { "PAD_MOUSE_AIM": "30" } },
+        { "label": "40%", "set": { "PAD_MOUSE_AIM": "40" } },
+        { "label": "50%", "set": { "PAD_MOUSE_AIM": "50" } },
+        { "label": "60%", "set": { "PAD_MOUSE_AIM": "60" } },
+        { "label": "70%", "set": { "PAD_MOUSE_AIM": "70" } },
+        { "label": "80%", "set": { "PAD_MOUSE_AIM": "80" } },
+        { "label": "90%", "set": { "PAD_MOUSE_AIM": "90" } },
+        { "label": "100%", "set": { "PAD_MOUSE_AIM": "100" } },
+        { "label": "110%", "set": { "PAD_MOUSE_AIM": "110" } },
+        { "label": "125%", "set": { "PAD_MOUSE_AIM": "125" } },
+        { "label": "150%", "set": { "PAD_MOUSE_AIM": "150" } },
+        { "label": "175%", "set": { "PAD_MOUSE_AIM": "175" } },
+        { "label": "200%", "set": { "PAD_MOUSE_AIM": "200" } },
+        { "label": "250%", "set": { "PAD_MOUSE_AIM": "250" } },
+        { "label": "300%", "set": { "PAD_MOUSE_AIM": "300" } },
+        { "label": "400%", "set": { "PAD_MOUSE_AIM": "400" } },
+        { "label": "500%", "set": { "PAD_MOUSE_AIM": "500" } },
+        { "label": "600%", "set": { "PAD_MOUSE_AIM": "600" } },
+        { "label": "800%", "set": { "PAD_MOUSE_AIM": "800" } },
+        { "label": "1000%", "set": { "PAD_MOUSE_AIM": "1000" } }
       ],
-      "defaults": { "PAD_MOUSE_AIM_SPEED": "650" }
+      "defaults": { "PAD_MOUSE_AIM": "100" }
     },
     {
       "id": "pad_mouse_invert_y",

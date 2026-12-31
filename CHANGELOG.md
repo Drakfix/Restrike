@@ -4,6 +4,15 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Not released yet
 
+- **Mouse look rebuilt:** the view now follows your hand exactly. Before, it could not turn faster than about 400 degrees a second,
+  so quick turns were cut short, and turning sideways was much faster than looking up and down.
+  - The same movement always turns the view by the same angle, at any speed and any frame rate, sideways and up and down alike.
+  - Aiming with the mouse is no longer slowed down and pulled aside by the aim assist. Controllers keep it.
+  - The view stays where you left it when you start or stop aiming. Before, it swung back to a middle height after every aim.
+  - The camera lesson at the start of the story is safe with a fast mouse: the view stops when you have found what it asks for.
+  - Clicks and keys reach the game sooner: they are now read every 4 ms instead of every 16 ms.
+  - **Mouse Speed** and **Aim Mouse Speed** are now in per cent, from 10% to 1000%. Mouse Speed starts again at 100%, because the old
+    numbers have no equal. If you had changed the aim speed, it is carried over.
 - **Three new picture switches** under Settings > Graphics > Effects, all on as before until you change them ([issue 22](https://github.com/Drakfix/Restrike/issues/22), effects found by ResPulse):
   - **Distance Fog:** off shows the far city clearly, and also where it ends.
   - **Colour Filter:** off keeps full colour instead of the washed-out look.

@@ -589,54 +589,40 @@ const CONTROLS: &[Row] = &[
     Row {
         key: "PAD_MOUSE_NATIVE",
         label: "Mouse Look",
-        hint: "Native sends mouse movement directly to the camera. Stick uses the previous controls.",
+        hint: "Native: the view follows your hand exactly. Stick: the mouse works like a controller stick.",
         vals: &["1", "0"],
         names: &["Native", "Stick"],
         fallback: 0,
     },
     Row {
-        key: "PAD_MOUSE_SPEED",
+        key: "PAD_MOUSE_LOOK",
         label: "Mouse Speed",
-        hint: "How fast the camera follows the mouse.",
+        hint: "How far the view turns when you move the mouse.",
         vals: &[
-            "3600", "2800", "2200", "1600", "1200", "900", "650", "450", "325", "225", "150",
+            "10", "15", "20", "25", "30", "40", "50", "60", "70", "80", "90", "100", "110",
+            "125", "150", "175", "200", "250", "300", "400", "500", "600", "800", "1000",
         ],
         names: &[
-            "1 (Very Slow)",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-            "7",
-            "8",
-            "9",
-            "10",
-            "11 (Fast)",
+            "10%", "15%", "20%", "25%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
+            "110%", "125%", "150%", "175%", "200%", "250%", "300%", "400%", "500%", "600%",
+            "800%", "1000%",
         ],
-        fallback: 7,
+        fallback: 11,
     },
     Row {
-        key: "PAD_MOUSE_AIM_SPEED",
+        key: "PAD_MOUSE_AIM",
         label: "Aim Mouse Speed",
-        hint: "Mouse sensitivity while aiming.",
+        hint: "The same while you aim.",
         vals: &[
-            "3600", "2800", "2200", "1600", "1200", "900", "650", "450", "325", "225", "150",
+            "10", "15", "20", "25", "30", "40", "50", "60", "70", "80", "90", "100", "110",
+            "125", "150", "175", "200", "250", "300", "400", "500", "600", "800", "1000",
         ],
         names: &[
-            "1 (Very Slow)",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-            "7",
-            "8",
-            "9",
-            "10",
-            "11 (Fast)",
+            "10%", "15%", "20%", "25%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
+            "110%", "125%", "150%", "175%", "200%", "250%", "300%", "400%", "500%", "600%",
+            "800%", "1000%",
         ],
-        fallback: 6,
+        fallback: 11,
     },
     Row {
         key: "PAD_MOUSE_INVERT_Y",
@@ -903,8 +889,8 @@ const INI_ORDER: &[&str] = &[
     "PAD_SWAP_TRIGGERS",
     "PAD_RUMBLE",
     "PAD_MOUSE_NATIVE",
-    "PAD_MOUSE_SPEED",
-    "PAD_MOUSE_AIM_SPEED",
+    "PAD_MOUSE_LOOK",
+    "PAD_MOUSE_AIM",
     "PAD_MOUSE_INVERT_Y",
     "PAD_RUN_DEFAULT",
     "PAD_PORT_DZ",
@@ -1071,6 +1057,31 @@ fn migrate_upscaler(ini: &mut BTreeMap<String, String>) {
     }
 }
 
+/// Aim Mouse Speed of versions up to 1.6.0, as the per cent that turn the view as far (the game does the same: mouse_look.h).
+const OLD_AIM: &[(&str, &str)] = &[
+    ("3600", "40"),
+    ("2800", "50"),
+    ("2200", "60"),
+    ("1600", "90"),
+    ("1200", "125"),
+    ("900", "150"),
+    ("650", "100"),
+    ("450", "300"),
+    ("325", "400"),
+    ("225", "600"),
+    ("150", "1000"),
+];
+
+/// The old Mouse Speed is dropped: how far it turned the view depended on how fast the mouse moved.
+fn migrate_mouse(ini: &mut BTreeMap<String, String>) {
+    ini.remove("PAD_MOUSE_SPEED");
+    let old = ini.remove("PAD_MOUSE_AIM_SPEED").unwrap_or_default();
+    if let Some((_, new)) = OLD_AIM.iter().find(|o| o.0 == old) {
+        ini.entry("PAD_MOUSE_AIM".into())
+            .or_insert_with(|| new.to_string());
+    }
+}
+
 /// The cached exe scan, if it matches the exe (instant); `None` means a scan is needed.
 fn cached_features(exe: &Path, cache: &Path) -> Option<Features> {
     let stamp = exe_stamp(exe)?;
@@ -1142,6 +1153,7 @@ impl State {
             })
             .unwrap_or_default();
         migrate_upscaler(&mut ini);
+        migrate_mouse(&mut ini);
         let features = cached_features(&launch.exe, &launch.cache_path());
         let mut s = Self {
             launch,
@@ -1339,7 +1351,7 @@ mod tests {
         std::fs::create_dir_all(d.join("port")).unwrap();
         std::fs::write(
             d.join("installer").join("launch.txt"),
-            "# comment\nexe=port/game.exe\ncwd=port\narg=disc/PS3_GAME/USRDIR/EBOOT.elf\nenv=RES_SCALE=1.5\nenv=PAD_MOUSE_SPEED=450\n",
+            "# comment\nexe=port/game.exe\ncwd=port\narg=disc/PS3_GAME/USRDIR/EBOOT.elf\nenv=RES_SCALE=1.5\nenv=PAD_MOUSE_LOOK=100\n",
         )
         .unwrap();
         if !ini.is_empty() {
@@ -1432,6 +1444,24 @@ mod tests {
         let mut s = state("oldups", "UPSCALER=dlaa\nDLSS_UP=off\nFSR_UP=quality\n");
         s.save().unwrap();
         assert!(ini(&s).contains("DLSS_UP=off\nFSR_UP=quality\n"));
+        let _ = std::fs::remove_dir_all(&s.launch.root);
+    }
+
+    #[test]
+    fn the_old_aim_speed_is_carried_over() {
+        let mut s = state(
+            "oldaim",
+            "PAD_MOUSE_SPEED=150\nPAD_MOUSE_AIM_SPEED=1200\n",
+        );
+        s.save().unwrap();
+        let t = ini(&s);
+        assert!(t.contains("PAD_MOUSE_AIM=125\n"), "{t}");
+        assert!(!t.contains("_SPEED"), "{t}");
+        let _ = std::fs::remove_dir_all(&s.launch.root);
+        // a choice made in the new row is not touched
+        let mut s = state("oldaim", "PAD_MOUSE_AIM_SPEED=1200\nPAD_MOUSE_AIM=70\n");
+        s.save().unwrap();
+        assert!(ini(&s).contains("PAD_MOUSE_AIM=70\n"));
         let _ = std::fs::remove_dir_all(&s.launch.root);
     }
 

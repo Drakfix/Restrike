@@ -694,8 +694,7 @@ volatile int g_ui_pad_cross = -1;    /* local: -1 env, 0 hide the black cross be
 extern volatile int g_ui_pad_swap;   /* cellPad.c: -1 env, 0 L1/R1 (original), 1 L2/R2 (triggers) */
 const char* rsx_pi_auto(void); const char* rsx_pi_mod(void);
 extern volatile int g_ui_mouse_native, g_ui_mouse_invert_y;   /* cellPad.c */
-volatile int g_ui_mouse_speed = 0;   /* 0 env, else px/s for a full stick -- cellPad.c */
-volatile int g_ui_mouse_aim_speed = 0;   /* 0 env, else px/s while aiming -- cellPad.c */
+volatile int g_ui_mouse_look = 0, g_ui_mouse_aim = 0;   /* mouse speed in per cent, 0 = the environment's -- cellPad.c, mouse_look.h */
 volatile int g_set_vsync = -1;       /* -1 env, 0/1 -- rsx_d3d12_backend.c present_sync_interval */
 int rsx_back_buffers(void);            /* rsx_d3d12_backend.c: picture buffers in use */
 /* local: detail distances, live (0 / -1 = as started): rsx_d3d12_backend.c lodtab_tick; lodx_v231.h; car_v233.h; infamous_clock_probe.h; stubs.cpp */
@@ -743,6 +742,8 @@ int ps3_test_keys(void)
 extern volatile int g_ui_color_bright, g_ui_color_contrast, g_ui_color_sat;
 #define PCT21(a, b) { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" }, \
     { a, "5%", "10%", "15%", "20%", "25%", "30%", "35%" b, "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" }
+#define MOUSE24 { "10", "15", "20", "25", "30", "40", "50", "60", "70", "80", "90", "100", "110", "125", "150", "175", "200", "250", "300", "400", "500", "600", "800", "1000" }, \
+                { "10%", "15%", "20%", "25%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%", "250%", "300%", "400%", "500%", "600%", "800%", "1000%" }
 #define COLOR21 { "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100", "105", "110", "115", "120", "125", "130", "135", "140", "145", "150" }, \
     { "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100% (original)", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%", "145%", "150%" }
 static MItem s_mi[] = {
@@ -777,10 +778,8 @@ static MItem s_mi[] = {
     { "PAD_CROSS",       "Black Cross Behind Buttons", 0, 2, { "0", "1" }, { "Hidden", "Shown (original)" } },
     { "PAD_SWAP_TRIGGERS", "Aim and Shoot",    0, 2, { "0", "1" }, { "L1 / R1 (original)", "L2 / R2 (triggers)" } },
     { "PAD_MOUSE_NATIVE", "Mouse Look",        0, 2, { "1", "0" }, { "Native", "Stick" } },
-    { "PAD_MOUSE_SPEED", "Mouse Speed",        0, 11, { "3600", "2800", "2200", "1600", "1200", "900", "650", "450", "325", "225", "150" },
-                                                      { "1 (Very Slow)", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11 (Fast)" } },
-    { "PAD_MOUSE_AIM_SPEED", "Aim Mouse Speed", 0, 11, { "3600", "2800", "2200", "1600", "1200", "900", "650", "450", "325", "225", "150" },
-                                                       { "1 (Very Slow)", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11 (Fast)" } },
+    { "PAD_MOUSE_LOOK",  "Mouse Speed",        0, 24, MOUSE24 },
+    { "PAD_MOUSE_AIM",   "Aim Mouse Speed",    0, 24, MOUSE24 },
     { "PAD_MOUSE_INVERT_Y", "Invert Mouse Y",   0, 2, { "0", "1" }, { "Off", "On" } },
     { "PAD_RUN_DEFAULT", "Default Movement (Keyboard)", 0, 2, { "0", "1" }, { "Walk (Shift: Run)", "Run (Shift: Walk)" } },
     /* local: controller sticks (cellPad.c): the port's extra dead zone, the game's own dead zone per stick, camera turn acceleration */
@@ -865,7 +864,7 @@ static const char* const s_page[PAGE_N][PAGE_ROWS] = {
       "#Textures", "TEX_ANISO", "TEX_MIPS", "MAP_ICONS",
       "#Effects", "DIST_FOG", "DIST_BLUR", "COLOR_FILTER", "CUTSCENE_BARS" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
-      "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
+      "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_LOOK", "PAD_MOUSE_AIM", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
     { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
       "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
     { "#Picture mods" },
@@ -946,7 +945,7 @@ static const char* mi_help(int i)
         { "PAD_PORT_DZ",     "A second dead zone on top, for sticks that drift." },
         { "PAD_RUMBLE",      "Off stops the controller from vibrating at once." },
         { "PAD_CAM_ACCEL",   "How much the camera speeds up while you hold the stick to one side." },
-        { "PAD_MOUSE_SPEED", "Mouse sensitivity while you look around." },
+        { "PAD_MOUSE_LOOK", "How far the view turns when you move the mouse." },
         { "PAD_RUN_DEFAULT", "What Cole does while you hold a direction key without Shift." },
         { "RES_SCALE",       "Output size of the picture. Costs GPU time only." },
         { "ASPECT_RATIO",    "Some scenes may look wrong. Wider shows more at the sides, higher more above and below." },
@@ -986,8 +985,8 @@ static const char* mi_help(int i)
         { "PAD_ICONS",       "The look of the controller buttons. Automatic follows the controller in use. Drawn for this version, not official icons. Button mods (Mods tab) are prioritized." },
         { "PAD_CROSS",       "The faint black cross behind the four buttons while you play. Always shown with the Original (PS3) icons." },
         { "PAD_SWAP_TRIGGERS", "Triggers aim and shoot; what they did moves to L1 and R1. The button pictures follow. Controller only." },
-        { "PAD_MOUSE_NATIVE", "Native sends mouse movement directly to the camera. Stick uses the previous controls." },
-        { "PAD_MOUSE_AIM_SPEED", "Mouse sensitivity while aiming." },
+        { "PAD_MOUSE_NATIVE", "Native: the view follows your hand exactly. Stick: the mouse works like a controller stick." },
+        { "PAD_MOUSE_AIM", "The same while you aim." },
         { "PAD_MOUSE_INVERT_Y", "Move the mouse up to look down." },
         { "JUMP_HZ",         "How often the game looks for something to grab or land on while Cole is in the air. Fewer searches save CPU time in jumps. The PS3 did it about 30 times a second." },
         { "ADAPT_LOD",       "Brings the detail distance down towards the original while the game runs below 60 FPS." },
@@ -1100,8 +1099,8 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "PAD_MOUSE_NATIVE")) g_ui_mouse_native = atoi(v);
     else if (!strcmp(m->key, "MAP_ICONS")) g_ui_map_icons = atoi(v);
     else if (!strcmp(m->key, "TV_PIP")) g_ui_tv_pip = atoi(v);
-    else if (!strcmp(m->key, "PAD_MOUSE_SPEED")) g_ui_mouse_speed = atoi(v);
-    else if (!strcmp(m->key, "PAD_MOUSE_AIM_SPEED")) g_ui_mouse_aim_speed = atoi(v);
+    else if (!strcmp(m->key, "PAD_MOUSE_LOOK")) g_ui_mouse_look = atoi(v);
+    else if (!strcmp(m->key, "PAD_MOUSE_AIM")) g_ui_mouse_aim = atoi(v);
     else if (!strcmp(m->key, "PAD_MOUSE_INVERT_Y")) g_ui_mouse_invert_y = atoi(v);
     else if (!strcmp(m->key, "PAD_RUN_DEFAULT")) g_ui_run_default = atoi(v);
     else if (!strcmp(m->key, "PAD_PORT_DZ")) g_ui_pad_port_dz = atoi(v);
@@ -1147,8 +1146,7 @@ static void menu_save(void)
 static int mi_default(int i)   /* the built-in default's index */
 {
     const char* k = s_mi[i].key;
-    if (!strcmp(k, "PAD_MOUSE_SPEED")) return 7;
-    if (!strcmp(k, "PAD_MOUSE_AIM_SPEED")) return 6;
+    if (!strcmp(k, "PAD_MOUSE_LOOK") || !strcmp(k, "PAD_MOUSE_AIM")) return 11;   /* 100% */
     if (!strcmp(k, "FULLSCREEN")) return 1;   /* local: fullscreen by default */
     if (!strcmp(k, "PAD_DZ_RIGHT") || !strcmp(k, "PAD_DZ_LEFT")) return 7;   /* 35 %, the game's own */
     if (!strcmp(k, "ASPECT_RATIO")) return 4;   /* 16:9 */

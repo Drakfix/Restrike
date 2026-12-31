@@ -285,10 +285,11 @@ Saves that are replaced are backed up first. Backups are in `infamous-recomp\gam
 `Restrike.exe --play` or `Play Restrike.cmd` starts the game straight away. The first start prepares the shaders,
 so it takes a little longer. Controllers work as on the console, and keyboard and mouse are supported.
 
-**Mouse look** defaults to **Native** on Windows. The camera reads mouse movement directly, without the
-right stick's response curve, turn acceleration or speed cap. Adjust **Mouse Speed** and **Invert Mouse Y** under
-**Settings** > **Controls** in the launcher or with **F12** in the game. Choose **Mouse Look** > **Stick** to restore the
-previous controls. The same setting in `settings.ini` is `PAD_MOUSE_NATIVE=1` for Native or `0` for Stick.
+**Mouse look** defaults to **Native** on Windows: the same hand movement always turns the view by the same angle, at any speed
+and any frame rate, with no smoothing, no acceleration and no aim assist. **Mouse Speed** and **Aim Mouse Speed** are under
+**Settings** > **Controls** in the launcher or with **F12** in the game. At 100% and 800 DPI, a full turn takes 11 cm of desk,
+14 cm while aiming. **Mouse Look** > **Stick** makes the mouse work like a controller stick instead.
+In `settings.ini`: `PAD_MOUSE_LOOK`, `PAD_MOUSE_AIM` (per cent) and `PAD_MOUSE_NATIVE` (`1` Native, `0` Stick).
 
 Hold the right mouse button to aim and click the left button to shoot. Hold **Alt** to release the pointer.
 On the map (**Tab**), move the mouse to pan and use the wheel to zoom.
