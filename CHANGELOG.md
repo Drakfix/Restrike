@@ -4,6 +4,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Not released yet
 
+- **Cheats on screen:** the line at the top that listed your cheats is gone. While a cheat stays on, only a faint "CHEATS ON" shows
+  in the lower left corner ([issue 19](https://github.com/Drakfix/Restrike/issues/19)).
 - **Trains at high frame rates:** a train that had stopped did not start again above about 100 FPS. Now it does.
 - **Aiming at high frame rates:** a shot takes into account what was near your aim a moment before. Above about 100 FPS that moment was too short.
 - **Broken pieces at high frame rates:** pieces of broken things hit each other too early and flew apart too hard.

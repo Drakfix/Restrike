@@ -1048,17 +1048,13 @@ int api_status(char* t, size_t cap)
     return 1;
 }
 
+/* The line on screen while a cheat stays on. It names no cheats (issue 19); which ones were used is in the log. */
 int api_hud(char* t, size_t cap)
 {
-    const int god = g_god.load(), k = g_maxhp.load(), en = g_energy.load(), sp = g_speed.load(), hc = g_hide_cole.load();
-    const int md = g_model_req.load() != 0 && g_model_status.load() == 2;
-    if (!god && !k && !en && !sp && !hc && !md) return 0;
-    char mdl[48] = "";
-    if (md) { const int mk = g_model_req.load();
-              std::snprintf(mdl, sizeof mdl, "  Playing as %s", mk <= kCharsN ? kChars[mk - 1].name : "pedestrian"); }
-    std::snprintf(t, cap, "Cheats on:%s%s%s%s%s%s%s%s", god ? "  God Mode" : "", en ? "  Infinite Energy" : "",
-                  k ? "  Max Health " : "", k ? kMaxHpName[k] : "", sp ? "  Speed " : "", sp ? kSpeedName[sp] : "",
-                  hc ? "  Cole hidden" : "", mdl);
+    const bool on = g_god.load() || g_energy.load() || g_maxhp.load() || g_speed.load() || g_hide_cole.load() ||
+                    (g_model_req.load() != 0 && g_model_status.load() == 2);
+    if (!on) return 0;
+    std::snprintf(t, cap, "CHEATS ON");
     return 1;
 }
 

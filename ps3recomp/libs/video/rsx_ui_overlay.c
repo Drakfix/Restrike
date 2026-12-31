@@ -1714,12 +1714,14 @@ static void build_trainer(void)
     panel_foot(1, "All off");
     s_dx = 0.0f;
 }
+/* faint, in the lower left corner: out of the way, but a screenshot of a problem still shows that cheats were on */
 static void tr_hud_build(void)
 {
     if (!s_tr_hud_on || !s_tr_hud[0]) return;
-    const float sz = 12.5f, w = art_width(ART_TEXT, s_tr_hud, sz), x0 = (s_vw - w) * 0.5f - 12.0f; float bg[4];
-    rgba(bg, 0, 0, 0, 0.45f); rect(x0, 6.0f, x0 + w + 24.0f, 28.0f, bg, bg, 0);
-    art_text(ART_TEXT, s_tr_hud, x0 + 12.0f, 17.0f, sz, C_BLUE);
+    float shade[4], ink[4];
+    rgba(shade, 0, 0, 0, 0.30f); rgba(ink, 1.0f, 1.0f, 1.0f, 0.32f);
+    art_text(ART_TEXT, s_tr_hud, 13.0f, 708.0f, 11.0f, shade);
+    art_text(ART_TEXT, s_tr_hud, 12.0f, 707.0f, 11.0f, ink);
 }
 /* ---------------- Save / Load list (rsx_ui_saves.h) ---------------- */
 static struct {
