@@ -12,6 +12,9 @@ The section of a version becomes the text of its GitHub release, which the launc
 - **Torn pictures in the intro and the other film cutscenes** above 30 FPS, with VSync on or off
   ([issue 38](https://github.com/Drakfix/Restrike/issues/38)): the game showed a picture while it was still being unpacked. Now only
   finished pictures are shown.
+- **Shadows of cars inside the freeway tunnel** in the mission "Mind Games" ([issue 42](https://github.com/Drakfix/Restrike/issues/42)):
+  streets cast no shadow in this game, so the cars on the street above threw theirs through the tunnel's roof onto the road. What stands
+  above the tunnel no longer casts shadows into it. Shadows inside the tunnel and up on the street are as before.
 - **Moving and resizing the window** works while playing with the mouse: hold Alt to get the pointer, take the window's frame, and mouse
   look stays off until you are back inside ([issue 39](https://github.com/Drakfix/Restrike/issues/39)).
 - **Playing with a controller**, the mouse pointer no longer jumps to the middle of the screen after cutscenes, the map or the pause
