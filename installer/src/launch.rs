@@ -1458,10 +1458,7 @@ mod tests {
 
     #[test]
     fn the_old_aim_speed_is_carried_over() {
-        let mut s = state(
-            "oldaim",
-            "PAD_MOUSE_SPEED=150\nPAD_MOUSE_AIM_SPEED=1200\n",
-        );
+        let mut s = state("oldaim", "PAD_MOUSE_SPEED=150\nPAD_MOUSE_AIM_SPEED=1200\n");
         s.save().unwrap();
         let t = ini(&s);
         assert!(t.contains("PAD_MOUSE_AIM=125\n"), "{t}");

@@ -2,33 +2,46 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Not released yet
+## 1.7.0
+
+Mouse look and aiming are rebuilt, parts of the picture can be switched off, and trains, shots and broken pieces are right at high frame rates.
+
+**Mouse and camera:**
 
 - **Mouse look rebuilt:** the view now follows your hand exactly. Before, it could not turn faster than about 400 degrees a second,
-  so quick turns were cut short, and turning sideways was much faster than looking up and down.
-  - The same movement always turns the view by the same angle, at any speed and any frame rate, sideways and up and down alike.
-  - Aiming with the mouse is no longer slowed down and pulled aside by the aim assist. Controllers keep it.
-  - The view stays where you left it when you start or stop aiming. Before, it swung back to a middle height after every aim.
-  - The camera lesson at the start of the story is safe with a fast mouse: the view stops when you have found what it asks for.
-  - Clicks and keys reach the game sooner: they are now read every 4 ms instead of every 16 ms.
-  - **Mouse Speed** and **Aim Mouse Speed** are now in per cent, from 10% to 1000%. Mouse Speed starts again at 100%, because the old
-    numbers have no equal. If you had changed the aim speed, it is carried over.
-  - **Camera Follows Cole** is new under Settings > Controls. Turn it off and the view no longer turns back behind Cole when the mouse
-    rests: only the mouse moves it.
-- **Three new picture switches** under Settings > Graphics > Effects, all on as before until you change them ([issue 22](https://github.com/Drakfix/Restrike/issues/22), effects found by ResPulse):
+  so quick turns were cut short, and turning sideways was much faster than looking up and down. Now the same movement always turns
+  the view by the same angle, at any speed and any frame rate.
+- **Aiming with the mouse** is no longer slowed down and pulled aside by the aim assist. Controllers keep it.
+- **The view stays where you left it** when you start or stop aiming. Before, it swung back to a middle height after every aim.
+- **The camera lesson at the start of the story** is safe with a fast mouse: the view stops when you have found what it asks for.
+- **Clicks and keys** reach the game sooner: they are now read every 4 ms instead of every 16 ms.
+- **Mouse Speed** and **Aim Mouse Speed** are now in per cent, from 10% to 1000%. Mouse Speed starts again at 100%, because the old
+  numbers have no equal. If you had changed the aim speed, it is carried over. If not, aiming is now about half as fast as before.
+- **Camera Follows Cole** (Settings > Controls): turn it off and the view no longer turns back behind Cole when the mouse rests.
+
+**Picture:**
+
+- **Three new switches** under Settings > Graphics > Effects, all on as before until you change them
+  ([issue 22](https://github.com/Drakfix/Restrike/issues/22), effects found by ResPulse):
   - **Distance Fog:** off shows the far city clearly, and also where it ends.
   - **Colour Filter:** off keeps full colour instead of the washed-out look.
   - **Cutscene Black Bars:** off removes the strips at the top and bottom; button hints stay.
 - **Pause screen:** the large name at the top is gone.
 - **Cheats on screen:** the line at the top that listed your cheats is gone. While a cheat stays on, only a faint "CHEATS ON" shows
   in the lower left corner ([issue 19](https://github.com/Drakfix/Restrike/issues/19)).
-- **Trains at high frame rates:** a train that had stopped did not start again above about 100 FPS. Now it does.
-- **Aiming at high frame rates:** a shot takes into account what was near your aim a moment before. Above about 100 FPS that moment was too short.
-- **Broken pieces at high frame rates:** pieces of broken things hit each other too early and flew apart too hard.
 
-All three were found by [SamiEnazi's port](https://github.com/SamiEnazi/infamous-port).
+**Fixed at high frame rates** (all three found by [SamiEnazi's port](https://github.com/SamiEnazi/infamous-port)):
+
+- **Trains:** a train that had stopped did not start again above about 100 FPS. Now it does.
+- **Aiming:** a shot takes into account what was near your aim a moment before. Above about 100 FPS that moment was too short.
+- **Broken pieces:** pieces of broken things hit each other too early and flew apart too hard.
+
+**Setup and updates:**
+
 - **One more European disc:** Setup accepts BCES00609, the Russian-dubbed release. It has the same program as BCES00220.
   Found and added to [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by Roman Barlos.
+- **Updates:** a large update could stop with "arrived damaged" if it changed one of the port's script files. Fixed with
+  [whompay](https://github.com/whompay)'s fix from [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn).
 
 ## 1.6.0
 

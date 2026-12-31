@@ -31,6 +31,8 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 **Smoother and more direct**
 
+- **Mouse look like in a PC game.** The same hand movement always turns the view by the same angle, with no speed limit and no aim
+  assist. *On; **Settings** > **Controls** > **Mouse Look**.*
 - **A smoother forward roll.** Cole no longer snaps upright at the end. *On; **Settings** > **Game** > **Forward Roll**
   brings the original back.*
 - **Run by default** on the keyboard; Shift then walks. *Off; **Settings** > **Default Movement (Keyboard)**.*
@@ -50,6 +52,11 @@ You build the game on your own PC from that copy. The game and its data files ar
 - **Sun Glow:** the sky shines past the edges of buildings when you look towards the sun.
 
   *All off; **Settings** > **Graphics**.*
+
+**Picture switches**
+
+- **Distance Fog, Colour Filter and Cutscene Black Bars** can each be turned off. *On, as in the original; **Settings** >
+  **Graphics** > **Effects**.*
 
 **Menus you can find and read**
 
