@@ -6,6 +6,9 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 **Fixed:**
 
+- **Stuttering sound, repeated speech and freezes of several seconds on PCs with few CPU threads:** some of the game's helper threads kept
+  a whole CPU busy while they waited for a file, and the threads that read the file did not get their turn. They now sleep while they
+  wait, which also leaves more of a small CPU for the game itself.
 - **Torn pictures in the intro and the other film cutscenes** above 30 FPS, with VSync on or off
   ([issue 38](https://github.com/Drakfix/Restrike/issues/38)): the game showed a picture while it was still being unpacked. Now only
   finished pictures are shown.
