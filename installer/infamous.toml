@@ -26,7 +26,8 @@ version = "1.6.0"
 
 [game]
 title = "inFamous"
-title_ids = ["BCES00220"]
+# BCES00609 (the Russian-dubbed European disc) has the same executable, so it needs nothing of its own.
+title_ids = ["BCES00220", "BCES00609"]
 # What differs between the versions of the game; a [[version]] overrides them.
 #   code      the port's source for this version; spu_data   a file with the SPU programs where the European one has them
 #   region    the address table the source was translated with (none for the European version)

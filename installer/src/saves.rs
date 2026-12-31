@@ -11,8 +11,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What each version of the game puts in front of its saves' names: it does not see the ones of another version. The
 /// contents are the same: a European save loads in the USA version once it has that version's name.
-const VERSIONS: [(&str, &str, &str); 3] = [
+const VERSIONS: [(&str, &str, &str); 4] = [
     ("BCES00220", "BLES00000_", "European"),
+    ("BCES00609", "BLES00000_", "European"),
     ("NPUA80480", "BCUS98119_", "USA"),
     ("BCUS98119", "BCUS98119_", "USA"),
 ];
@@ -537,6 +538,11 @@ mod tests {
             slot_for("BLES00000_INFAMOUS_0", disc),
             "BCUS98119_INFAMOUS_0"
         );
+        // The other European disc names its saves like the first one.
+        let ru = Some("BCES00609");
+        assert_eq!(other_version("BLES00000_INFAMOUS_0", ru), None);
+        assert_eq!(other_version("BCUS98119_INFAMOUS_0", ru), Some("USA"));
+        assert_eq!(slot_for("BCUS98119_INFAMOUS_0", ru), "BLES00000_INFAMOUS_0");
         // Unknown game or unknown name: nothing is renamed.
         assert_eq!(
             slot_for("BLES00000_INFAMOUS_0", None),

@@ -27,6 +27,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 - **Broken pieces at high frame rates:** pieces of broken things hit each other too early and flew apart too hard.
 
 All three were found by [SamiEnazi's port](https://github.com/SamiEnazi/infamous-port).
+- **One more European disc:** Setup accepts BCES00609, the Russian-dubbed release. It has the same program as BCES00220.
+  Found and added to [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by Roman Barlos.
 
 ## 1.6.0
 

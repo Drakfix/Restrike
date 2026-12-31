@@ -358,7 +358,7 @@ impl std::fmt::Display for GameProblem {
             GameProblem::BadKey => f.write_str("That disc key doesn't belong to this disc image."),
             GameProblem::WrongGame { title, title_id } => write!(
                 f,
-                "This is {title} [{title_id}{}]. Restrike needs the European disc (BCES00220), the USA disc (BCUS98119) or the USA PlayStation Store version (NPUA80480).",
+                "This is {title} [{title_id}{}]. Restrike needs the European disc (BCES00220 or BCES00609), the USA disc (BCUS98119) or the USA PlayStation Store version (NPUA80480).",
                 game::version_name(title_id)
                     .map(|n| format!(", {n}"))
                     .unwrap_or_default()
