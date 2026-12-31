@@ -1386,6 +1386,7 @@ static u32 samp_movie_edge(u32 key)
     for (u32 at = 4; at <= 8; at += 4) if (((key >> at) & 0xFu) == 4u) { key = (key & ~(0xFu << at)) | (3u << at); hit = 1; }
     return hit && ((key >> 12) & 0xFu) != 4u ? key & ~(0xFu << 27) : key;   /* no border left: its colour does not count */
 }
+static int samp_is_movie(u32 key) { return ((key >> 4) & 0xFu) == 4u || ((key >> 8) & 0xFu) == 4u; }
 static D3D12_TEXTURE_ADDRESS_MODE samp_addr(u32 w)
 {
     switch (w) {
@@ -2017,8 +2018,8 @@ static LRESULT CALLBACK d3d12_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         view_layout(hwnd);
         break;
     case WM_SETCURSOR: {   /* v150: hide the pointer while cellPad's mouse-look owns it */
-        extern volatile int g_pad_mouse_captured;
-        if (g_pad_mouse_captured && LOWORD(lp) == HTCLIENT) { SetCursor(NULL); return TRUE; }
+        extern volatile int g_pad_mouse_captured, g_pad_pointer_hidden;
+        if ((g_pad_mouse_captured || g_pad_pointer_hidden) && LOWORD(lp) == HTCLIENT) { SetCursor(NULL); return TRUE; }
         break;
     }
     case WM_KILLFOCUS: {
@@ -6679,6 +6680,7 @@ static u64 kg_fnv(const u8* p, u32 nb)
     for (u32 i = 0; i + 8 <= nb; i += 8) { u64 v; memcpy(&v, p + i, 8); h = (h ^ v) * 0x100000001B3ULL; }
     return h;
 }
+#include "rsx_movie.h"     /* movie planes copied when the draw is read */
 #include "rsx_picmods.h"   /* picture mods: mods\\ */
 #include "rsx_padicons.h"  /* our own button icons per controller */
 static int kg_add(FILE* f, const u32 h[5])
@@ -7452,6 +7454,7 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
     /* (portable helper tex_csum() -- see above; a statement-expression macro
      * here was a GCC/Clang extension MSVC rejects.) */
     #define TEX_CSUM(base, nbytes) tex_csum((base), (nbytes))
+    const u8* const _mv = basef == 0x81u && (fmt & 0x20u) && !cube ? mv_take(off, w, h) : NULL;   /* a movie plane: rsx_movie.h */
     int slot = -1, freeslot = -1;
     /* Hashed hints: v227A keeps four recent candidates per bucket.  A candidate
      * is only a hint; the full identity comparison below remains authoritative. */
@@ -7502,7 +7505,8 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
              * -- one per 900 bytes of a 1280x720 plane -- and can miss a frame
              * that changed little, showing a stale picture. */
             u32 cs;
-            if (tex_csum_skip()) { if (s_tww_on > 0) tww_track(i, c->off, (basef == 0x81 || !face_stride) ? nb : 5u * face_stride + nb);
+            if (_mv) cs = tex_csum_dense(_mv, nb);
+            else if (tex_csum_skip()) { if (s_tww_on > 0) tww_track(i, c->off, (basef == 0x81 || !face_stride) ? nb : 5u * face_stride + nb);
                                    c->used = 1; c->lru = s_tex_frame; tex_assoc_note(hh, i, assoc); return i; }   /* local test knob */
             if (s_tww_on > 0) {   /* local TEX_WW: no page written since the last checksum -> that checksum */
                 const u32 span = (basef == 0x81 || !face_stride) ? nb : 5u * face_stride + nb;
@@ -7695,7 +7699,7 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
      * face are appended after all level-0 faces, each 512-byte aligned with its own 256-byte pitch) */
     rsx_tex_level _lv[RSX_MAX_TEXTURE_LEVELS];
     /* v193: keyboard/mouse prompt icons instead of the guest's atlas (see kg_hit) */
-    const u8* _kg_src = NULL;
+    const u8* _kg_src = _mv;
     if (_kg_k && dxt && !cube && basef == 0x88u && (w == 512u || w == 32u) && kg_ready()) {
         const u32 _nb = blkrow * blkrows;
         const int _e = kg_hit(w, h, basef, cube, tex_csum_faces(vm_base + off, _nb, 0)) - 1;
@@ -7922,6 +7926,8 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
     /* Pixel conversion -- deswizzle, channel order, block copy -- is RSX
      * semantics and lives in rsx_texture_layout.c, so a second backend gets
      * it by calling this rather than porting the loops again. */
+    if (__builtin_expect(mv_logging(), 0) && basef == 0x81u && w >= 640) mv_test_copy(_kg_src ? _kg_src : vm_base + off, mapped, pitch, w, h);
+    else
     tex_decode_d(mapped, pitch, _kg_src ? _kg_src : vm_base + off, _hw, _hh, &_htl,
                        rsx_texture_argb_is_rgba());   /* v235D TEX_FAST_DECODE */
 
@@ -8269,11 +8275,13 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
     t->off = off; t->key = key_off; t->w = w; t->h = h; t->fmt = fmt;
     t->cube = cube; t->face_stride = face_stride; t->used = 1; t->lru = s_tex_frame;
     { u32 nb = dxt ? (blkrow * blkrows) : (w * h * bpp);
+      if (_mv) { t->csum = tex_csum_dense(_mv, nb); s_tww_vgen[slot] = 0; if (mv_logging()) mv_test_up(slot, off, w, h); return slot; }
       t->csum = ((fmt & 0x9F) == 0x81) ? tex_csum_dense(vm_base + off, nb)
                                        : tex_csum_faces(vm_base + off, nb, face_stride);
       if (s_tww_on > 0) tww_note(slot, off, ((fmt & 0x9F) == 0x81 || !face_stride) ? nb : 5u * face_stride + nb, t->csum, tww_g0);   /* local TEX_WW */
       t->csum ^= _kg_k && kg_hit(w, h, basef, cube, t->csum) ? KG_CSUM_KBM : _pmi ? pm_key(_pmi) : _pii ? pi_key(_pii) : 0u; }   /* v193: same rule as the bind check; the mod as decided for this upload */
     #undef TEX_CSUM
+    if (__builtin_expect(mv_logging(), 0) && basef == 0x81u) mv_test_up(slot, off, w, h);
     return slot;
 }
 /* Block-compressed textures whose size is not a multiple of 4 (TEX_BC_TINY=0 = NULL as before). D3D12 cannot create
@@ -15066,7 +15074,7 @@ static void render_frame(void)
     s_d3d.draws = s_draw_buf[s_d3d.vp_parity];
     prep_drain(&s_pj[s_d3d.vp_parity]);   /* RF_SPLIT: nobody reads the records we now write over (done long ago) */
     fpsnap_reset();      /* the arena of the parity we are about to record into */
-    sd_parity(s_d3d.vp_parity);
+    sd_parity(s_d3d.vp_parity); mv_reset(s_d3d.vp_parity);
     vc_reset_parity(s_d3d.vp_parity);   /* v60: copies of the frame we now record */
     if (async && rf_gpu_wait) {
         /* The parity we now record into was frame N-1's: wait until the render thread
@@ -19689,7 +19697,8 @@ static void d3d12_bind_texture(void* ud, u32 unit, const rsx_texture_state* tex)
                     }
                 }
             } }
-          BC->cur_texs[unit].off = _r; }
+          BC->cur_texs[unit].off = _r;
+          if (base_fmt == 0x81 && (format & 0x20) && samp_is_movie(samp_key_from_regs(tex->filter, tex->address, tex->control0))) mv_bind(_r, width, height); }
         BC->cur_texs[unit].raw = offset;
         BC->cur_texs[unit].w = width; BC->cur_texs[unit].h = height;
         BC->cur_texs[unit].fmt = format;   /* full byte: LN(0x20)/UN(0x40) kept */

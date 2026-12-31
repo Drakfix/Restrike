@@ -17,6 +17,9 @@ class MouseLook(unittest.TestCase):
     def test_arithmetic(self):
         compile_and_run_c(self, read("infamous-recomp", "tests", "mouse_look.c"), [os.path.join(ROOT, "infamous-recomp", "tests")], [])
 
+    def test_who_owns_the_pointer(self):
+        compile_and_run_c(self, read("infamous-recomp", "tests", "mouse_window.c"), [os.path.join(ROOT, "infamous-recomp", "tests")], [])
+
     def test_game_and_launcher_agree(self):
         game = read("ps3recomp", "libs", "input", "mouse_look.h")
         game = re.findall(r"\{ (\d+), (\d+) \}", re.search(r"MOUSE_OLD_AIM\[\]\[2\] = \{(.*)\};", game)[1])

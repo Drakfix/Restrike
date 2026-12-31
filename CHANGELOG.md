@@ -2,6 +2,23 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Unreleased
+
+**Fixed:**
+
+- **Torn pictures in the intro and the other film cutscenes** above 30 FPS, with VSync on or off
+  ([issue 38](https://github.com/Drakfix/Restrike/issues/38)): the game showed a picture while it was still being unpacked. Now only
+  finished pictures are shown.
+- **Moving and resizing the window** works while playing with the mouse: hold Alt to get the pointer, take the window's frame, and mouse
+  look stays off until you are back inside ([issue 39](https://github.com/Drakfix/Restrike/issues/39)).
+- **Playing with a controller**, the mouse pointer no longer jumps to the middle of the screen after cutscenes, the map or the pause
+  menu. It stays where you left it, hidden until you move the mouse ([issue 41](https://github.com/Drakfix/Restrike/issues/41)).
+
+**Settings:**
+
+- **NVIDIA DLSS / DLAA** and **AMD FSR** are now also listed in the game's menu when they are not installed, with a line that says where to
+  add them ([issue 40](https://github.com/Drakfix/Restrike/issues/40)).
+
 ## 1.7.0
 
 Mouse look and aiming are rebuilt, parts of the picture can be switched off, and trains, shots and broken pieces are right at high frame rates.

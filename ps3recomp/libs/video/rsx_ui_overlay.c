@@ -757,10 +757,14 @@ static MItem s_mi[] = {
 #ifdef PS3RECOMP_NGX
     { "DLSS_UP",         "NVIDIA DLSS",        0, 5, { "off", "dlaa", "quality", "balanced", "performance" },
                                                      { "Off", "DLAA", "Quality", "Balanced", "Performance" } },
+#else   /* issue 40: say where it is. The launcher finds the real row by its label (launch.rs), so this one must not end in the same words */
+    { "DLSS_ADD",        "NVIDIA DLSS / DLAA", 0, 1, { "" }, { "Not installed" } },
 #endif
 #ifdef PS3RECOMP_FFX
     { "FSR_UP",          "AMD FSR 3 / 4",      0, 5, { "off", "native", "quality", "balanced", "performance" },
                                                      { "Off", "Native AA", "Quality", "Balanced", "Performance" } },
+#else
+    { "FSR_ADD",         "AMD FSR",            0, 1, { "" }, { "Not installed" } },
 #endif
     { "PRESENT_VSYNC",   "VSync",              0, 2, { "0", "1" }, { "Off", "On" } },
     { "BACK_BUFFERS",    "Buffering",          0, 2, { "3", "2" }, { "Triple", "Double" } },
@@ -857,7 +861,7 @@ static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Ga
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS, TAB_TROPHIES };
 #define PAGE_ROWS 28
 static const char* const s_page[PAGE_N][PAGE_ROWS] = {
-    { "#Picture", "FULLSCREEN", "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "AA_MODE", "DLSS_UP", "FSR_UP",
+    { "#Picture", "FULLSCREEN", "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "AA_MODE", "DLSS_UP", "DLSS_ADD", "FSR_UP", "FSR_ADD",
       "#Speed", "UI_FPS_CAP", "PRESENT_VSYNC", "LOW_LATENCY", "BACK_BUFFERS", "MEM_FULL",
       "#Colour", "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT" },
     { "#Light and shadow", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW",
@@ -885,10 +889,12 @@ static int mi_key_cur(const char* k)
     for (int i = 0; i < MOD_0; i++) if (!strcmp(s_mi[i].key, k)) return s_mi[i].cur;
     return 0;
 }
+static int mi_absent(const char* k) { return !strcmp(k, "DLSS_ADD") || !strcmp(k, "FSR_ADD"); }   /* only tells how to get it, no setting */
 static int mi_disabled(int i)
 {
     if (i < 0 || i >= MI_N) return 0;
     const char* k = s_mi[i].key;
+    if (mi_absent(k)) return 1;
     if (!strcmp(k, "DLSS_UP")) return mi_key_cur("FSR_UP") != 0;
     if (!strcmp(k, "FSR_UP"))  return mi_key_cur("DLSS_UP") != 0;
     if (!strcmp(k, "AA_MODE")) return mi_key_cur("DLSS_UP") != 0 || mi_key_cur("FSR_UP") != 0;
@@ -1012,6 +1018,8 @@ static const char* mi_help(int i)
         return t;
     }
     if (mi_disabled(i)) {
+        if (!strcmp(s_mi[i].key, "DLSS_ADD")) return "For NVIDIA RTX cards. Add it in the Restrike launcher under Settings > Display, or tick it in RecompLauncher's setup.";
+        if (!strcmp(s_mi[i].key, "FSR_ADD"))  return "For any modern card. Add it in the Restrike launcher under Settings > Display, or tick it in RecompLauncher's setup.";
         if (!strcmp(s_mi[i].key, "DLSS_UP")) return "Turn off AMD FSR to enable NVIDIA DLSS.";
         if (!strcmp(s_mi[i].key, "FSR_UP"))  return "Turn off NVIDIA DLSS to enable AMD FSR.";
         return "Disabled while DLSS or FSR is on (they include their own anti-aliasing).";
@@ -1140,7 +1148,7 @@ static void menu_save(void)
     FILE* f = fopen(settings_path(), "w");
     if (!f) { fprintf(stderr, "[settings] could not write settings.ini\n"); return; }
     fprintf(f, "; inFamous recomp settings (written by the in-game Settings menu, pause menu > Settings). Loaded at startup; overrides the launcher.\n");
-    for (int i = 0; i < MI_N; i++) { if (!*s_mi[i].key) continue;
+    for (int i = 0; i < MI_N; i++) { if (!*s_mi[i].key || mi_absent(s_mi[i].key)) continue;
         const char* own = s_mi_own[i] ? getenv(s_mi[i].key) : NULL;
         fprintf(f, "%s=%s\n", s_mi[i].key, own && *own ? own : s_mi[i].val[s_mi[i].cur]); }
     fclose(f);

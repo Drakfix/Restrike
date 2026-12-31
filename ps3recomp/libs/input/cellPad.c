@@ -220,6 +220,7 @@ static void pad_note_device(int kbm)
 #else
 volatile int g_input_pad_kind = 0;
 #endif
+volatile int g_pad_pointer_hidden = 0;  /* a controller is in use: no pointer over the picture (also WM_SETCURSOR) */
 volatile int g_pad_mouse_captured = 0;   /* read by the D3D12 window proc (WM_SETCURSOR) */
 /* The mouse thread (pad_mouse_thread) counts the movement; the cameras read it right where they turn (mouse_look.h).
  * The host poll has its own copy for map panning and button prompts. */
@@ -730,6 +731,27 @@ static u8 pad_axis(float v)   /* v in -127..127 -> 0..255, 128 = centre */
     if (r > 255) r = 255;
     return (u8)r;
 }
+#include "mouse_window.h"
+static int pad_mouse_is_windows(HWND w)
+{
+    MouseWhere m = {0}; GUITHREADINFO gi; POINT p, c; RECT wr, cr;
+    if (!w) return 0;
+    memset(&gi, 0, sizeof gi); gi.cbSize = sizeof gi;
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(w, NULL), &gi))
+        m.modal = (gi.flags & (GUI_INMOVESIZE | GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE)) != 0;
+    m.captured = g_pad_mouse_captured;
+    if (GetCursorPos(&p) && GetWindowRect(w, &wr) && GetClientRect(w, &cr)) {
+        c = p; ScreenToClient(w, &c);
+        m.in_client = PtInRect(&cr, c) != 0; m.on_frame = !m.in_client && PtInRect(&wr, p);
+    }
+    m.button = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    return mouse_is_windows(&m);
+}
+/* the pointer's picture changes only when the mouse moves, or when the window is asked: ask */
+static void pad_pointer_refresh(HWND w)
+{
+    POINT p; if (w && GetCursorPos(&p) && GetAncestor(WindowFromPoint(p), GA_ROOT) == w) PostMessageA(w, WM_SETCURSOR, (WPARAM)w, MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+}
 static void pad_poll_kbm(int merge)
 {
     PadHostState* hs = &s_next[0];
@@ -761,7 +783,7 @@ static void pad_poll_kbm(int merge)
     ReleaseSRWLockExclusive(&s_motion_lock);
     if (!focused) {
         s_pad_kbm_map_active = 0;
-        ps3_pad_release_mouse();
+        ps3_pad_release_mouse(); g_pad_pointer_hidden = 0;
         s_mx = s_my = 0.0f;
         if (!merge) {
             hs->buttons = 0;
@@ -849,7 +871,10 @@ static void pad_poll_kbm(int merge)
     if (KD('E'))        btns |= CELL_PAD_CTRL_TRIANGLE;
     extern volatile int g_uiov_menu_open;
     const int alt = KD(VK_MENU);
-    const int mouse_buttons = !alt && !s_menu_free && !g_uiov_menu_open && !paused_now && !map_now;
+    HWND fg = GetForegroundWindow();
+    const int mouse_windows = pad_mouse_is_windows(fg);
+    static unsigned long long s_kbm_seen = 0;
+    const int mouse_buttons = !mouse_windows && !alt && !s_menu_free && !g_uiov_menu_open && !paused_now && !map_now;
     if (!mouse_buttons && KD(VK_LBUTTON)) s_lmb_block = 1;
     if (mouse_buttons && KD(VK_RBUTTON)) btns |= CELL_PAD_CTRL_L1;
     if (mouse_buttons && !s_lmb_block && KD(VK_LBUTTON)) btns |= CELL_PAD_CTRL_R1;
@@ -876,9 +901,9 @@ static void pad_poll_kbm(int merge)
     }
     /* Mouse capture, map panning and the cursor fallback. */
 #undef KD
-    HWND fg = GetForegroundWindow();
     int have_mouse = 0;
-    if (fg && !alt && !s_menu_free && !g_uiov_menu_open && (!paused_now || map_now)) {
+    const int may_take = g_pad_mouse_captured || mouse_may_take(merge, g_input_kbm, s_kbm_seen ? input_now - s_kbm_seen : ~0ull);
+    if (fg && may_take && !mouse_windows && !alt && !s_menu_free && !g_uiov_menu_open && (!paused_now || map_now)) {
         RECT rc; POINT c, p;
         if (GetClientRect(fg, &rc) && rc.right > 8 && rc.bottom > 8) {
             c.x = (rc.right - rc.left) / 2; c.y = (rc.bottom - rc.top) / 2;
@@ -895,12 +920,14 @@ static void pad_poll_kbm(int merge)
                     s_mx = s_mx * left + dx * gain;
                     s_my = s_my * left + (!map_now && invert ? -dy : dy) * gain;
                 } else { s_mx = s_my = 0.0f; }
-                if (p.x != c.x || p.y != c.y) SetCursorPos(c.x, c.y);
+                const int had = g_pad_mouse_captured;
                 AcquireSRWLockExclusive(&s_motion_lock);
-                if (!s_raw_ok && direct) mouse_add(&s_camera_motion, p.x - c.x, p.y - c.y);
+                if (!s_raw_ok && direct && had) mouse_add(&s_camera_motion, p.x - c.x, p.y - c.y);   /* not the way to the middle when it is taken */
                 mouse_capture(&s_camera_motion, direct);
-                g_pad_mouse_captured = 1;
+                g_pad_mouse_captured = 1;   /* before the pointer moves: the window asks for its picture right then, and drew it in the middle */
                 ReleaseSRWLockExclusive(&s_motion_lock);
+                if (p.x != c.x || p.y != c.y) SetCursorPos(c.x, c.y);
+                if (!had) pad_pointer_refresh(fg);
                 have_mouse = 1;
             }
         }
@@ -928,9 +955,14 @@ static void pad_poll_kbm(int merge)
     { static long am; static double am_ms;
       if ((am_ms += poll_ms) > 16.0) { am = 0; am_ms = 0.0; }
       am += (raw_dx < 0 ? -raw_dx : raw_dx) + (raw_dy < 0 ? -raw_dy : raw_dy);
+      if (!raw_ok && !have_mouse) { static POINT was; POINT p;   /* no raw input: a free pointer that moves */
+          if (GetCursorPos(&p)) { am += labs(p.x - was.x) + labs(p.y - was.y); was = p; } }
       const int clicks = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
-      if (btns || moving || am > 3 || clicks) pad_note_device(1);
-      else if (g_input_kbm < 0 && !merge) pad_note_device(1); }
+      const int mouse_used = am > 3 || clicks;
+      if (btns || moving || mouse_used) { pad_note_device(1); s_kbm_seen = input_now; }
+      else if (g_input_kbm < 0 && !merge) pad_note_device(1);
+      const int hide = merge && g_input_kbm == 0 && !(s_kbm_seen && input_now - s_kbm_seen < 500);
+      if (hide != g_pad_pointer_hidden) { g_pad_pointer_hidden = hide; pad_pointer_refresh(fg); } }
 
     if (merge) {   /* a controller owns port 0: add the keys, take the sticks only while used */
         hs->buttons |= btns;

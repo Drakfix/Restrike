@@ -366,7 +366,8 @@ Good to know:
 ## DLSS and FSR (optional)
 
 The game can use NVIDIA DLSS / DLAA or AMD FSR 3 for a better picture. FSR 1.0 is built in.
-The others belong to NVIDIA and AMD, so they are not part of the download. The launcher gets them for you:
+The others belong to NVIDIA and AMD, so they are not part of the download. Until you add them, the game's own menu shows them as
+**Not installed**. The launcher gets them for you:
 
 1. Open **Settings** > **Display** and press **Add** next to **NVIDIA DLSS** or **AMD FSR 3**.
 2. Accept the license. The launcher downloads only the files the game needs (60 or 84 MB) straight from NVIDIA's or AMD's own
