@@ -1154,7 +1154,7 @@ static int mi_default(int i)   /* the built-in default's index */
     if (!strcmp(k, "ASPECT_RATIO")) return 4;   /* 16:9 */
     if (!strcmp(k, "LOD_CLASS_SCALE")) return 2;   /* 1.5x, as the launcher sets it */
     if (!strcmp(k, "AUDIO_VOLUME")) return 20;   /* 100% by default */
-    if (!strncmp(k, "COLOR_", 6)) return 10;   /* 100% (original) */
+    if (!strcmp(k, "COLOR_BRIGHT") || !strcmp(k, "COLOR_CONTRAST") || !strcmp(k, "COLOR_SAT")) return 10;   /* 100% (original); by name: COLOR_FILTER is On / Off */
     return 0;
 }
 static void menu_init(HWND hwnd)
@@ -1168,6 +1168,7 @@ static void menu_init(HWND hwnd)
         int k = mi_match(m, ev);
         s_mi_own[i] = k < 0 && ((ev && *ev) || mi_live_gfx(m->key) || mi_tab(i) == TAB_GRAPHICS);   /* also: not set at all -- the graphics start as they are */
         if (k < 0) k = mi_default(i);   /* not set: show the built-in default */
+        if (k >= m->n) k = 0;   /* a default the row does not have must never be drawn (there is no name for it) */
         m->cur = m->saved = k;
     }
     /* live settings from settings.ini take effect now (restart ones were read at startup) */
