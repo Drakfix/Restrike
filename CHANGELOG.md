@@ -4,6 +4,11 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Not released yet
 
+- **Three new picture switches** under Settings > Graphics > Effects, all on as before until you change them ([issue 22](https://github.com/Drakfix/Restrike/issues/22), effects found by ResPulse):
+  - **Distance Fog:** off shows the far city clearly, and also where it ends.
+  - **Colour Filter:** off keeps full colour instead of the washed-out look.
+  - **Cutscene Black Bars:** off removes the strips at the top and bottom; button hints stay.
+- **Pause screen:** the large name at the top is gone.
 - **Cheats on screen:** the line at the top that listed your cheats is gone. While a cheat stays on, only a faint "CHEATS ON" shows
   in the lower left corner ([issue 19](https://github.com/Drakfix/Restrike/issues/19)).
 - **Trains at high frame rates:** a train that had stopped did not start again above about 100 FPS. Now it does.

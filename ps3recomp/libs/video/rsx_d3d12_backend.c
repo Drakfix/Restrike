@@ -22,6 +22,8 @@
 #include "rsx_primitives.h"
 extern volatile int g_rsx_live_off;   /* local: rsx_commands.c, MEMCMD rsxoff */
 float g_rsx_dist_blur = 0.0f;   /* DIST_BLUR (rsx_gfxset.h): 0 the game's distance blur, 1 without the haze, 2 off; read by one shader (b1[4].w) */
+/* local (issue 22), rsx_gfxset.h, all three live, 0 = the game's look: DIST_FOG off (b1[0].z), COLOR_FILTER off (b1[0].w), CUTSCENE_BARS off */
+float g_rsx_no_fog = 0.0f, g_rsx_no_filter = 0.0f; int g_rsx_no_bars = 0;
 #include "rsx_vertex_fetch.h"
 #include "rsx_texture_layout.h"
 #include <stdio.h>
@@ -5722,6 +5724,21 @@ static ID3D12PipelineState* vp_get_fp_pso_impl(int vsk /* VSK(shader slot, verte
                         named ? ", bilinear (textures one by one)" : smooth ? ", B-spline upsample" : "", 10);
         }
     }
+    /* DIST_FOG and COLOR_FILTER (rsx_b1_pre[0].z / .w, live, 1 = off): the game's full-screen fog step, one draw after the sky. It
+     * washes the colour out with distance, puts a brightness curve on the picture and lays the fog over it. Found by those three
+     * operations, not by a code hash, so a variant of the program keeps the switches. */
+    {
+        static const char* const fx[3] = { "(((h[3]).wwww) * ((h[1]).xyzw) + ((h[0]).xyzw))",    /* the fog */
+                                           "(((h[1]).wwww) * ((h[6]).xyzw) + ((h[0]).xyzw))",    /* colour washed out */
+                                           "(((h[0]).xyzw) * ((h[1]).xxxx))" };                  /* brightness curve */
+        if (strstr(hlsl, "rsx_b1_pre") && strstr(hlsl, fx[0]) && strstr(hlsl, fx[1]) && strstr(hlsl, fx[2])) {
+            for (int i = 0; i < 3; i++) {
+                char r[160]; snprintf(r, sizeof r, "(rsx_b1_pre[0].%s > 0.5 ? ((h[0]).xyzw) : %s)", i ? "w" : "z", fx[i]);
+                hlsl_replace_all(hlsl, sizeof hlsl, fx[i], r);
+            }
+            static int said = 0; if (!said) { said = 1; fprintf(stderr, "[GFXFX] fog and colour step found%c", 10); }
+        }
+    }
     /* FP_LIST=1: every program the title actually compiles, with its size. A
      * fragment program that hangs the GPU shows up here as an implausible
      * instruction count long before it shows up as a TDR. */
@@ -6386,6 +6403,20 @@ static u32 tex_csum_faces(const u8* base, u32 nbytes, u32 face_stride)
     if (face_stride) for (u32 f = 1; f < 6; f++)
         h = (h ^ tex_csum(base + f * face_stride, nbytes)) * 16777619u;
     return h;
+}
+/* The pictures of the cutscene black bars (ui_letterbox: a 32x64 gradient strip and its 256x256 ink edge, both DXT4/5), recognised by
+ * checksum at the upload; where the game keeps them now, 0 = not seen. The pause menu's bars are other pictures. */
+static u32 s_bar_tex[2];
+static void bar_note(u32 off, u32 w, u32 h, u32 basef, const u8* px, u32 nb)
+{
+    static const struct { u32 w, h, nb, csum; } pic[2] = { { 32u, 64u, 2048u, 0x6315C99Du }, { 256u, 256u, 65536u, 0x9A3EF9D5u } };
+    for (int i = 0; i < 2; i++) {
+        if (s_bar_tex[i] == off) s_bar_tex[i] = 0u;   /* something else is there now */
+        if (basef == 0x88u && w == pic[i].w && h == pic[i].h && nb == pic[i].nb && tex_csum_faces(px, nb, 0) == pic[i].csum) {
+            static int said[2] = { 0, 0 }; if (!said[i]) { said[i] = 1; fprintf(stderr, "[GFXFX] cutscene bar picture %d at 0x%08X%c", i, off, 10); }
+            s_bar_tex[i] = off;
+        }
+    }
 }
 
 /* v227A TEX_ASSOC: vp_upload_tex_slot used one hash hint for each of 8192
@@ -7704,6 +7735,7 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
         if (_pi) { static int _n = 0; if (_n < 60) { _n++; fprintf(stderr, "[PADICONS] picture %d (%ux%u -> %ux%u) from %s (tex 0x%08X)%c", _pii - 1, w, h, _pi->W, _pi->H, _pii > MAPI_BASE ? "the map icons" : s_pi_set[s_pi_show].name, off, 10); } }
     }
     if (s_pi_nat || _pi) pi_note(off, _pi ? _pii : 0);
+    if (!cube) bar_note(off, w, h, basef, vm_base + off, blkrow * blkrows);
     const u32 _hw = _pi ? _pi->W : w, _hh = _pi ? _pi->H : h; rsx_tex_layout _htl = tl;   /* what the host resource gets */
     if (_pi) { rsx_texture_layout(fmt, _hw, _hh, &_htl); pitch = (_htl.dst_row_bytes + 255) & ~255u; }
     u32 _nlev = 1;
@@ -8955,6 +8987,7 @@ static void vp_record_fp(u32 slot, const D3D12DrawRecord* dr, u32 vcount)
             }
             ts[_u*4+0] = sx; ts[_u*4+1] = sy; ts[_u*4+2] = 0.0f; ts[_u*4+3] = 0.0f;
         }
+        ts[2] = g_rsx_no_fog; ts[3] = g_rsx_no_filter;
         /* rsx_alphatest (b1[4]): x=enable, y=ref/255, z=func-0x200. D3D12
          * has no fixed alpha test; guest FPs discard on it dynamically
          * (wave's colour wheel is a disc via alpha test -- without it the
@@ -12601,6 +12634,17 @@ static void render_frame_exec(void)
         s_rf_count = keep;
       } }
 
+    /* CUTSCENE_BARS off: the blended 2D draws with a bar picture (bar_note) are left out; the scene below them is drawn in full */
+    if (g_rsx_no_bars && (s_bar_tex[0] | s_bar_tex[1])) {
+        u32 keep = 0;
+        for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++) {
+            if (!RFD(_d).is_clear && !RFD(_d).rt_off && RFD(_d).blend && RFD(_d).tex[0].off &&
+                (RFD(_d).tex[0].off == s_bar_tex[0] || RFD(_d).tex[0].off == s_bar_tex[1])) continue;
+            if (keep != _d) { s_rf_map[keep] = s_rf_map[_d]; s_rf_map_edited = 1; }
+            keep++;
+        }
+        s_rf_count = keep;
+    }
     /* DRAW_SKIP_TEX=<hex raw offset>: drop every op binding that texture on
      * unit 0. The ducks sit behind the water's slab geometry, so removing the
      * occluder is the way to see whether the duck itself renders. Diagnostic. */

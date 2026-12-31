@@ -161,7 +161,7 @@ static int infamous_paused_probe(void)
  * =========================================================================*/
 extern "C" void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 extern "C" volatile int g_uiov_request;   /* rsx_ui_overlay.c */
-extern "C" volatile unsigned long long g_pause_menu_built_ms;   /* rsx_ui_overlay.c: pause watermark */
+extern "C" volatile unsigned long long g_pause_menu_built_ms;   /* rsx_ui_overlay.c, rsx_ultrawide.h: is the pause menu up */
 struct inf_mbi { void* base; void* abase; unsigned long aprot; unsigned short part; size_t size; unsigned long state, prot, type; };
 extern "C" __declspec(dllimport) size_t __stdcall VirtualQuery(const void*, inf_mbi*, size_t);
 

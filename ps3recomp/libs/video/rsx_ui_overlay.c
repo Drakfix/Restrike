@@ -797,6 +797,9 @@ static MItem s_mi[] = {
     { "BOUNCE_LIGHT",    "Bounced Light",      0, 4, { "off", "low", "medium", "high" }, { "Off (original)", "Low", "Medium", "High" } },
     { "SUN_GLOW",        "Sun Glow",           0, 3, { "off", "low", "high" }, { "Off (original)", "Low", "High" } },
     { "DIST_BLUR",       "Distance Blur",      0, 3, { "game", "nohaze", "off" }, { "Original", "No Haze", "Off" } },
+    { "DIST_FOG",        "Distance Fog",       0, 2, { "1", "0" }, { "On (original)", "Off" } },
+    { "COLOR_FILTER",    "Colour Filter",      0, 2, { "1", "0" }, { "On (original)", "Off" } },
+    { "CUTSCENE_BARS",   "Cutscene Black Bars", 0, 2, { "1", "0" }, { "On (original)", "Off" } },
     { "TEX_ANISO",       "Texture Filtering",  0, 5, { "-1", "0", "4", "8", "16" }, { "Game Default", "Bilinear", "4x Anisotropic", "8x Anisotropic", "16x Anisotropic" } },
     { "TEX_MIPS",        "Mipmaps",            0, 2, { "1", "0" }, { "On", "Off" } },
     /* the port's detail distances, so far only launcher variables */
@@ -845,20 +848,22 @@ static ULONGLONG s_menu_t_open;
 static unsigned s_menu_prev;
 static float s_row_y0[MR_N], s_row_y1[MR_N], s_row_x0, s_row_x1, s_hint_r[4];
 static int s_hint_on, s_menu_quitonly, s_menu_top, s_menu_follow; static ULONGLONG s_reset_ask;
-static int s_wm_on; static ULONGLONG s_wm_last;   /* v238 pause watermark */
+static int s_pause_on;   /* the game's own pause menu is up: the cheat line stays off it */
 static float s_cbtn[2][4];   /* v195: confirm buttons (mouse) */
 /* The pages and what is on them, in order; a name starting with # is a heading. The order in s_mi[] is that of settings.ini. */
 static const char* const s_tab_name[] = { "Display", "Graphics", "Controls", "Game", "Mods", "Trophies" };
 #define TAB_N 5       /* the settings' tabs; Trophies is a page by itself, opened from the pause menu */
 #define PAGE_N 6
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_GAME, TAB_MODS, TAB_TROPHIES };
-static const char* const s_page[PAGE_N][24] = {
+#define PAGE_ROWS 28
+static const char* const s_page[PAGE_N][PAGE_ROWS] = {
     { "#Picture", "FULLSCREEN", "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "AA_MODE", "DLSS_UP", "FSR_UP",
       "#Speed", "UI_FPS_CAP", "PRESENT_VSYNC", "LOW_LATENCY", "BACK_BUFFERS", "MEM_FULL",
       "#Colour", "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT" },
     { "#Light and shadow", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW",
       "#City", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "LOD_SHADOW_ORIG", "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "HIDE_LAST",
-      "#Textures", "TEX_ANISO", "TEX_MIPS", "DIST_BLUR", "MAP_ICONS" },
+      "#Textures", "TEX_ANISO", "TEX_MIPS", "MAP_ICONS",
+      "#Effects", "DIST_FOG", "DIST_BLUR", "COLOR_FILTER", "CUTSCENE_BARS" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
       "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT" },
     { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
@@ -871,7 +876,7 @@ static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
 static int mi_live_gfx(const char* k)   /* the graphics settings rsx_gfxset.h switches while the game runs */
 {
-    static const char* const g[] = { "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
+    static const char* const g[] = { "RES_SCALE", "AA_MODE", "DLSS_UP", "FSR_UP", "SHADOWS", "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "DIST_FOG", "COLOR_FILTER", "CUTSCENE_BARS", "TEX_ANISO", "TEX_MIPS", "BACK_BUFFERS" };
     for (int i = 0; i < (int)(sizeof g / sizeof g[0]); i++) if (!strcmp(k, g[i])) return 1;
     return 0;
 }
@@ -896,7 +901,7 @@ static int mi_tab(int i)
     if (i >= MOD_0) return *s_mi[i].key ? TAB_MODS : -1;
     if (!done) {
         for (int k = 0; k < MOD_0; k++) { tab[k] = TAB_GAME;   /* a row nobody put on a page is not lost: see menu_list */
-            for (int t = 0; t < TAB_N; t++) for (int r = 0; r < 24 && s_page[t][r]; r++) if (!strcmp(s_page[t][r], s_mi[k].key)) tab[k] = (signed char)t; }
+            for (int t = 0; t < TAB_N; t++) for (int r = 0; r < PAGE_ROWS && s_page[t][r]; r++) if (!strcmp(s_page[t][r], s_mi[k].key)) tab[k] = (signed char)t; }
         done = 1; }
     return tab[i];
 }
@@ -964,6 +969,9 @@ static const char* mi_help(int i)
         { "BOUNCE_LIGHT",    "Lit things and signs cast their colour on what is near them. Looks best with Ambient Occlusion. Costs graphics card time." },
         { "SUN_GLOW",        "The sky shines past the edges of buildings when you look towards the sun. Costs a little graphics card time." },
         { "DIST_BLUR",       "No Haze keeps the far blur but not the glow it puts around nearer things. Off shows the distance sharp, objects popping in too." },
+        { "DIST_FOG",        "Off shows the far city clearly. You also see where it ends: objects popping in and a hard line on the water." },
+        { "COLOR_FILTER",    "Off keeps full colour instead of the washed-out look, which grows stronger with distance." },
+        { "CUTSCENE_BARS",   "Off removes the black strips at the top and bottom of cutscenes. You may see things that were meant to be hidden." },
         { "TEX_ANISO",       "Sharper ground and walls seen at a flat angle." },
         { "TEX_MIPS",        "Off = distant surfaces shimmer. Only for comparing." },
         { "LOD_CLASS_SCALE", "How far away things keep their full detail, within the city blocks loaded in detail (see Detailed City Blocks). Costs CPU time." },
@@ -1044,7 +1052,7 @@ static int menu_list(MRow* o)
 {
     int n = 0; char seen[MI_N]; memset(seen, 0, sizeof seen);
     const char* const* pg = s_page[s_menu_tab];
-    for (int k = 0; k < 24 && pg[k]; k++) {
+    for (int k = 0; k < PAGE_ROWS && pg[k]; k++) {
         if (*pg[k] == '#') {
             if (!strcmp(pg[k], "#Leave")) for (int i = 0; i < MOD_0; i++) if (mi_tab(i) == TAB_GAME && !seen[i]) { o[n].r = i; o[n++].head = NULL; }   /* on no page */
             o[n].r = -1; o[n++].head = pg[k] + 1; if (!strcmp(pg[k], "#Leave")) { o[n].r = MR_QUIT; o[n++].head = NULL; }
@@ -1259,13 +1267,13 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
         static int hint_env = -1;
         if (hint_env < 0) { const char* e = getenv("UI_PAUSE_HINT"); hint_env = e && *e == '1'; }
         s_hint_on = hint_env && paused && !D.active;
-        /* v238 pause-screen watermark, only on the real pause menu. "paused" (world clock stopped) is also true
-         * in cutscenes, so it is shown only if the pause menu was built shortly before or during this pause. */
+        /* Is this the real pause menu? "paused" (world clock stopped) is also true
+         * in cutscenes, so it only counts if the pause menu was built shortly before or during this pause. */
         { static int was_paused; static ULONGLONG t_pause;
           if (paused && !was_paused) t_pause = now;
           was_paused = paused;
           const ULONGLONG built = g_pause_menu_built_ms;
-          s_wm_on = paused && built && built + 2000 >= t_pause && !D.active && !g_fs_cutscene_open; }
+          s_pause_on = paused && built && built + 2000 >= t_pause && !D.active && !g_fs_cutscene_open; }
         {   /* the Trophies button of the pause menu: Triangle / Y, T, or a click. What was held when it appeared does not count */
             static int was = 1;
             s_tp_on = !open && paused && !D.active && !g_fs_cutscene_open && g_uiov_pause_root_fn && g_uiov_pause_root_fn() &&
@@ -1297,7 +1305,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
             menu_open(); s_chord = 0;   /* this shortcut is used up, below it would close the menu again */
             if (open == 2) { s_menu_quitonly = 1; s_menu_confirm = 1; s_menu_csel = 1; }
         }
-        else return s_hint_on || s_wm_on || s_tp_on;
+        else return s_hint_on || s_tp_on;
     }
     /* ---- menu input ---- */
     unsigned in = read_input(hwnd);
@@ -1397,24 +1405,6 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
       } else if (s_menu_confirm && lb && !lb_was) { s_menu_csel ^= 0; }
       lb_was = lb; rb_was = rb; }
     return 1;
-}
-/* v238 PAUSE WATERMARK: faint centred title in the pause screen's empty top black bar (the game draws nothing there).
- * UI_WATERMARK=<text> overrides it, UI_WATERMARK=0 turns it off; UI_WATERMARK_ALPHA (default 0.22). Fades in 0.3 s. */
-static void build_watermark(void)
-{
-    static const char* txt = NULL; static float a_max = 0.22f;
-    if (!txt) { const char* e = getenv("UI_WATERMARK"); txt = (e && *e) ? e : "Infamous Reborn";
-                if (!strcmp(txt, "0")) txt = "";
-                e = getenv("UI_WATERMARK_ALPHA"); if (e && *e) a_max = (float)atof(e);
-                if (a_max < 0.0f) a_max = 0.0f; if (a_max > 1.0f) a_max = 1.0f; }
-    if (!*txt) return;
-    static ULONGLONG t_on = 0; const ULONGLONG now = GetTickCount64();
-    if (!t_on || now - s_wm_last > 200) t_on = now;   /* new pause -> restart the fade */
-    s_wm_last = now;
-    float k = (float)(now - t_on) / 300.0f; if (k > 1.0f) k = 1.0f;
-    const float sz = 34.0f, w = text_width(txt, (int)strlen(txt), sz);
-    float c[4]; rgba(c, 1.0f, 1.0f, 1.0f, a_max * k);
-    text_draw(txt, (int)strlen(txt), (s_vw - w) * 0.5f, 42.0f - sz * 0.62f, sz, c);   /* bar = top ~80 of 720 */
 }
 /* the Trophies button, in the lower black bar of the pause menu, below what the game writes there */
 static void build_tp_key(void)
@@ -2398,7 +2388,7 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
                 skip_build();
                 if (s_tr_open) build_trainer();
                 else if (s_menu_open) build_menu();
-                else { if (s_hint_on) build_hint(); if (s_wm_on) build_watermark(); else tr_hud_build(); if (s_tp_on) build_tp_key(); hint_build(); }   /* v238 */
+                else { if (s_hint_on) build_hint(); if (!s_pause_on) tr_hud_build(); if (s_tp_on) build_tp_key(); hint_build(); }   /* v238 */
             }
             fps_build();   /* v212 */
             if (s_nv) uiov_draw_list(cl, rtv, bbw, bbh);

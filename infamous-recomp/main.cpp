@@ -622,7 +622,7 @@ static void load_settings_ini(void)
     static const char* keys[] = { "FULLSCREEN", "PRESENT_VSYNC", "BACK_BUFFERS", "UI_FPS_CAP", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_SPEED", "PAD_MOUSE_AIM_SPEED", "PAD_MOUSE_INVERT_Y", "PAD_RUN_DEFAULT",
                                   "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
                                   "UPSCALER", "AA_MODE", "DLSS_UP", "FSR_UP", "PS3_LANG", "CUTSCENE_SKIP", "SKIP_INTRO",
-                                  "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "HIDE_LAST", "LOD_SHADOW_ORIG",
+                                  "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "DIST_FOG", "COLOR_FILTER", "CUTSCENE_BARS", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "HIDE_LAST", "LOD_SHADOW_ORIG",
                                   "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "JUMP_HZ", "LOW_LATENCY", "MEM_FULL", "ROLL_SMOOTH", "AUTOSAVES", "CHEATS", "START_HINT", "TEST_KEYS", "AUDIO_VOLUME",
                                   "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT", "MAP_ICONS", "TV_PIP" };   /* local: SKIP_INTRO is read at boot */   /* v243K menu rows (were silently dropped) */
     char line[256]; int n = 0;
