@@ -2,7 +2,9 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Unreleased
+## 1.7.1
+
+Cutscenes without torn pictures, steadier sound on small CPUs, a switch for bloom, and the window and mouse pointer behave.
 
 **Fixed:**
 
