@@ -2433,8 +2433,9 @@ static void cp_wait_all(void)
         const long long t0 = cp_qpc();
         const uint64_t ft0 = PS3_FT_ON() ? ps3_ft_now() : 0;
         for (int i = 0; i < s_cp_nthr; i++) {
-            CpThr* const T = s_cp_thr[i]; int it = 0;
-            while (T->done != T->sub) { if (++it < 2000) YieldProcessor(); else SwitchToThread(); }
+            CpThr* const T = s_cp_thr[i]; int it = 0; long long since = 0;
+            extern int ps3_long_wait(long long* since);   /* sys_timer.c */
+            while (T->done != T->sub) { if (++it < 2000) YieldProcessor(); else if (!ps3_long_wait(&since)) SwitchToThread(); }
         }
         _ReadWriteBarrier();
         s_cpst_t_wait += cp_qpc() - t0; s_cpst_waits++;

@@ -4240,6 +4240,7 @@ void ps3_taskwait_late(void)
     if ((InterlockedIncrement(&s_late_pokes) & 0x3FF) == 0)
         fprintf(stderr, "[LATE] %ld long w0 waits, %ld lane wake-ups\n", s_late_waits, s_late_pokes);
 }
+static SPU_PM_TLS long long t_tw_long;
 void ps3_taskwait_spin(void)
 {
     s_tw_spins++;
@@ -4251,6 +4252,9 @@ void ps3_taskwait_spin(void)
     }
     YieldProcessor();   /* the SMT sibling may be the lane we wait for */
     const unsigned k = ++t_tw_k;
+    /* a long wait lets go of the CPU (sys_timer.c): on a small one the lane we wait for may have none */
+    if (k == 1) t_tw_long = 0;
+    if (!(k & 15u)) { extern int ps3_long_wait(long long* since); if (ps3_long_wait(&t_tw_long)) return; }
     /* 64 list rescans retain the old low-latency path. Beyond that, stop
      * stealing issue/cache bandwidth from the SPU lane that must finish the
      * list. The hook returns to guest code after every wake and rechecks the

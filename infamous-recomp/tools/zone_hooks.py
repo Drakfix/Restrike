@@ -52,7 +52,7 @@ for n in range(5):
     if crlf: s = s.replace('\n', '\r\n')
     if s != s0: open(fn, 'w', encoding='latin1', newline='').write(s)
 # anim_par.cpp: calls that may hand a build to a helper thread, and the builder's pointer table
-PAR = [('func_%s(ctx); DRAIN_TRAMPOLINE(ctx);' % f, 'func_%s_par(ctx); DRAIN_TRAMPOLINE(ctx);' % f) for f in ('003F6FB8', '00401570', '004015D8', '00401698', '00401660')] + [
+PAR = [('func_%s(ctx); DRAIN_TRAMPOLINE(ctx);' % f, 'func_%s_par(ctx); DRAIN_TRAMPOLINE(ctx);' % f) for f in ('003F6FB8', '00401570', '004015D8', '00401698', '00401660', '003F39D0')] + [
     ('ctx->gpr[30] = vm_read32(ctx->gpr[2] + -0x7960);', 'ctx->gpr[30] = func_anim_tab(vm_read32(ctx->gpr[2] + -0x7960));')]
 for n in range(5):
     fn = 'recompiled/ppu_recomp_%03d.cpp' % n

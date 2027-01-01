@@ -151,6 +151,35 @@ static int poll_sleep(uint64_t usec, int main_thread)
     host_timer_wait(usec);
     return 1;
 }
+
+/* ps3_long_wait: for the loops of our own code that look again and again until another thread has finished. Looking is
+ * right for a wait of microseconds. But with 4 hardware threads the main thread, both animation helpers and the FIFO
+ * thread can all be in such a loop at once; the SPU lanes they wait for rank lower and get no CPU at all until Windows
+ * lifts them after 4 to 5 seconds ("The Escape": a crowd fills the job queue, every frame froze that long). So a loop
+ * that has lasted LONG_WAIT_US (default 2000; 0 = never) really sleeps, about 0.5 ms at a time.
+ * *since: 0 when a wait begins; call once per round. Returns 1 after a sleep. */
+int ps3_long_wait(long long* since)
+{
+    static int lim = -1;
+    if (lim < 0) { const char* e = getenv("LONG_WAIT_US"); lim = e && *e ? atoi(e) : 2000; if (lim < 0) lim = 0; }
+    if (!lim) return 0;
+    LARGE_INTEGER q; QueryPerformanceCounter(&q);
+    if (!*since) { *since = q.QuadPart; return 0; }
+    static LONGLONG f; if (!f) { LARGE_INTEGER x; QueryPerformanceFrequency(&x); f = x.QuadPart; }
+    if ((q.QuadPart - *since) * 1000000 < lim * f) return 0;
+    host_timer_wait(500);
+    return 1;
+}
+#else
+int ps3_long_wait(long long* since)
+{
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    const long long n = (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+    if (!*since) { *since = n; return 0; }
+    if (n - *since < 2000) return 0;
+    const struct timespec s = { 0, 500000 }; nanosleep(&s, NULL);
+    return 1;
+}
 #endif
 
 /* ---------------------------------------------------------------------------

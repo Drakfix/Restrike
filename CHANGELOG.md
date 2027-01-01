@@ -15,6 +15,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 - **Crash in very heavy fights,** seen in the evil side mission "Titanic Beatdown": the game could read old drawing orders from memory it
   should have skipped. *Found and fixed by AletheiaXeno.* (Issue 49)
+- **Freezes of 5 seconds, again and again, on processors with 4 threads,** seen in the mission "The Escape": with a crowd around, four parts
+  of the game kept all four threads busy just waiting, and the part they waited for never got its turn.
 - **Blocky fire, smoke and explosions above 720p:** the game draws them into a small picture and stretches it over the screen, at 4K more than
   7 times. That picture now grows with the resolution. At 720p nothing changes.
 - **Cole thrown into the sky at a roof edge:** running over the edge of a roof could still fling him far higher than a jump when your PC runs

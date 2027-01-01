@@ -55,7 +55,9 @@ PPU_THREAD_LOCAL uint32_t g_anim_tab;      /* a helper's own pointer table for t
 bool (*g_anim_hook)(ppu_context*); uint32_t (*g_anim_k4)(uint32_t handle, unsigned n, uint32_t size);   /* ppu_replay.cpp */
 static PPU_THREAD_LOCAL Helper* t_h; static PPU_THREAD_LOCAL uint32_t t_handle; static PPU_THREAD_LOCAL unsigned t_k4;
 
-static inline void lock(volatile LONG* l) { while (_InterlockedCompareExchange(l, 1, 0)) while (*l) _mm_pause(); }
+extern "C" int ps3_long_wait(long long* since);   /* sys_timer.c: a loop that lasts lets go of the CPU */
+struct Wait { long long since = 0; unsigned n = 0; void step() { _mm_pause(); if (!(++n & 63)) ps3_long_wait(&since); } };
+static inline void lock(volatile LONG* l) { Wait w; while (_InterlockedCompareExchange(l, 1, 0)) while (*l) w.step(); }
 static inline bool trylock(volatile LONG* l) { return !*l && !_InterlockedCompareExchange(l, 1, 0); }
 static inline void unlock(volatile LONG* l) { _InterlockedExchange(l, 0); }
 
@@ -188,14 +190,14 @@ static bool poll(uint32_t handle)   /* true: no build outstanding for it */
     if (s_s[i].st == ST_QUEUED && _InterlockedCompareExchange(&s_s[i].st, ST_RUN, ST_QUEUED) == ST_QUEUED) { inline_build(i); return true; }
     return false;
 }
-static void drain(void) { for (int i = 0; s_live && i < SLOTS; i++) while (s_s[i].st != ST_FREE && !poll(s_s[i].handle)) _mm_pause(); }
+static void drain(void) { Wait w; for (int i = 0; s_live && i < SLOTS; i++) while (s_s[i].st != ST_FREE && !poll(s_s[i].handle)) w.step(); }
 
 void func_003F6FB8_par(ppu_context* ctx)
 {
     if (g_anim_hook && !s_loop && g_anim_hook(ctx)) return;
     if (!s_loop || !enabled() || ctx->thread_id != 1) { func_003F6FB8(ctx); return; }
     const uint32_t handle = (uint32_t)ctx->gpr[3]; int i = -1;
-    if (s_live) { const int o = find(handle); if (o >= 0) while (!poll(handle)) _mm_pause(); }
+    if (s_live) { const int o = find(handle); if (o >= 0) { Wait w; while (!poll(handle)) w.step(); } }
     if (s_live < SLOTS) for (int k = 0; k < SLOTS; k++) if (s_s[k].st == ST_FREE) { i = k; break; }
     if (i < 0) { s_st.full++; func_003F6FB8(ctx); return; }
     if (!s_fresh) { if (s_pending) { func_003F6FB8(ctx); return; } snapshot(); }
@@ -203,6 +205,12 @@ void func_003F6FB8_par(ppu_context* ctx)
     s_live++; s_st.sent++; _InterlockedIncrement(&s_pending); _InterlockedExchange(&s.st, ST_QUEUED);
     s_q[s_wr & 255] = i; _InterlockedIncrement(&s_wr); if (s_sleep) WakeByAddressAll((void*)&s_wr);
     s_kicked = handle; ctx->gpr[3] = 0;
+}
+/* "room in the job queue?", asked in a loop by func_003F3DD8 while it is full: the SPU lanes have to empty it */
+void func_003F39D0_par(ppu_context* ctx)
+{
+    static PPU_THREAD_LOCAL long long since;
+    run(func_003F39D0, ctx); if ((uint8_t)ctx->gpr[3]) since = 0; else ps3_long_wait(&since);
 }
 void func_00401570_par(ppu_context* ctx)
 {
