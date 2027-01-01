@@ -29,6 +29,17 @@ You build the game on your own PC from that copy. The game and its data files ar
 
 ## What Restrike adds
 
+**The PS3's pace at any frame rate**
+
+The game was made for 30 FPS, and many things in it happen once per frame. Above 30 FPS they go wrong. Restrike puts right, among others:
+
+- **Missions:** the helicopter that went missing in "Hunt for the Ray Sphere", and the one that swung too far when hit.
+- **Trains, aiming and broken pieces:** trains drive on after a stop, and Cole's aim and debris go by time.
+- **Enemies and turrets:** they look for Cole and choose their targets as often as on the PS3.
+- **Effects and sound:** round shock grenades, smoke that drifts at the right speed, and music that fades in and out as it should.
+
+*On. SamiEnazi found several of these faults in their own port ([credits](#credits)).*
+
 **Smoother and more direct**
 
 - **Mouse look like in a PC game.** The same hand movement always turns the view by the same angle, with no speed limit and no aim
@@ -37,58 +48,38 @@ You build the game on your own PC from that copy. The game and its data files ar
   brings the original back.*
 - **Run by default** on the keyboard; Shift then walks. *Off; **Settings** > **Default Movement (Keyboard)**.*
 
-**A stable picture at the highest settings**
+**A picture that suits your screen and taste**
 
-- **No more frozen picture at a high detail distance.** The game throws a frame away when its drawing commands do not fit into
-  5 MB. The commands have more room now. *On.*
-- **No more green or wrong textures** on some starts, which stayed until the game was closed. *On.*
-- We also found and fixed objects blinking and frames cut in two at a high detail distance. dombom645 fixed both in Tuned as
-  well, and Restrike now uses their versions.
-
-**More modern light**
-
-- **Ambient Occlusion:** soft shade in corners and where things touch.
-- **Bounced Light:** lit walls, streets and signs cast some of their colour on what is near them.
-- **Sun Glow:** the sky shines past the edges of buildings when you look towards the sun.
-
-  *All off; **Settings** > **Graphics**.*
-
-**Picture switches**
-
+- **Aspect ratios from 5:4 to 32:9,** with a wider view instead of a stretched picture. Experimental: nobody has played the whole game
+  that way yet. ***Settings** > **Display** > **Aspect Ratio**.*
+- **More modern light:** **Ambient Occlusion** (soft shade in corners and where things touch), **Bounced Light** (lit walls, streets
+  and signs cast some of their colour on what is near them) and **Sun Glow** (the sky shines past the edges of buildings). *All off;
+  **Settings** > **Graphics**.*
 - **Distance Fog, Bloom, Colour Filter and Cutscene Black Bars** can each be turned off. *On, as in the original; **Settings** >
   **Graphics** > **Effects**.*
+- **No more frozen picture at a high detail distance,** and no more green or wrong textures on some starts. *On.*
 
 **Menus you can find and read**
 
 - **Our own settings and cheats menus,** drawn for this game, opened with **F12** and **F10** or from the controller
-  ([details](#playing)). A hint at the start shows how.
+  ([details](#playing)).
+- **A new save and load screen** that shows all details of each save.
 - **Button pictures follow what you use:** keys, or the buttons of your controller.
-
-**A second version of the game**
-
-- **The USA PlayStation Store version works too** (`NPUA80480`), besides the European disc. Setup recognizes it by itself, and
-  the launcher can convert saves between the two. It is newer and less tested ([details](#which-copies-work)).
+- **All 49 trophies** have a page in the pause menu, and unlock as achievements in RecompLauncher. Written by AletheiaXeno.
 
 **Launcher, Setup and updates**
 
 - **A launcher for mouse, keyboard and controller,** with the picture from your own copy of the game behind it. Settings,
   mods and saves work as in Tuned and are based on dombom645's code.
-- **Setup on one page** that installs the free tools it needs.
+- **Setup on one page,** without Visual Studio: it downloads only the parts that build the game, about 200 MB.
 - **Updates that tell you what is new** and how long they take, and that you can undo.
-- **DLSS, DLAA and FSR 3 with one button.** The launcher or Setup gets the files from NVIDIA or AMD for you; before, you had to
-  find and copy them yourself ([details](#dlss-and-fsr-optional)).
-- **Works with RecompLauncher** from version 1.1.0, if you keep your recompiled games there ([details](#with-recomplauncher)).
-  From version 1.5.2 the game's 49 trophies unlock there as achievements, written by AletheiaXeno.
+- **DLSS, DLAA and FSR 3 with one button** ([details](#dlss-and-fsr-optional)).
+- **The USA PlayStation Store version** (`NPUA80480`) works too, and the launcher converts saves between it and the European disc
+  ([details](#which-copies-work)).
+- **Gigawatt Blades:** if you own this add-on, **Mods & DLC** in the launcher adds your own file.
 
-**Small fixes**
-
-- No more pink line around movies.
-- Controller dead zones and camera acceleration are kept: they were saved, but not read at the next start.
-- The FPS counter counts only frames that are really shown.
-- The autosave notice always appears inside the game. The USA PlayStation Store version sometimes opened it as a Windows
-  message box and waited for you to press OK.
-
-The numbers above were measured on top of Tuned's commit `e37695a`. How each number was measured, and what did not work, is in [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
+The [changelog](CHANGELOG.md) has everything else, version by version. What was measured, and what did not work, is in
+[docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
 
 ### How it runs
 
@@ -105,7 +96,7 @@ The slowest 1% was at 89 fps. The sewers were not part of this measurement. For 
 
 ### Planned
 
-- Trying the experimental aspect ratios (5:4 to 32:9, Settings > Display) on real screens through the whole game.
+- Playing the whole story, and the experimental aspect ratios on real screens.
 - Later: Linux and Android. This has not been started.
 
 ## What comes from Tuned
@@ -174,18 +165,15 @@ dombom645's own version is on [their Releases page](https://github.com/dombom645
 [RecompLauncher](https://recomplauncher.com) is a launcher for many recompiled games. Every release has a zip for it, and
 you need neither Setup nor Python there.
 
-Restrike is not in RecompLauncher's list yet, so for now you add it by hand: download **Restrike-(version)-Windows-x64.zip** from
-[Releases](../../releases/latest), unpack it into a folder that can stay there, turn on the developer tools in RecompLauncher
-under **Settings** > **Developers**, press **Add a build** there and choose that folder. Then:
-
-1. Open Restrike in RecompLauncher and choose your game ([which copies work](#which-copies-work)).
-2. Tick Microsoft's build tools, which build the game. If you don't have Visual Studio, about 200 MB are downloaded into Restrike's
+1. Open [Restrike's page](https://recomplauncher.com/game/restrike), or search for Restrike in RecompLauncher, and install it.
+2. Choose your game ([which copies work](#which-copies-work)).
+3. Tick Microsoft's build tools, which build the game. If you don't have Visual Studio, about 200 MB are downloaded into Restrike's
    folder; nothing is installed in Windows. Tick **NVIDIA DLSS** or **AMD FSR 3** too if you want them.
-3. Press **Set Up**, then **Play**.
+4. Press **Set Up**, then **Play**.
 
 - **Settings** are on the game's page there, and in the game as always.
-- **Updates** will come from RecompLauncher once Restrike is in its list. Until then, unpack the new zip over the old folder,
-  delete `recompdata\restrike-build.txt` and set it up again. Your saves and settings stay. A copy in RecompLauncher never updates itself.
+- **Updates** come from RecompLauncher, which then builds the game again. Your saves and settings stay. A copy in RecompLauncher
+  never updates itself.
 - **Saves, settings and logs** are in `recompdata` in the game's folder. RecompLauncher backs the saves up.
 - **Your copy of the game is only read.** A folder is used where it is, so keep it there. A disc image is unpacked, and you
   can delete it afterwards.
@@ -202,8 +190,8 @@ An installation made with Setup is separate and stays as it is.
 | USA disc | `BCUS98119` | Like the European disc |
 | USA, PlayStation Store | `NPUA80480` | The folder that contains `PS3_GAME`, or the installed game's folder (`dev_hdd0\game\NPUA80480` in RPCS3) |
 
-**The USA disc has never been tried with Restrike.** dombom645 added it to Tuned and played it there for a short time (disc
-versions 1.00 and 2.00). We have no USA disc, so please report whether it works.
+**We have no USA disc,** so we can't test it ourselves. Players do use it with Restrike, and dombom645 played it in Tuned for a
+short time (disc versions 1.00 and 2.00). Please report anything that looks wrong with it.
 
 **The USA PlayStation Store version is newer.** It has been played from a new game through the intro, with its missions and
 cutscenes, and in the bridge mission. Everything after that has not been tried with it yet.
@@ -247,10 +235,6 @@ the same as **Update now** without the window.
 - [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN`
   but no decrypted `EBOOT.elf`. Setup uses it to decrypt the executable.
 - About 12 GB of free disk space and 16 GB of RAM.
-- [Python 3.10+](https://www.python.org/downloads/) and a compiler: Visual Studio 2022 or 2026 or its [Build
-  Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++** and **C++ Clang Compiler for
-  Windows**, or what Setup downloads for you.
-- [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN` but no decrypted `EBOOT.elf`.
 
 ## Fewer CPU cores (simulated)
 
@@ -430,4 +414,8 @@ upscaler or mods you have enabled.
 - [Lorenzo Aiello](https://github.com/aiellolorenzo23) and [ibrahimpuri](https://github.com/ibrahimpuri), who supported the original project.
 - The menus and the controller icons use the font [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) (SIL Open Font License,
   [text](infamous-recomp/tools/fonts/OFL.txt)).
-- [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and for finding the faults above 120 and 300 FPS that `main_fade.h` puts right ([his inFAMOUS port](https://github.com/SamiEnazi/infamous-port), MIT), and AMD for FSR 1.0 (MIT). Setup's own download of the build tools follows that port's `fetch_tools.py` and Mārtiņš Možeiko's `portable-msvc.py` (public domain). Their notices are in the files.
+- [SamiEnazi](https://github.com/SamiEnazi/infamous-port), who makes their own ports of inFAMOUS and
+  [inFAMOUS 2](https://github.com/SamiEnazi/infamous2-port) (both MIT): they found many of the faults at high frame rates that Restrike
+  puts right, and the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h` are theirs. Setup's own download of the build tools
+  follows their `fetch_tools.py` and Mārtiņš Možeiko's [portable-msvc.py](https://gist.github.com/mmozeiko/7f3162ec2988e81e56d5c4e22cde9977) (public domain).
+- AMD, for FSR 1.0 (MIT). The notices of all of them are in the files.
