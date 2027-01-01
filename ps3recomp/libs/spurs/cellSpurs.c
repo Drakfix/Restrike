@@ -6967,7 +6967,8 @@ void ps3_dfree_alloc(u32 pool)
     }
 }
 volatile int g_w0wp_bit;
-void ps3_pipe_ph(int ph) { g_pipe_ph = ph; g_w0wp_bit = 0; if (ph == 1) g_w0wp_frame++; ca_phase(ph); }   /* PIPE/DESCCHK: main's frame phase */
+void (*volatile g_pipe_ph_fn)(int ph) = 0;   /* set by the title, called on its main thread: 1 = everything is updated, now it is drawn; 9 = drawn and sent */
+void ps3_pipe_ph(int ph) { g_pipe_ph = ph; g_w0wp_bit = 0; if (ph == 1) g_w0wp_frame++; ca_phase(ph); if (g_pipe_ph_fn) g_pipe_ph_fn(ph); }   /* PIPE/DESCCHK: main's frame phase */
 double ps3_pipe_now_ms(void) { LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (double)t.QuadPart * 1000.0 / (double)f.QuadPart; }
 int ps3_pipe_list_wid(u32 list)   /* PIPE: the workload a CTaskMgr job list feeds (16 = unknown) */
 {

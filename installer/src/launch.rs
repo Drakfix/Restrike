@@ -849,6 +849,14 @@ const GAME: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "PHOTO_KEY",
+        label: "Photo Mode",
+        hint: "Stops the world and lets you fly the camera, without the HUD, with filters and frames. This key opens it, or View + A on a controller (Select + Cross).",
+        vals: &["F2", "F3", "F4", "F5", "F9", "off"],
+        names: &["F2", "F3", "F4", "F5", "F9", "Off"],
+        fallback: 0,
+    },
+    Row {
         key: "CHEATS",
         label: "Cheats",
         hint: "Lets you open the cheats while you play: F10, or View + X on a controller (Select + Square).",
@@ -950,6 +958,7 @@ const INI_ORDER: &[&str] = &[
     "AUTOSAVES",
     "AUDIO_VOLUME",
     "AUDIO_STEADY",
+    "PHOTO_KEY",
     "CHEATS",
     "START_HINT",
     "TEST_KEYS",

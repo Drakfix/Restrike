@@ -15,6 +15,7 @@
 #include "../../runtime/memory/vm.h"   /* vm_commit */
 /* local: 1 = normal; the overlay turns it down while a skipped comic fades out (rsx_ui_overlay.c skip_tick) */
 volatile float g_audio_fade = 1.0f;
+extern volatile int g_photo_on;   /* Photo Mode (rsx_ui_photo.h): sounds that were playing go on, so they are turned down */
 /* Master volume percentage (0..100) from the settings menu; -1 = not set there, use AUDIO_VOLUME env (default 100). */
 volatile int g_ui_audio_volume = -1;
 #include "cellAudio.h"
@@ -510,7 +511,7 @@ static void audio_backend_submit(const float* stereo_samples, u32 num_samples)
         /* v219 AUDIO_MUTE=1 (unattended bench): same copy + timing, device told the buffer is silent. */
         static int s_mute = -1; if (s_mute < 0) { const char* e = getenv("AUDIO_MUTE"); s_mute = (e && *e == '1') ? 1 : 0; }
         memcpy(buf, stereo_samples, num_samples * 2 * sizeof(float));
-        { static float was = 1.0f; const float to = g_audio_fade * audio_master_gain();   /* even steps over the buffer: no clicks */
+        { static float was = 1.0f; const float to = g_audio_fade * audio_master_gain() * (g_photo_on ? 0.25f : 1.0f);   /* even steps over the buffer: no clicks */
           if (was != 1.0f || to != 1.0f) {
               float* o = (float*)buf;
               for (UINT32 i = 0; i < num_samples; i++) { const float g = was + (to - was) * (float)(i + 1) / (float)num_samples; o[2 * i] *= g; o[2 * i + 1] *= g; }

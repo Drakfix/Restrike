@@ -624,7 +624,7 @@ static void load_settings_ini(void)
                                   "RES_SCALE", "ASPECT_RATIO", "UW_HUD", "SHADOWS", "TEX_ANISO", "TEX_MIPS",
                                   "UPSCALER", "AA_MODE", "DLSS_UP", "FSR_UP", "PS3_LANG", "CUTSCENE_SKIP", "SKIP_INTRO",
                                   "SHADOW_RES", "SHADOW_DIST", "AMBIENT_OCC", "BOUNCE_LIGHT", "SUN_GLOW", "DIST_BLUR", "DIST_FOG", "COLOR_FILTER", "BLOOM", "CUTSCENE_BARS", "LOD_CLASS_SCALE", "BLOCK_SLOTS", "HIDE_LAST", "LOD_SHADOW_ORIG",
-                                  "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "JUMP_HZ", "LOW_LATENCY", "MEM_FULL", "ROLL_SMOOTH", "AUTOSAVES", "CHEATS", "START_HINT", "TEST_KEYS", "AUDIO_VOLUME", "AUDIO_STEADY",
+                                  "CAR_PARK_SCALE", "ANIM_LOD", "ADAPT_LOD", "JUMP_HZ", "LOW_LATENCY", "MEM_FULL", "ROLL_SMOOTH", "AUTOSAVES", "PHOTO_KEY", "CHEATS", "START_HINT", "TEST_KEYS", "AUDIO_VOLUME", "AUDIO_STEADY",
                                   "COLOR_BRIGHT", "COLOR_CONTRAST", "COLOR_SAT", "MAP_ICONS", "TV_PIP" };   /* local: SKIP_INTRO is read at boot */   /* v243K menu rows (were silently dropped) */
     char line[256]; int n = 0;
     while (fgets(line, sizeof line, f)) {

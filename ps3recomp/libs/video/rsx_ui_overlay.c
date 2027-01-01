@@ -257,8 +257,10 @@ int uiov_is_closing(void)
     if (h && !IsWindow(h)) return 1;
     return 0;
 }
+static int photo_gate(void);   /* rsx_ui_photo.h */
 int uiov_pad_gate(void)
 {
+    { const int g = photo_gate(); if (g) return g; }
     if (s_sv_open) return 1;                     /* Save/Load list owns the pad */
     if (s_sv_close_ms && GetTickCount64() - s_sv_close_ms < 250) return 1;
     if (s_sv_need_clear) { s_sv_need_clear = 0; return 2; }
@@ -290,7 +292,7 @@ static int ui_pad(void)
     return s_in_pad;
 }
 /* controller shortcuts of this frame (pad_chord.h): settings, cheats, frame rate, View alone */
-enum { CH_MENU = 1, CH_CHEATS = 2, CH_FPS = 4, CH_TAP = 8 };
+enum { CH_MENU = 1, CH_CHEATS = 2, CH_FPS = 4, CH_TAP = 8, CH_PHOTO = 16 };
 static unsigned s_chord;
 static void chord_take(void)
 {
@@ -299,7 +301,7 @@ static void chord_take(void)
     if (!s_chord) return;
     s_in_pad = 1;
     if (s_chord & CH_FPS) g_uiov_show_fps = (g_uiov_show_fps + 1) % 3;
-    fprintf(stderr, "[pad] shortcut%s%s%s%s%c", s_chord & CH_MENU ? " settings" : "", s_chord & CH_CHEATS ? " cheats" : "", s_chord & CH_FPS ? " frame rate" : "", s_chord & CH_TAP ? " (View alone)" : "", 10);
+    fprintf(stderr, "[pad] shortcut%s%s%s%s%c", s_chord & CH_MENU ? " settings" : "", s_chord & CH_CHEATS ? " cheats" : "", s_chord & CH_FPS ? " frame rate" : "", s_chord & CH_PHOTO ? " photo mode" : s_chord & CH_TAP ? " (View alone)" : "", 10);
 }
 static unsigned read_input(HWND hwnd)
 {
@@ -833,6 +835,7 @@ static MItem s_mi[] = {
     { "AUDIO_VOLUME",    "Master Volume",      0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                       { "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" } },
     { "AUDIO_STEADY",    "Steady Sound",       0, 2, { "1", "0" }, { "On", "Off" } },   /* cellAudio.c audio_stretch_on */
+    { "PHOTO_KEY",       "Photo Mode",         0, 6, { "F2", "F3", "F4", "F5", "F9", "off" }, { "F2", "F3", "F4", "F5", "F9", "Off" } },   /* rsx_ui_photo.h */
     { "CHEATS",          "Cheats",             0, 2, { "0", "1" }, { "Off", "On" } },   /* cheats_on */
     { "START_HINT",      "Key Hints at Start", 0, 2, { "1", "0" }, { "On", "Off" } },   /* hint_tick */
     { "TEST_KEYS",       "Test Keys (F2 to F9)", 0, 2, { "0", "1" }, { "Off", "On" } },
@@ -874,7 +877,7 @@ static const char* const s_page[PAGE_N][PAGE_ROWS] = {
       "#Effects", "DIST_FOG", "DIST_BLUR", "BLOOM", "COLOR_FILTER", "CUTSCENE_BARS" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
       "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_LOOK", "PAD_MOUSE_AIM", "PAD_MOUSE_INVERT_Y", "PAD_MOUSE_FOLLOW", "PAD_RUN_DEFAULT" },
-    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "AUDIO_STEADY", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
+    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "AUDIO_STEADY", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "PHOTO_KEY", "CHEATS",
       "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
     { "#Picture mods" },
     { NULL },   /* trophies: menu_list */
@@ -950,6 +953,7 @@ static const char* mi_help(int i)
         { "SKIP_INTRO",      "Goes straight to the title screen, from the next start on." },
         { "ROLL_SMOOTH",     "Smoothed: Cole no longer snaps upright at the end of a roll." },
         { "AUDIO_STEADY",    "When a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz. Nothing changes at other times." },
+        { "PHOTO_KEY",       "Stops the world and lets you fly the camera, without the HUD, with filters and frames. This key opens it, or View + A on a controller (Select + Cross). Trophies stay on." },
         { "CHEATS",          "Adds the cheats menu: F10, or View + X on a controller (Select + Square). Off also ends the cheats that are on. Using a cheat turns trophies off until the next start." },
         { "START_HINT",      "Shows the keys or buttons for the menus for a few seconds when you start playing." },
         { "PAD_DZ_RIGHT",    "How far the camera stick has to move before it does something." },
@@ -1139,6 +1143,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "ADAPT_LOD")) g_set_adapt_lod = atoi(v);
     else if (!strcmp(m->key, "AUTOSAVES")) g_ui_autosaves = atoi(v);
     else if (!strcmp(m->key, "CHEATS")) { const int on = atoi(v), was = cheats_on(); s_ui_cheats = on; if (was && !on && g_uiov_trainer->reset) g_uiov_trainer->reset(); }
+    else if (!strcmp(m->key, "PHOTO_KEY")) { extern volatile int g_photo_key_set; g_photo_key_set = m->cur + 1; }
     else if (!strcmp(m->key, "START_HINT")) g_ui_start_hint = atoi(v);
     else if (!strcmp(m->key, "TEST_KEYS")) g_ui_test_keys = atoi(v);
     else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
@@ -1571,6 +1576,7 @@ static void build_menu(void)
         }
     }
 }
+#include "rsx_ui_photo.h"
 /* ---------------- START HINT: the keys that open the menus ----------------
  * Many players never found them. Shown top right for some seconds, once per start, when Cole first stands in the city (without the
  * cheats' answer to that: some seconds after the start). Opening a menu ends it. Setting START_HINT, "Key Hints at Start". */
@@ -2399,7 +2405,7 @@ static void fps_build(void)
 static void uiov_draw_list(ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_HANDLE rtv, unsigned bbw, unsigned bbh);
 static void fps_only(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DESCRIPTOR_HANDLE rtv, unsigned bbw, unsigned bbh, DXGI_FORMAT rtfmt)
 {
-    if ((!g_uiov_show_fps && !s_rec) || !font_load() || !gfx_init(dev, rtfmt)) return;
+    if ((!g_uiov_show_fps && !s_rec) || (g_photo_on && !g_photo_text) || !font_load() || !gfx_init(dev, rtfmt)) return;
     s_k = bbh / UIOV_VW_H; s_vw = bbw / s_k;
     s_vbi = (s_vbi + 1) % UIOV_FRAMES;
     s_v = s_vbmap[s_vbi]; s_nv = 0;
@@ -2416,8 +2422,9 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
     if (!D.active && font_load()) {
         uiov_attach_hwnd(hwnd); art_start();
         s_k = bbh / UIOV_VW_H; s_vw = bbw / s_k;
-        int want = saves_tick(hwnd, bbw, bbh);
-        if (!s_sv_open) {
+        const int photo = photo_ui_tick(hwnd);
+        int want = photo | saves_tick(hwnd, bbw, bbh);
+        if (!s_sv_open && !g_photo_on) {
             want |= s_menu_open ? 0 : tr_tick(hwnd, bbw, bbh);   /* F10 trainer page / active-cheat line */
             if (!s_tr_open) want |= menu_tick(hwnd, bbw, bbh);
             want |= skip_tick();
@@ -2430,13 +2437,14 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
             s_v = s_vbmap[s_vbi]; s_nv = 0;
             tv_build();
             if (s_sv_open) build_saves();
+            else if (g_photo_on) photo_build();
             else {
                 skip_build();
                 if (s_tr_open) build_trainer();
                 else if (s_menu_open) build_menu();
                 else { if (s_hint_on) build_hint(); if (!s_pause_on) tr_hud_build(); if (s_tp_on) build_tp_key(); if (s_pk_on) build_pause_keys(); hint_build(); }   /* v238 */
             }
-            fps_build();   /* v212 */
+            if (!g_photo_on || g_photo_text) fps_build();   /* v212 */
             if (s_nv) uiov_draw_list(cl, rtv, bbw, bbh);
             tv_draw(dev, cl, rtv, bbw, bbh, rtfmt);
             return;

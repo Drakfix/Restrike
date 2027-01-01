@@ -220,6 +220,8 @@ static void pad_note_device(int kbm)
 #else
 volatile int g_input_pad_kind = 0;
 #endif
+#include "photo_input.h"
+extern volatile int g_photo_on;   /* rsx_ui_photo.h */
 volatile int g_pad_pointer_hidden = 0;  /* a controller is in use: no pointer over the picture (also WM_SETCURSOR) */
 volatile int g_pad_mouse_captured = 0;   /* read by the D3D12 window proc (WM_SETCURSOR) */
 /* The mouse thread (pad_mouse_thread) counts the movement; the cameras read it right where they turn (mouse_look.h).
@@ -801,7 +803,7 @@ static void pad_poll_kbm(int merge)
     {
         const int esc = KD(VK_ESCAPE);
         extern volatile int g_uiov_menu_open;   /* v194: Esc belongs to the settings menu while it is open */
-        if (esc && !s_esc_prev && !g_uiov_menu_open) s_menu_free = !s_menu_free;
+        if (esc && !s_esc_prev && !g_uiov_menu_open && !g_photo_on) s_menu_free = !s_menu_free;
         s_esc_prev = esc;
         if (s_menu_free && KD(VK_LBUTTON)) {
             HWND fw = GetForegroundWindow(); POINT cp; RECT cr;
@@ -818,7 +820,7 @@ static void pad_poll_kbm(int merge)
      * W held while running does not scroll the list). Esc stays Start (close the pause menu). */
     extern int (*volatile g_uiov_paused_fn)(void);
     static int s_mk_mode[5];   /* W A S D Enter: 0 up, 1 game/map meaning, 2 menu meaning */
-    const int paused_now = g_uiov_paused_fn ? g_uiov_paused_fn() : 0;
+    const int paused_now = !g_photo_on && g_uiov_paused_fn ? g_uiov_paused_fn() : 0;   /* Photo Mode: the world stands still, but the mouse turns the view */
 
     /* Restore mouse-look when leaving the pause menu, even if the
      * closing Esc press was missed while a native dialog had focus. */
@@ -1094,6 +1096,7 @@ static void pad_chords(void)
         if (ch[i].eat & CELL_PAD_CTRL_TRIANGLE) h->press_triangle = 0;
         if (ch[i].eat & CELL_PAD_CTRL_SQUARE)   h->press_square = 0;
         if (ch[i].eat & CELL_PAD_CTRL_CIRCLE)   h->press_circle = 0;
+        if (ch[i].eat & CELL_PAD_CTRL_CROSS)    h->press_cross = 0;
     }
     if (req) { const int fg = pad_host_window_focused(); if (fg) InterlockedOr(&g_pad_chord, req); }
 }
@@ -2276,6 +2279,46 @@ static void pad_input_rec(unsigned m, unsigned a, unsigned b, unsigned c, unsign
 static unsigned s_mc_btn = 0;
 #endif
 
+/* Photo Mode (photo_input.h): port 0 as the player holds it, before uiov_pad_gate hides it from the game, and the mouse */
+int ps3_pad_photo_read(PhotoInput* in)
+{
+    memset(in, 0, sizeof *in);
+#if PAD_BACKEND_XINPUT
+    static MouseReader mouse; long dx = 0, dy = 0;
+    pad_mouse_take(&mouse, &dx, &dy);   /* also while it is not wanted: nothing is saved up */
+    if (!pad_host_window_focused()) return 0;
+    const PadHostState h = s_host_state[0]; const int kbm = g_input_kbm == 1;
+    #define PH_AXIS(v) (((int)(v) - 128 > 20 || (int)(v) - 128 < -20) ? ((float)(v) - 128.0f) / 127.0f : 0.0f)
+    in->side = PH_AXIS(h.analog_lx); in->fwd = -PH_AXIS(h.analog_ly); in->look_x = PH_AXIS(h.analog_rx); in->look_y = -PH_AXIS(h.analog_ry);
+    #undef PH_AXIS
+    if (g_pad_mouse_captured) {
+        in->mouse_x = mouse_radians(dx, MOUSE_LOOK_DEG, pad_mouse_pct(0));
+        in->mouse_y = -(float)pad_mouse_down() * mouse_radians(dy, MOUSE_LOOK_DEG, pad_mouse_pct(0));
+    }
+    if (!kbm) {   /* the keys stand for buttons of the game's pad too, so either one or the other */
+        const unsigned b = h.buttons;
+        #define PH_TRIG(t, bit) ((t) > 30 ? (float)(t) / 255.0f : (b & (bit)) ? 1.0f : 0.0f)
+        in->up = PH_TRIG(h.trigger_r2, CELL_PAD_CTRL_R2) - PH_TRIG(h.trigger_l2, CELL_PAD_CTRL_L2);
+        #undef PH_TRIG
+        in->zoom = (float)((b & CELL_PAD_CTRL_R1) != 0) - (float)((b & CELL_PAD_CTRL_L1) != 0);
+        in->fast = (b & CELL_PAD_CTRL_L3) != 0;
+        in->buttons = (b & CELL_PAD_CTRL_CIRCLE ? PHOTO_B_EXIT : 0) | (b & CELL_PAD_CTRL_TRIANGLE ? PHOTO_B_RESET : 0) | (b & CELL_PAD_CTRL_SQUARE ? PHOTO_B_TEXT : 0) |
+                      (b & CELL_PAD_CTRL_CROSS ? PHOTO_B_MENU : 0) | (b & CELL_PAD_CTRL_UP ? PHOTO_B_UP : 0) | (b & CELL_PAD_CTRL_DOWN ? PHOTO_B_DOWN : 0) |
+                      (b & CELL_PAD_CTRL_LEFT ? PHOTO_B_LEFT : 0) | (b & CELL_PAD_CTRL_RIGHT ? PHOTO_B_RIGHT : 0);
+    }
+    if (kbm || (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
+        #define PH_K(vk) ((GetAsyncKeyState(vk) & 0x8000) != 0)
+        in->up = (float)PH_K('E') - (float)PH_K('Q'); in->zoom = (float)PH_K('Z') - (float)PH_K('X');
+        in->fwd = photo_clamp((float)PH_K('W') - (float)PH_K('S'), -1.0f, 1.0f); in->side = (float)PH_K('D') - (float)PH_K('A'); in->fast = PH_K(VK_SHIFT);
+        in->buttons = (PH_K(VK_ESCAPE) ? PHOTO_B_EXIT : 0) | (PH_K('R') ? PHOTO_B_RESET : 0) | (PH_K('H') ? PHOTO_B_TEXT : 0) | (PH_K(VK_TAB) ? PHOTO_B_MENU : 0) |
+                      (PH_K(VK_UP) ? PHOTO_B_UP : 0) | (PH_K(VK_DOWN) ? PHOTO_B_DOWN : 0) | (PH_K(VK_LEFT) ? PHOTO_B_LEFT : 0) | (PH_K(VK_RIGHT) ? PHOTO_B_RIGHT : 0);
+        #undef PH_K
+    }
+    return 1;
+#else
+    return 0;
+#endif
+}
 /* rsx_ui_trainer.h: set by the title (e.g. the inFamous trainer), NULL = nothing. */
 void (*volatile g_pad_title_tick_fn)(void) = 0;
 /* rsx_ui_trainer.h: port 0 as the game last received it (left stick x,y 0..255; digital DIGITAL2<<8 | DIGITAL1). */

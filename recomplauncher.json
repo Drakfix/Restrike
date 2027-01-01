@@ -960,6 +960,21 @@
       "defaults": { "AUTOSAVES": "10" }
     },
     {
+      "id": "photo_key",
+      "label": "Photo Mode",
+      "group": "Game",
+      "help": "Stops the world and lets you fly the camera, without the HUD, with filters and frames. This key opens it, or View + A on a controller (Select + Cross).",
+      "choices": [
+        { "label": "F2", "set": { "PHOTO_KEY": "F2" } },
+        { "label": "F3", "set": { "PHOTO_KEY": "F3" } },
+        { "label": "F4", "set": { "PHOTO_KEY": "F4" } },
+        { "label": "F5", "set": { "PHOTO_KEY": "F5" } },
+        { "label": "F9", "set": { "PHOTO_KEY": "F9" } },
+        { "label": "Off", "set": { "PHOTO_KEY": "off" } }
+      ],
+      "defaults": { "PHOTO_KEY": "F2" }
+    },
+    {
       "id": "cheats",
       "label": "Cheats",
       "group": "Game",

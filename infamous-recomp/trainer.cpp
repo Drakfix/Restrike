@@ -788,9 +788,14 @@ int kill_matching(int which)
     return killed;
 }
 
+} // namespace
+#include "photo_mode.h"
+namespace {
 void trainer_tick(void)
 {
     if (!vm_base) return;
+    photo_tick();
+    if (g_photo_on) return;   /* the world stands still: nothing to hold or refill */
     rate_main_thread();
     const uint32_t obj = player_object();
 
@@ -1175,6 +1180,7 @@ extern "C" void infamous_trainer_install(void)
     const char* e = std::getenv("TRAINER");
     if (e && *e == '0') { std::fprintf(stderr, "[TRAINER] off (TRAINER=0)\n"); return; }
     g_pad_title_tick_fn = trainer_tick;
+    g_pipe_ph_fn = photo_phase;   /* photo_mode.h */
     g_uiov_trainer = &kApi;
     std::fprintf(stderr, "[TRAINER] installed (F10)\n");
     /* TRAINER_GOD=1: start with God Mode on (unattended benches must not die in combat). F10 still toggles it. */

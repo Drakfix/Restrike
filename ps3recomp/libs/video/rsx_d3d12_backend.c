@@ -64,6 +64,7 @@ static int dlss_hooks_on(void) { if (s_dlss_hk < 0) s_dlss_hk = rsx_dlss_hooks_o
 /* We need these GUIDs — define them here to avoid uuid.lib dependency */
 #include <initguid.h>
 #include "rsx_colorfix.h"
+#include "rsx_photofx.h"
 
 /* Link libraries */
 #pragma comment(lib, "d3d12.lib")
@@ -12688,6 +12689,22 @@ static void render_frame_exec(void)
         }
         s_rf_count = keep;
     }
+    /* Photo Mode: no HUD. The scene comes to the display buffer with one opaque full-screen draw, whatever follows there is the HUD
+     * (rsx_ultrawide.h). Without such a draw in the list nothing is left out. */
+    { extern volatile int g_photo_on;
+      if (g_photo_on) {
+        u32 keep = 0, scene = 0;
+        for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++)
+            if (!RFD(_d).is_clear && !RFD(_d).rt_off && !RFD(_d).blend && RFD(_d).vertex_count <= 6) { scene = _d + 1; break; }
+        if (scene) {
+            for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++) {
+                if (_d >= scene && !RFD(_d).is_clear && !RFD(_d).rt_off && (RFD(_d).blend || RFD(_d).vertex_count > 6)) continue;
+                if (keep != _d) { s_rf_map[keep] = s_rf_map[_d]; s_rf_map_edited = 1; }
+                keep++;
+            }
+            s_rf_count = keep;
+        }
+      } }
     /* DRAW_SKIP_TEX=<hex raw offset>: drop every op binding that texture on
      * unit 0. The ducks sit behind the water's slab geometry, so removing the
      * occluder is the way to see whether the duck itself renders. Diagnostic. */
@@ -14469,6 +14486,7 @@ skip_dump_consider: ;
       RSX_D3D12_CPU_HEAP_START(s_d3d.rtv_heap)(s_d3d.rtv_heap, &uh);
       uh.ptr += fi * s_d3d.rtv_descriptor_size;
       rsx_colorfix_apply(s_d3d.device, s_d3d.cmd_list, s_d3d.render_targets[fi], uh, BBW, BBH);
+      rsx_photofx_apply(s_d3d.device, s_d3d.cmd_list, s_d3d.render_targets[fi], uh, BBW, BBH);
       uiov_render(s_d3d.device, s_d3d.cmd_list, uh, BBW, BBH, DXGI_FORMAT_R8G8B8A8_UNORM, s_d3d.hwnd); }
     int dumping = (s_d3d.dump_frames_left > 0 && s_d3d.readback_buf
                    && s_d3d.dump_skip_left == 0);
