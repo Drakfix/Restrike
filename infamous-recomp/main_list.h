@@ -44,13 +44,14 @@ static void n_3305E0(ppu_context* ctx)
         for (uint32_t i = 0; i < 8; i++) { const uint32_t s = rd32(T + 0x2E0) + i * 0x280; if (rd32(s + 8)) ls_check(ctx, s + 0x60, q, at[i], how); }
     }
 }
+static int32_t rate_choices(ppu_context* ctx, int32_t all);   /* main_rate.h */
 static void n_2BA8B0(ppu_context* ctx)
 {
     enum { MAXN = 2048 }; const uint32_t P = (uint32_t)ctx->gpr[3], K = rd32((uint32_t)ctx->gpr[2] - 0x7BC0), A = rd32(K - 0x7FF0), now = rd32(K - 0x7FD4);
     if (rd32(P + 0x10) > MAXN - 8) { func_002BA8B0(ctx); return; }
     alignas(16) static thread_local float X[MAXN], Y[MAXN], Z[MAXN], R[MAXN]; static thread_local uint32_t Q[MAXN]; int32_t n = -1; uint32_t mem = 0;
     JFrame f(ctx, 0x160); ls_call(ctx, func_00362588, A);
-    const int32_t todo = (int32_t)(rd32(P + 0x1C) + 2) / 3;
+    const int32_t todo = rate_choices(ctx, (int32_t)(rd32(P + 0x1C) + 2) / 3);
     for (int32_t t = 0; t < todo; t++) {
         const uint32_t o = rd32(P + 0x14);   /* the first in the row: to its end */
         if (rd32(rd32(K - 0x7FE8))) ls_call(ctx, func_004BF510, P + 0x14, o);

@@ -477,6 +477,7 @@ extern "C" { extern volatile int g_lab_far; }
 #include "main_r17b.h"
 #include "main_sound.h"
 #include "main_fade.h"
+#include "main_rate.h"
 #include "main_cmds.h"
 #include "main_map.h"
 #include "main_tv.h"

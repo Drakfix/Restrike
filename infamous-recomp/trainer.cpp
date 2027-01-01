@@ -31,6 +31,7 @@ extern PPU_THREAD_LOCAL ppu_context* g_active_ctx;          /* ppu_loader.cpp */
 extern PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*);     /* lifted code */
 }
 
+void rate_main_thread(void);   /* main_rate.h */
 namespace {
 
 /* ---- addresses ------------------------------------------------------------------------------------------------ */
@@ -790,6 +791,7 @@ int kill_matching(int which)
 void trainer_tick(void)
 {
     if (!vm_base) return;
+    rate_main_thread();
     const uint32_t obj = player_object();
 
     /* Max health multiplier.  s_base = the game's own max.  If the game changes max while we hold it: a LOWER value

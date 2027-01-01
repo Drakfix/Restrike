@@ -10,7 +10,8 @@ NAT = ['0012FD88', '0012BD58', '000A0350',   # main_blocks.h
        '001D7E50', '00114BC0', '00324160', '000B1470', '000B1730', '000EFDE0', '00362680', '00361A30', '0021A610', '000DB480', '0031F6B8', '0034B660',   # main_r17.h
        '00045F90', '00337B48', '00221F90', '0016A2A8', '00287058', '00098520', '000B0ED0', '0020A340', '0020AB18', '0025E190', '000B1608', '0021C6FC', '00444738', '0029B460']   # main_r17b.h
 JUMPS = ['00324160', '000EFDE0', '00361A30', '0021A610', '0031F6B8', '00221F90', '0020A340', '0021C6FC', '002223C8', '0041AA70']   # also reached by a jump at the end of another function
-GAME = {'00391688': 'main_map.h', '002D9C20': 'main_tv.h', '00182B68': 'main_tv.h', '00183508': 'main_tv.h'}   # ours has the name; the lifted one becomes func_X_game
+GAME = {'00391688': 'main_map.h', '002D9C20': 'main_tv.h', '00182B68': 'main_tv.h', '00183508': 'main_tv.h',
+        **dict.fromkeys(['0039DAF8', '00047DF8', '00319A48', '00317AE8'], 'main_rate.h')}   # ours has the name; the lifted one becomes func_X_game
 EDITS = [   # function, text that must occur once in it, replacement, what has to be declared
     ('00249A30', 'ctx->lr = 0x00249E50; func_00249230(ctx); DRAIN_TRAMPOLINE(ctx);\n', 'ctx->lr = 0x00249E50; func_00249230(ctx); DRAIN_TRAMPOLINE(ctx);\n        func_00249A30_pause(ctx);\n', 'func_00249A30_pause', 'zone_load.cpp'),
     ('00361FB0', 'ctx->lr = 0x00361FC0; func_00456428(ctx);', 'ctx->lr = 0x00361FC0; func_00361FB0_run(ctx);', 'func_00361FB0_run', 'main_blocks.h'),

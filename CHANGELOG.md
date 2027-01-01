@@ -10,6 +10,14 @@ The section of a version becomes the text of its GitHub release, which the launc
   a save from another time of day no longer leaves the old sky up. Found and fixed by dombom645.
 - **"Hunt for the Ray Sphere" at high frame rates:** hits make the helicopter swing as they did on the PS3. At 240 FPS it swung more
   than twice as fast.
+- **Enemies, turrets and the first mission at high frame rates:** some things happened once per frame, so they came more often the faster
+  your PC was. They now go at the PS3's pace at any frame rate:
+  - Enemies find a half hidden Cole as slowly as on the PS3. At 240 FPS they looked for him 8 times as often.
+  - Turrets spread their shots and choose their targets as on the PS3, instead of aiming better at high frame rates.
+  - The first mission's burns: one that takes 17 health at 30 FPS took 142 at 240 FPS.
+  - People in the street change what they look at less hectically.
+
+  Found by SamiEnazi, in their own port of the game.
 
 **Setup:**
 

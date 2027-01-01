@@ -130,6 +130,7 @@ static void aim_moment(ppu_context* ctx)
     func_002AA138(ctx);
 }
 static void aim_moment_20(ppu_context* ctx) { ctx->gpr[3] = ctx->gpr[3] - 20; aim_moment(ctx); }   /* func_004BE8F0: the same, asked through the part at +20 */
+static void rate_init(void);   /* main_rate.h */
 extern "C" void sound_fade_init(void)
 {
     if (const char* h = getenv("HIGH_FPS_FIX")) if (*h == '0') s_high_fps = false;
@@ -139,6 +140,7 @@ extern "C" void sound_fade_init(void)
     if (s_high_fps) ppu_register_function(PGM(0x2802F8), turn_speed);
     if (const char* l = getenv("HIGH_FPS_LOG")) s_fps_log = *l == '1';
     if (s_high_fps || s_fps_log) { ppu_register_function(PGM(0x66F00), piece_touches); ppu_register_function(PGM(0x2AA138), aim_moment); ppu_register_function(PGM(0x4BE8F0), aim_moment_20); }
+    rate_init();
     const char* e = getenv("SOUND_FADE_FIX"); if (e && *e == '0') return;
     ppu_register_function(PGM(0x2887E0), sound_vol_a); ppu_register_function(PGM(0x2896C0), sound_vol_b); ppu_register_function(PGM(0x289FB8), sound_vol_c);
 }
