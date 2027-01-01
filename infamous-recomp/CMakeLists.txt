@@ -149,7 +149,8 @@ endif()
 option(PORT_LTO "ThinLTO for the whole program (v190)" OFF)
 if(PORT_LTO)
     add_compile_options(-flto=thin)
-    add_link_options("/lldltocache:${CMAKE_BINARY_DIR}/lto-cache")
+    # From the build folder, where the linker runs: a full path with an accent in it makes lld-link crash.
+    add_link_options("/lldltocache:lto-cache")
     message(STATUS "LTO:             ThinLTO ON (cache ${CMAKE_BINARY_DIR}/lto-cache)")
 endif()
 # PORT_HOTCOLD (default OFF): LLVM hot/cold splitting -- with the PGO profile, blocks never run in training are
@@ -797,7 +798,7 @@ if(PORT_PGO_BASENAMES)   # blocks without a name get one in these files, see POR
     endif()
 endif()
 if(WIN32)
-    target_link_options(${PROJECT_NAME} PRIVATE "/MAP:${CMAKE_BINARY_DIR}/${_v242b_exe}.map")
+    target_link_options(${PROJECT_NAME} PRIVATE "/MAP:${_v242b_exe}.map")
 endif()
 # local PORT_PDB (default ON): write <exe>.pdb next to the exe so profilers (AMD uProf, WPA) can name functions.
 # No compile-time debug info: the PDB holds the public symbols only, and the code is the same. /DEBUG turns
