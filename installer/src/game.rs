@@ -22,7 +22,7 @@ pub struct Game {
 /// What players call a version of the game.
 pub fn version_name(title_id: &str) -> Option<&'static str> {
     match title_id {
-        "BCES00220" | "BCES00609" => Some("European disc"),
+        "BCES00220" | "BCES00591" | "BCES00609" => Some("European disc"),
         "NPUA80480" => Some("USA PlayStation Store version"),
         "BCUS98119" => Some("USA disc"),
         _ => None,

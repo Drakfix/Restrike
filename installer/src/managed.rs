@@ -740,7 +740,7 @@ pub fn manifest_json(m: &Manifest) -> String {
     {{
       "id": "game",
       "role": "game",
-      "label": "Your own copy of inFAMOUS: the European (BCES00220 or BCES00609) or USA disc (BCUS98119) as a decrypted .iso or its folder, or the installed USA PlayStation Store version (the NPUA80480 folder)",
+      "label": "Your own copy of inFAMOUS: the European (BCES00220, BCES00591 or BCES00609) or USA disc (BCUS98119) as a decrypted .iso or its folder, or the installed USA PlayStation Store version (the NPUA80480 folder)",
       "formats": [{{ "type": "folder" }}, {{ "type": "file", "extensions": ["iso"] }}],
       "check": {{ "ids": [{ids}] }}
     }},

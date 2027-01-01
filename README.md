@@ -19,7 +19,7 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 | **AletheiaXeno** | RecompLauncher achievements with their cheat protection, the Trophies page and the Vibration setting ([issue 25](https://github.com/Drakfix/Restrike/issues/25)) |
 | **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement, support for the USA PlayStation Store version, and its own launcher, Setup and updates ([details](#what-restrike-adds)) |
 
-**You need your own copy of the game**: the European disc (`BCES00220` or `BCES00609`), the USA disc (`BCUS98119`) or the USA PlayStation
+**You need your own copy of the game**: the European disc (`BCES00220`, `BCES00591` or `BCES00609`), the USA disc (`BCUS98119`) or the USA PlayStation
 Store version (`NPUA80480`).
 You build the game on your own PC from that copy. The game and its data files are not included here; the patches quote parts of its translated code.
 
@@ -197,7 +197,7 @@ An installation made with Setup is separate and stays as it is.
 
 | Version | Title ID | What to choose in Setup |
 |---|---|---|
-| European disc | `BCES00220` or `BCES00609` | The disc image (`.iso`, encrypted ones with their `.dkey`) or the folder that contains `PS3_GAME` |
+| European disc | `BCES00220`, `BCES00591` or `BCES00609` | The disc image (`.iso`, encrypted ones with their `.dkey`) or the folder that contains `PS3_GAME` |
 | USA disc | `BCUS98119` | Like the European disc |
 | USA, PlayStation Store | `NPUA80480` | The folder that contains `PS3_GAME`, or the installed game's folder (`dev_hdd0\game\NPUA80480` in RPCS3) |
 
@@ -396,7 +396,7 @@ Please use the bug report form and attach your log file right after the problem 
 - **Game problems (RecompLauncher):** `recompdata\logs\play.err.log` (or `recompdata\logs\play.err.prev.log`).
 - **Setup, build or update problems:** `infamous-recomp\build-install.log`, or the error text shown in Setup.
 
-Mention your game version (`BCES00220`, `BCES00609`, `BCUS98119` or `NPUA80480`), your CPU/GPU, which mission or area you were in, and any
+Mention your game version (`BCES00220`, `BCES00591`, `BCES00609`, `BCUS98119` or `NPUA80480`), your CPU/GPU, which mission or area you were in, and any
 upscaler or mods you have enabled.
 
 ## How it works

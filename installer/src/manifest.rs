@@ -595,9 +595,11 @@ mod tests {
             .any(|s| s.id == "region-code" || s.id == "spu-data"));
         assert_eq!(eu.eboot_sha256, m.eboot_sha256);
         // the other European disc is the same version
-        assert!(m.title_ids.iter().any(|t| t == "BCES00609"));
-        assert_eq!(m.for_title_id("BCES00609").version_id, MAIN_VERSION);
-        assert_eq!(m.for_title_id("BCES00609").eboot_sha256, m.eboot_sha256);
+        for id in ["BCES00591", "BCES00609"] {
+            assert!(m.title_ids.iter().any(|t| t == id));
+            assert_eq!(m.for_title_id(id).version_id, MAIN_VERSION);
+            assert_eq!(m.for_title_id(id).eboot_sha256, m.eboot_sha256);
+        }
     }
 
     #[test]

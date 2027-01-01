@@ -2,6 +2,18 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## Unreleased
+
+**Fixed:**
+
+- **Wrong sky after the time of day changes:** the opening shows its red storm clouds again instead of the dark blue night sky, and loading
+  a save from another time of day no longer leaves the old sky up. Found and fixed by dombom645.
+
+**Setup:**
+
+- **One more European disc:** Setup accepts BCES00591, the Polish release. Its program should be the same as that of BCES00220, and Setup
+  checks that. It has not been tried with a real disc yet.
+
 ## 1.7.1
 
 Cutscenes without torn pictures, steadier sound on small CPUs, a switch for bloom, and the window and mouse pointer behave.
