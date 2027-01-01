@@ -21,6 +21,7 @@
 #define GS_SHADOW 2   /* shadow maps on / off, their size */
 #define GS_RES    4   /* render size, upscaler, back buffer size */
 #define GS_BUFS   8   /* two or three picture buffers */
+#define GS_FIRE   16  /* size of the fire and smoke picture */
 #define GS_WAIT_MS 350   /* the size settings: this long after the last change, so walking through a list costs one switch */
 static void sd_empty(const char* why); static void pd_empty(const char* why);   /* rsx_statdraw.h, rsx_picdraw.h */
 static volatile LONG s_gs_pend = 0;
@@ -28,6 +29,7 @@ static volatile ULONGLONG s_gs_res_ms = 0;
 static volatile float s_gs_res = 0.0f;       /* RES_SCALE asked for */
 static volatile int s_gs_shadows = -1;       /* SHADOWS asked for */
 static volatile u32 s_gs_shdim = 1024;       /* SHADOW_RES asked for; s_shd_dim = in use */
+static volatile int s_gs_fire = 1;           /* FIRE_RES asked for; s_fire_res = in use */
 static volatile float s_gs_shdist = 1.0f;    /* SHADOW_DIST */
 static int s_gs_lit0 = 0;                    /* SHADOW_LIT as started */
 static char s_gs_up[32], s_gs_dlss[32], s_gs_fsr[32];   /* upscaler settings as last asked for (render thread) */
@@ -71,7 +73,7 @@ static void res_sizes(float sc)
     if (!(sc >= 1.0f)) sc = 1.0f;
     if (sc > 3.0f) sc = 3.0f;
     { const char* e = getenv("MAP_RES"); s_map_res = !(e && *e == '0'); }
-    { const char* e = getenv("FIRE_RES"); if (e && *e >= '0' && *e <= '2') s_fire_res = *e - '0'; }
+    { const char* e = getenv("FIRE_RES"); if (e && *e >= '0' && *e <= '2') s_fire_res = s_gs_fire = *e - '0'; }
     s_outw = s_outh = 0; s_out_scale = 1.0f;
     s_res_scale = sc;
     res_dims(sc, &s_bbw, &s_bbh);
@@ -330,6 +332,12 @@ static __declspec(noinline) void gfxset_tick(void)
         if (d != was) { surf_drop(was, was); s_shd_dim = d; sd_empty("shadow map size changed"); shadow_cull_tick();
             fprintf(stderr, "[SHADOW] shadow maps %ux%u (SHADOW_RES)%c", d, d, 10); }
     }
+    if ((p & GS_FIRE) && s_gs_fire != s_fire_res) {
+        u32 a[2] = { 512u, 288u }; particle_size(&a[0], &a[1]); s_fire_res = s_gs_fire;
+        u32 b[2] = { 512u, 288u }; particle_size(&b[0], &b[1]);
+        if ((a[0] != b[0] || a[1] != b[1]) && a[1] != RBH) surf_drop(a[0], a[1]);   /* at full size they may be the scene's: those stay */
+        fprintf(stderr, "[GFXSET] fire and smoke %ux%u%c", b[0], b[1], 10);
+    }
     if ((p & GS_BUFS) && s_gs_nbuf != s_nbuf) {
         const u32 was = s_nbuf; s_nbuf = s_gs_nbuf;
         if (!back_buffers_resize()) { s_nbuf = was; back_buffers_resize(); }
@@ -362,6 +370,7 @@ void rsx_gfxset(const char* key, const char* v, int boot)
     else if (!strcmp(key, "SHADOW_RES")) { const int d = atoi(v); s_gs_shdim = d == 2048 || d == 4096 ? (u32)d : 1024u;
         if (boot) s_shd_dim = s_gs_shdim; else if (s_gs_shdim != s_shd_dim) InterlockedOr(&s_gs_pend, GS_SHADOW); }
     else if (boot) return;
+    else if (!strcmp(key, "FIRE_RES")) { s_gs_fire = *v >= '0' && *v <= '2' ? *v - '0' : 1; InterlockedOr(&s_gs_pend, GS_FIRE); }
     else if (!strcmp(key, "AA_MODE")) s_aa_pick = smaa_parse(v);   /* rsx_smaa.h asks for it every frame */
     else if (!strcmp(key, "AMBIENT_OCC")) s_ao_pick = ao_parse(v);   /* rsx_ao.h, the same */
     else if (!strcmp(key, "BOUNCE_LIGHT")) s_gi_pick = ao_parse(v);

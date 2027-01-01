@@ -446,6 +446,14 @@ const QUALITY: &[Row] = &[
         fallback: 0,
     },
     Row {
+        key: "FIRE_RES",
+        label: "Fire and Smoke",
+        hint: "How finely fire, smoke and explosions are drawn. Original looks blocky above 720p. Very High costs graphics card time close to big fires.",
+        vals: &["0", "1", "2"],
+        names: &["Original", "High", "Very High"],
+        fallback: 1,
+    },
+    Row {
         key: "BLOOM",
         label: "Bloom",
         hint: "Off removes the glow around lamps, signs and other bright things. The night looks cleaner, above all on OLED screens.",
@@ -939,6 +947,7 @@ const INI_ORDER: &[&str] = &[
     "DIST_BLUR",
     "DIST_FOG",
     "COLOR_FILTER",
+    "FIRE_RES",
     "BLOOM",
     "CUTSCENE_BARS",
     "TEX_ANISO",

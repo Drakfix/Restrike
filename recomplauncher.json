@@ -453,6 +453,18 @@
       "defaults": { "COLOR_FILTER": "1" }
     },
     {
+      "id": "fire_res",
+      "label": "Fire and Smoke",
+      "group": "Graphics",
+      "help": "How finely fire, smoke and explosions are drawn. Original looks blocky above 720p. Very High costs graphics card time close to big fires.",
+      "choices": [
+        { "label": "Original", "set": { "FIRE_RES": "0" } },
+        { "label": "High", "set": { "FIRE_RES": "1" } },
+        { "label": "Very High", "set": { "FIRE_RES": "2" } }
+      ],
+      "defaults": { "FIRE_RES": "1" }
+    },
+    {
       "id": "bloom",
       "label": "Bloom",
       "group": "Graphics",

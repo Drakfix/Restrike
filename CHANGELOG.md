@@ -10,6 +10,8 @@ The section of a version becomes the text of its GitHub release, which the launc
   and more. F2 opens it, or View + A on a controller (Select + Cross). Trophies stay on. *By AletheiaXeno.* (Issue 50)
 - **Steady Sound:** when a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz. On by
   default, in Settings > Game. *By AletheiaXeno.* (Issue 49)
+- **Fire and Smoke:** how finely fire, smoke and explosions are drawn: Original, High (the default) or Very High. In Settings > Graphics >
+  Effects, it changes while you play. Very High costs some speed next to big fires. (Issue 53)
 
 **Fixed:**
 
