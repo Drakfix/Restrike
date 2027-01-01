@@ -153,6 +153,20 @@ static inline void pd_head(PdHead* h, const uint8_t* p)
     if (f & PDF_EYE2) { h->eye2 = q; q += 16; }
     h->items = q;
 }
+/* A head the draw job wrote: no flags but these, the parts are there that its registers need (pd_rows reads them), and the rows are
+ * registers that exist. Everybody who reads a list asks first. */
+static inline int pd_head_ok(const uint8_t* p)
+{
+    static const uint8_t need[PDR_N] = { 0, PDF_PROJ, 0, PDF_EYE2, PDF_LIGHT, 0, 0, 0, 0 };
+    const uint32_t f = (uint32_t)p[PDH_FLAGS] << 8 | p[PDH_FLAGS + 1];
+    if ((f & ~15u) || p[PDH_Q] > 6) return 0;
+    for (int i = 0; i < PDR_N; i++) {
+        const uint32_t r = (uint32_t)p[PDH_REG + 2 * i] << 8 | p[PDH_REG + 2 * i + 1];
+        if (r == 0xFFFFu) continue;
+        if (r + k_pd_rows[i] > 512u || (need[i] & ~f) || ((f & PDF_ONE) && i >= PDR_SET)) return 0;   /* an item of one word has no values for these */
+    }
+    return 1;
+}
 typedef struct { volatile uint32_t key, idx; uint32_t tri, sig; uint16_t asked; uint8_t kills, pad; } PdSlot;
 typedef struct {
     __attribute__((aligned(64))) float m[16];   /* as SdEnt */

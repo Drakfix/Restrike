@@ -99,7 +99,7 @@ static int pd_list(rsx_state* st, const u8* p, u32 n)
     BackendCtx* const bc = wf_tls(); WfCtx* const W = bc->wf;
     if (__builtin_expect(s_pd_back, 0) && (g_sd_tick >> 10 & 1)) return 0;
     if (!W || !n || s_pd_state < 1 || !g_pd_rows || (!W->ok && !wf_build(bc, W, st))) return 0;
-    if (!bc->vlay || st->vertex_base_index || s_d3d.vp_vs[W->vsi].hash != W->vsh || (u64)DCNT + n > DCAP) return 0;
+    if (!bc->vlay || st->vertex_base_index || s_d3d.vp_vs[W->vsi].hash != W->vsh || (u64)DCNT + n > DCAP || !pd_head_ok(p)) return 0;
     const u64 plan = pd_plan(bc, W); PdHead H; pd_head(&H, p); const u8* const it = H.items; const u32 step = 4u * H.item;
     for (u32 k = 0; k < n; k++) { const u32 i = sd_be(it + step * k) & ~SD_PULL; if (i - 1u >= PD_ENTS - 1u) return 0; if (g_pd_ent[i].plan != plan) { PDN(PDN_PLAN, 1); return 0; } }
     uint16_t reg[PDR_N], rows[PDR_N]; float o[24][4], keep[24][4]; u32 nr = 0, lo = 511, hi = 0; u16 at[24];

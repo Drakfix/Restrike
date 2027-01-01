@@ -1316,10 +1316,17 @@ void rsx_sd_expand(rsx_state* st, const unsigned char* p, u32 n)
     rsx_process_method(st, 0x1EFC, load); rsx_process_method(st, 0x1680, voff); rsx_process_method(st, 0x181C, ix); rsx_process_method(st, 0x1820, ixd);
     rsx_sd_count_old(n);
 }
+/* a list that cannot be one: its draws are left out */
+static __attribute__((noinline)) void sd_damaged(const char* what, u32 v)
+{
+    static volatile long n; const long k = __sync_add_and_fetch(&n, 1);
+    if (k <= 8 || !(k & (k - 1))) fprintf(stderr, "[LISTS] a damaged list of draws was left out (%s 0x%X), %ld so far%c", what, v, k, 10);
+}
 /* the numbered draws of the normal picture written out the same way. p: head (47 words), n items */
 void rsx_pd_expand(rsx_state* st, const unsigned char* p, u32 n)
 {
     extern void rsx_pd_count_old(u32 n);
+    if (!pd_head_ok(p)) { sd_damaged("head", (u32)p[PDH_FLAGS] << 8 | p[PDH_FLAGS + 1]); return; }
     const unsigned char* const q = p + PDH_Q; u32 keep[24][4], at[24], off[6], nr = 0; PdHead H; pd_head(&H, p);
     const u32 load = st->transform_constant_load, ix = st->index_array_offset, ixd = st->index_array_dma;
     for (u32 i = 0; i < PDR_N; i++) { const u32 r = (u32)p[PDH_REG + 2 * i] << 8 | p[PDH_REG + 2 * i + 1]; if (r != 0xFFFFu && r + k_pd_rows[i] <= 512u) for (u32 x = 0; x < k_pd_rows[i]; x++) { at[nr] = r + x; memcpy(keep[nr++], st->vertex_constants[r + x], 16); } }
@@ -1341,20 +1348,34 @@ void rsx_pd_expand(rsx_state* st, const unsigned char* p, u32 n)
     rsx_process_method(st, 0x181C, ix); rsx_process_method(st, 0x1820, ixd);
     rsx_pd_count_old(n);
 }
+/* A packet of n words to method 0x100 begins. 0x100 is the RSX's NO_OPERATION, and the game uses it too: where an SPU job fills in the indices
+ * later, such a packet skips the rest of the room (main_draw.h, dr_hole), and what is skipped are words of earlier frames -- old lists among them.
+ * So only a packet's first word says whether it is a list; looking at every word drew old lists out of skipped memory or crashed on half of one.
+ * A list is one packet: whatever an earlier one still waited for does not come any more. 0 = not known, every word may begin one */
+static __thread u32 s_sdw_want, s_sdw_len, s_sdw_in;
+void rsx_sd_packet(u32 n)
+{
+    if (s_sdw_want) { sd_damaged("words missing", s_sdw_want); s_sdw_want = 0; }
+    s_sdw_len = n; s_sdw_in = 0;
+}
 /* one word sent to method 0x100: 1 = part of a list or a hint */
 int rsx_sd_word(rsx_state* st, u32 d)
 {
-    static __thread unsigned char b[4 * (SD_HEAD_WORDS + SD_LIST_MAX)]; static __thread u32 at, want, list;
+    static __thread unsigned char b[4 * (SD_HEAD_WORDS + SD_LIST_MAX)]; static __thread u32 at, list; u32 want = s_sdw_want;
     if (!want) {
+        if (s_sdw_len && s_sdw_in++) return 1;   /* skipped memory */
         list = 0;
         if (d == SD_HINT) want = SD_HINT_WORDS; else if (d == PD_HINT) want = PD_HINT_WORDS;
         else if ((d & 0xFFFF0000u) == PD_LIST && (d & 0xFFFFu) - 1u < PD_LIST_MAX) { want = PD_HEAD_MIN; list = 1; }
         else if ((d & 0xFFFF0000u) == SD_LIST && (d & 0xFFFFu) - 1u < SD_LIST_MAX) want = SD_HEAD_WORDS + (d & 0xFFFFu);
         else return 0;
         at = 0;
+        if (s_sdw_len && (list ? s_sdw_len <= want : s_sdw_len != want)) { sd_damaged("packet length", s_sdw_len); return 0; }
     }
     b[4 * at] = (unsigned char)(d >> 24); b[4 * at + 1] = (unsigned char)(d >> 16); b[4 * at + 2] = (unsigned char)(d >> 8); b[4 * at + 3] = (unsigned char)d;
-    if (++at == want && list == 1) { PdHead h; pd_head(&h, b + 4); want = h.words + h.item * (b[2] << 8 | b[3]); list = 2; }   /* the head says how long it is */
+    if (++at == want && list == 1) { PdHead h; pd_head(&h, b + 4); want = h.words + h.item * (b[2] << 8 | b[3]); list = 2;
+        if (!pd_head_ok(b + 4) || (s_sdw_len && s_sdw_len != want)) { sd_damaged("head or length", want); s_sdw_want = 0; return 1; } }   /* the head says how long it is */
     if (at == want) { const u32 n = want; want = 0; if (b[0] == 0x5D && b[1] == 0x0D) rsx_pd_expand(st, b + 4, b[2] << 8 | b[3]); else if (n > SD_HEAD_WORDS) rsx_sd_expand(st, b + 4, n - SD_HEAD_WORDS); }
+    s_sdw_want = want;
     return 1;
 }

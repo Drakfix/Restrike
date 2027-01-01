@@ -1130,20 +1130,22 @@ static void audio_fifo_push(const float* blk)
 }
 
 /* ---------------------------------------------------------------------------
- * v148 AUDIO_STRETCH (default 1; 0 = off): queue-driven WSOLA time stretch between the guest mix and the FIFO.
- * play147: in heavy fights the guest SPU mixer (inst1 w3, on its own reserved core, busy ~90% of wall) delivers
- * only 71-86% of real time for 5-15 s at a time (e.g. 937 output blocks, 260 of them holes = 677 real blocks in
- * 5 s). No buffer can ride that out; every missing block became a 5 ms concealment = "messed up" sound. Now, when
- * the host queue (FIFO + device) falls below AUDIO_STRETCH_LO_BLOCKS, the delivered audio is played slower
- * (pitch kept) by up to AUDIO_STRETCH_MAX (default 1.5x): WSOLA with 16 ms segments, 5.3 ms raised-cosine
- * overlaps and a +-5.3 ms waveform-similarity search. The queue then stays above zero and the hole path
- * (mode-3 concealment) is only the last resort. With the queue healthy the ratio is exactly 1 and the output is
- * bit-identical to the input (fixed lookahead of ST_HS+ST_OV = 1024 frames = 21 ms extra latency).
+ * AUDIO_STEADY (settings menu "Steady Sound"; default 1, 0 = off): time stretch between the guest mix and the FIFO.
+ * play147: in heavy fights the guest SPU mixer (inst1 w3, busy ~90% of wall) delivers only 71-86% of real time for 5-15 s at
+ * a time (e.g. 937 output blocks, 260 of them holes = 677 real blocks in 5 s). No buffer can ride that out, and every missing
+ * block became a 5 ms repeat: 30 to 50 a second = a buzz. Now, when the host queue (FIFO + device) falls below
+ * AUDIO_STRETCH_LO_BLOCKS, the delivered audio is played slower (pitch kept), by up to AUDIO_STEADY_MAX (default 1.8x). The
+ * queue then stays above zero and the hole path (mode-3 concealment) is only the last resort.
+ * v148 (AUDIO_STRETCH) did this with a small step back in every 16 ms segment, about as many joins as holes. Now what is
+ * missing is added up, and once it is worth ST_LMIN the sound goes back by the ST_LMIN..ST_LMAX frames (10 to 25 ms) that fit
+ * best, with one 5.3 ms raised-cosine crossfade: about 13 joins a second at 75% of real time.
+ * With the queue healthy the samples are those of the input, 16 to 21 ms later (lookahead ST_HS+ST_OV).
  * Log: "[audio-stretch]" next to every [audio-rate] line.
  * -----------------------------------------------------------------------*/
 #define ST_HS   768                   /* synthesis hop = output frames per step */
 #define ST_OV   256                   /* crossfade length */
-#define ST_SEEK 256                   /* search radius */
+#define ST_LMIN 480                   /* shortest and longest repeat */
+#define ST_LMAX 1200
 #define ST_INCAP 8192                 /* input frames held (history + lookahead) */
 static float     s_st_in[ST_INCAP * 2];
 static long long s_st_base;           /* absolute input frame index of s_st_in[0] */
@@ -1155,18 +1157,20 @@ static float     s_st_tmp[ST_HS * 2];
 static unsigned long long s_st_steps, s_st_sx_steps, s_st_added;
 static double    s_st_rsum;
 static float     s_st_rmax;
+static float     s_st_owed;           /* frames still to be added */
+volatile int g_ui_audio_steady = -1;  /* settings menu: 1 / 0; -1 = not set there, use AUDIO_STEADY */
 static int audio_stretch_on(void)
 {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("AUDIO_STRETCH"); on = (e && *e == '0') ? 0 : 1; }
-    return on;
+    if (on < 0) { const char* e = getenv("AUDIO_STEADY"); if (e && *e) on = *e != '0'; else on = 1; }
+    return g_ui_audio_steady >= 0 ? g_ui_audio_steady : on;
 }
 static float audio_stretch_max(void)
 {
     static float m = -1.0f;
-    if (m < 0.0f) { const char* e = getenv("AUDIO_STRETCH_MAX"); m = e ? (float)atof(e) : 1.5f;
+    if (m < 0.0f) { const char* e = getenv("AUDIO_STEADY_MAX"); m = e ? (float)atof(e) : 1.8f;
                     if (m < 1.0f) m = 1.0f;
-                    if (m > 1.5f) m = 1.5f; }   /* 1.5 = ST_HS/(ST_HS-ST_SEEK): search geometry */
+                    if (m > 2.0f) m = 2.0f; }
     return m;
 }
 static void st_emit(const float* fr, int n)
@@ -1179,11 +1183,11 @@ static void st_emit(const float* fr, int n)
     }
 }
 /* blk = one mixed block (stereo, 256 frames); q = frames queued downstream (FIFO + device) right now;
- * lo/mn = queue levels (frames) where stretching starts / reaches AUDIO_STRETCH_MAX; allow = 0 forces ratio 1 */
+ * lo/mn = queue levels (frames) where stretching starts / reaches AUDIO_STEADY_MAX; allow = 0 forces ratio 1 */
 static void audio_stretch_push(const float* blk, long q, long lo, long mn, int allow)
 {
     const u32 NS = CELL_AUDIO_BLOCK_SAMPLES;
-    if (s_st_len + (int)NS > ST_INCAP) {             /* cannot happen (steps keep it < 2k frames); stay safe */
+    if (s_st_len + (int)NS > ST_INCAP) {             /* cannot happen (steps keep it < 3k frames); stay safe */
         st_emit(&s_st_in[(s_st_tail - s_st_base) * 2], (int)(s_st_base + s_st_len - s_st_tail));
         s_st_base += s_st_len; s_st_len = 0; s_st_tail = s_st_base;
     }
@@ -1201,29 +1205,24 @@ static void audio_stretch_push(const float* blk, long q, long lo, long mn, int a
             if (r < 1.02f) r = 1.0f;
         }
         long long Q = s_st_tail;                         /* r == 1: exact continuation */
-        if (r > 1.0f) {
-            const int Ha = (int)((float)ST_HS / r + 0.5f);
-            const long long nom = s_st_tail - ST_HS + Ha;     /* previous segment start + analysis hop */
-            const int gap = ST_HS - Ha;
-            long long lo_q = nom - ST_SEEK; if (lo_q < s_st_base) lo_q = s_st_base;
-            const long long hi_q = nom + (gap / 2 < ST_SEEK ? gap / 2 : ST_SEEK);
-            if (hi_q >= lo_q) {
-                const float* T = &s_st_in[(s_st_tail - s_st_base) * 2];
-                double et = 0;
-                for (int i = 0; i < ST_OV; i += 2) et += T[i * 2] * T[i * 2] + T[i * 2 + 1] * T[i * 2 + 1];
-                float bestc = -2.0f; long long bestQ = hi_q;
-                for (long long c = lo_q; c <= hi_q; c++) {
-                    const float* S = &s_st_in[(c - s_st_base) * 2];
-                    double xc = 0, es = 0;
-                    for (int i = 0; i < ST_OV; i += 2) {
-                        xc += T[i * 2] * S[i * 2] + T[i * 2 + 1] * S[i * 2 + 1];
-                        es += S[i * 2] * S[i * 2] + S[i * 2 + 1] * S[i * 2 + 1];
-                    }
-                    const float nc = (es > 1e-12 && et > 1e-12) ? (float)(xc / sqrt(es * et)) : 0.0f;
-                    if (nc > bestc) { bestc = nc; bestQ = c; }
+        if (r > 1.0f) s_st_owed += (float)ST_HS * (1.0f - 1.0f / r); else s_st_owed = 0.0f;
+        if (s_st_owed >= (float)ST_LMIN) {
+            const float* T = &s_st_in[(s_st_tail - s_st_base) * 2];
+            double et = 0;
+            for (int i = 0; i < ST_OV; i += 2) et += T[i * 2] * T[i * 2] + T[i * 2 + 1] * T[i * 2 + 1];
+            float bestc = -2.0f; int bestL = 0;
+            for (int L = ST_LMIN; L <= ST_LMAX && s_st_tail - L >= s_st_base; L++) {
+                const float* S = T - L * 2;
+                double xc = 0, es = 0;
+                for (int i = 0; i < ST_OV; i += 2) {
+                    xc += T[i * 2] * S[i * 2] + T[i * 2 + 1] * S[i * 2 + 1];
+                    es += S[i * 2] * S[i * 2] + S[i * 2 + 1] * S[i * 2 + 1];
                 }
-                Q = bestQ;
+                const float nc = (es > 1e-12 && et > 1e-12) ? (float)(xc / sqrt(es * et)) : 0.0f;
+                if (nc > bestc) { bestc = nc; bestL = L; }
             }
+            /* no good place here (the start of a bang, say): a later step may have a better one, if there is time */
+            if (bestL && (bestc > 0.6f || s_st_owed >= (float)ST_LMAX || qe < mn)) { Q = s_st_tail - bestL; s_st_owed -= (float)bestL; }
         }
         if (Q == s_st_tail) {
             st_emit(&s_st_in[(Q - s_st_base) * 2], ST_HS);
@@ -1242,11 +1241,11 @@ static void audio_stretch_push(const float* blk, long q, long lo, long mn, int a
         s_st_steps++; s_st_rsum += r; if (r > s_st_rmax) s_st_rmax = r;
         q += ST_HS;
         s_st_tail = Q + ST_HS;
-        {   /* the next search never reaches below Q (>= Q + ST_HS - gap - ST_SEEK >= Q) */
-            const int drop = (int)(Q - s_st_base);
+        {   /* the next search goes back ST_LMAX at most */
+            const int drop = (int)(s_st_tail - ST_LMAX - s_st_base);
             if (drop > 0) {
                 memmove(s_st_in, &s_st_in[drop * 2], (size_t)(s_st_len - drop) * 2 * sizeof(float));
-                s_st_base = Q; s_st_len -= drop;
+                s_st_base += drop; s_st_len -= drop;
             }
         }
     }
@@ -1355,13 +1354,13 @@ static void audio_mix_loop_paced(void)
      * blocks are queued; the extra ~8-10 blocks = ~50 ms more stall tolerance, and that much more latency). */
     long ahead_blocks = 16;   /* TOTAL queued audio (host FIFO + device) the eager mode may build, in blocks (75 ms) */
     { const char* e = getenv("AUDIO_AHEAD_BLOCKS"); if (e) ahead_blocks = atol(e); if (ahead_blocks < 0) ahead_blocks = 0; if (ahead_blocks > 40) ahead_blocks = 40; }   /* v148: cap 20 -> 40 (FIFO now 64) */
-    /* v148 AUDIO_STRETCH thresholds (blocks of FIFO + device queue): start below LO, full AUDIO_STRETCH_MAX at MIN */
+    /* AUDIO_STEADY thresholds (blocks of FIFO + device queue): start below LO, full AUDIO_STEADY_MAX at MIN */
     long st_lo = ahead_blocks ? ahead_blocks * 3 / 4 : 12, st_mn = 3;
     { const char* e = getenv("AUDIO_STRETCH_LO_BLOCKS"); if (e) st_lo = atol(e); }
     { const char* e = getenv("AUDIO_STRETCH_MIN_BLOCKS"); if (e) st_mn = atol(e); }
     if (st_mn < 0) st_mn = 0;
     if (st_lo <= st_mn) st_lo = st_mn + 1;
-    fprintf(stderr, "[audio] v148 stretch %s: max %.2fx, starts below %ld blocks, full at %ld; ahead %ld blocks; +%d frames lookahead\n",
+    fprintf(stderr, "[audio] steady sound %s: max %.2fx, starts below %ld blocks, full at %ld; ahead %ld blocks; +%d frames lookahead\n",
             audio_stretch_on() ? "ON" : "off", audio_stretch_max(), st_lo, st_mn, ahead_blocks, ST_HS + ST_OV);
     unsigned long long n_eager = 0;
     /* AUDIO_EVEN (default 1; 0 = off): even steps for the eager mode. The game's sound engine plans as many blocks in
@@ -1438,10 +1437,12 @@ static void audio_mix_loop_paced(void)
 
         /* Into the FIFO. If the device runs slower than our clock the FIFO grows;
          * past 12 blocks (64 ms) drop the oldest block (rare: clock drift). */
-        if (audio_stretch_on()) {            /* v148 */
+        static int held;   /* turned off while playing: the sound goes on through it, only not slower (no click) */
+        const int steady = audio_stretch_on(); held |= steady;
+        if (held) {            /* v148 */
             const int dq = primed ? audio_backend_queued() : 0;
             const long qf = (long)(s_fifo_w - s_fifo_r) * CELL_AUDIO_BLOCK_SAMPLES + (dq > 0 ? dq : 0);
-            audio_stretch_push(s_mix_buffer, qf, st_lo * (long)CELL_AUDIO_BLOCK_SAMPLES, st_mn * (long)CELL_AUDIO_BLOCK_SAMPLES, primed);
+            audio_stretch_push(s_mix_buffer, qf, st_lo * (long)CELL_AUDIO_BLOCK_SAMPLES, st_mn * (long)CELL_AUDIO_BLOCK_SAMPLES, primed && steady);
         } else audio_fifo_push(s_mix_buffer);
         if (!primed && s_fifo_w - s_fifo_r >= (unsigned)prime) primed = 1;
         if (primed) audio_feed_device(1);

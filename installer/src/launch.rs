@@ -880,6 +880,14 @@ const GAME: &[Row] = &[
         names: VOLUME,
         fallback: 20,
     },
+    Row {
+        key: "AUDIO_STEADY",
+        label: "Steady Sound",
+        hint: "When a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz.",
+        vals: &["1", "0"],
+        names: &["On", "Off"],
+        fallback: 0,
+    },
 ];
 
 /// Order the in-game menu writes the keys in.
@@ -941,6 +949,7 @@ const INI_ORDER: &[&str] = &[
     "SKIP_INTRO",
     "AUTOSAVES",
     "AUDIO_VOLUME",
+    "AUDIO_STEADY",
     "CHEATS",
     "START_HINT",
     "TEST_KEYS",

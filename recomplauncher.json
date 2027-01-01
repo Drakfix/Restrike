@@ -1021,6 +1021,17 @@
         { "label": "100%", "set": { "AUDIO_VOLUME": "100" } }
       ],
       "defaults": { "AUDIO_VOLUME": "100" }
+    },
+    {
+      "id": "audio_steady",
+      "label": "Steady Sound",
+      "group": "Game",
+      "help": "When a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz.",
+      "choices": [
+        { "label": "On", "set": { "AUDIO_STEADY": "1" } },
+        { "label": "Off", "set": { "AUDIO_STEADY": "0" } }
+      ],
+      "defaults": { "AUDIO_STEADY": "1" }
     }
   ]
 }

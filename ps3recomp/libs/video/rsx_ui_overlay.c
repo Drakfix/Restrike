@@ -832,6 +832,7 @@ static MItem s_mi[] = {
     { "AUTOSAVES",       "Autosaves Kept",     0, 5, { "10", "0", "5", "25", "50" }, { "10", "Newest Only", "5", "25", "50" } },
     { "AUDIO_VOLUME",    "Master Volume",      0, 21, { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" },
                                                       { "Muted", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%", "65%", "70%", "75%", "80%", "85%", "90%", "95%", "100%" } },
+    { "AUDIO_STEADY",    "Steady Sound",       0, 2, { "1", "0" }, { "On", "Off" } },   /* cellAudio.c audio_stretch_on */
     { "CHEATS",          "Cheats",             0, 2, { "0", "1" }, { "Off", "On" } },   /* cheats_on */
     { "START_HINT",      "Key Hints at Start", 0, 2, { "1", "0" }, { "On", "Off" } },   /* hint_tick */
     { "TEST_KEYS",       "Test Keys (F2 to F9)", 0, 2, { "0", "1" }, { "Off", "On" } },
@@ -873,7 +874,7 @@ static const char* const s_page[PAGE_N][PAGE_ROWS] = {
       "#Effects", "DIST_FOG", "DIST_BLUR", "BLOOM", "COLOR_FILTER", "CUTSCENE_BARS" },
     { "#Controller", "PAD_ICONS", "PAD_CROSS", "PAD_SWAP_TRIGGERS", "PAD_RUMBLE", "PAD_DZ_RIGHT", "PAD_DZ_LEFT", "PAD_PORT_DZ", "PAD_CAM_ACCEL",
       "#Keyboard and mouse", "KBM_GLYPHS", "PAD_MOUSE_NATIVE", "PAD_MOUSE_LOOK", "PAD_MOUSE_AIM", "PAD_MOUSE_INVERT_Y", "PAD_MOUSE_FOLLOW", "PAD_RUN_DEFAULT" },
-    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
+    { "#Game", "PS3_LANG", "AUDIO_VOLUME", "AUDIO_STEADY", "CUTSCENE_SKIP", "SKIP_INTRO", "AUTOSAVES", "TV_PIP", "ROLL_SMOOTH", "JUMP_HZ", "CHEATS",
       "#Keys", "START_HINT", "TEST_KEYS", "#Leave" },
     { "#Picture mods" },
     { NULL },   /* trophies: menu_list */
@@ -948,6 +949,7 @@ static const char* mi_help(int i)
         { "PS3_LANG",        "Speech, subtitles and menus. Changes the next time you start the game." },
         { "SKIP_INTRO",      "Goes straight to the title screen, from the next start on." },
         { "ROLL_SMOOTH",     "Smoothed: Cole no longer snaps upright at the end of a roll." },
+        { "AUDIO_STEADY",    "When a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz. Nothing changes at other times." },
         { "CHEATS",          "Adds the cheats menu: F10, or View + X on a controller (Select + Square). Off also ends the cheats that are on. Using a cheat turns trophies off until the next start." },
         { "START_HINT",      "Shows the keys or buttons for the menus for a few seconds when you start playing." },
         { "PAD_DZ_RIGHT",    "How far the camera stick has to move before it does something." },
@@ -1140,6 +1142,7 @@ static void menu_apply(int i, HWND hwnd)
     else if (!strcmp(m->key, "START_HINT")) g_ui_start_hint = atoi(v);
     else if (!strcmp(m->key, "TEST_KEYS")) g_ui_test_keys = atoi(v);
     else if (!strcmp(m->key, "AUDIO_VOLUME")) g_ui_audio_volume = atoi(v);
+    else if (!strcmp(m->key, "AUDIO_STEADY")) { extern volatile int g_ui_audio_steady; g_ui_audio_steady = atoi(v); }
     else if (!strcmp(m->key, "COLOR_BRIGHT")) g_ui_color_bright = atoi(v);
     else if (!strcmp(m->key, "COLOR_CONTRAST")) g_ui_color_contrast = atoi(v);
     else if (!strcmp(m->key, "COLOR_SAT")) g_ui_color_sat = atoi(v);

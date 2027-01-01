@@ -2229,6 +2229,7 @@ static void cp_decode(rsx_state* st, u32 tgt, int on_walker)
         }
         const int dco = (type == 2 && method == 0x1824u && count > 1 && gcm_dcoal_active() &&
                          st->primitive_type == RSX_PRIMITIVE_TRIANGLES);
+        if (method == 0x0100u) { extern void rsx_sd_packet(u32); rsx_sd_packet(type == 2 ? count : 1u); }
         for (u32 i = 0; i < count; i++) {
             const u32 m = type == 0 ? method + 4u * i : method;
             const u32 d = CPARG(i);
@@ -2652,6 +2653,21 @@ static void dipc_flip(void)
     }
     s_dc_f++; s_dc[s_dc_f % 3u].n = s_dc[s_dc_f % 3u].nd = s_dc[s_dc_f % 3u].nw = 0;
 }
+/* A jump to itself inside a chunk: the place of an SPU job that is not done (a fight with many people). The RSX waits there, and so do we, at
+ * most `left` us; before, the chunk was decoded word by word and, still not done, the rest of the frame skipped. 1 = the place was filled in */
+static int wf_parked(const u8* p, u32 io) { const u32 w = gcm_read_be32_direct(p); return w >> 29 == 1u && (w & 0x1FFFFFFCu) == io; }   /* asked anew: the job may be done before we come here */
+static int wf_wait(u32 io, long long* left)
+{
+    extern uint8_t* vm_base; extern void rsx_ww_bump(void);
+    const u32 ea = gcm_io2ea(io); if (!ea || *left <= 0) return 0;
+    const u8* const p = vm_base + ea;
+    LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); b = a; int it = 0, ok = 0;
+    while (!(ok = !wf_parked(p, io)) && (b.QuadPart - a.QuadPart) * 1000000LL / f.QuadPart < *left) { if (++it < 200) YieldProcessor(); else SwitchToThread(); QueryPerformanceCounter(&b); }
+    if (ok) { LARGE_INTEGER c; QueryPerformanceCounter(&b); do { YieldProcessor(); QueryPerformanceCounter(&c); } while ((c.QuadPart - b.QuadPart) * 1000000LL / f.QuadPart < 5); b = c; }   /* the line's other words */
+    atomic_thread_fence(memory_order_acquire); rsx_ww_bump();
+    *left -= (b.QuadPart - a.QuadPart) * 1000000LL / f.QuadPart + 1;
+    return ok;
+}
 /* the whole chunk path by hand (gcm_walkfast.h): one pass, then to the least busy helper. -1 = no room: decode it here */
 static int wf_chunk(rsx_state* wst, u32 tgt, u32 put)
 {
@@ -2659,8 +2675,16 @@ static int wf_chunk(rsx_state* wst, u32 tgt, u32 put)
     if (wst->in_begin_end) { s_cpst_fb[CPF_OPEN]++; return 0; }
     cp_close(wst);                                   /* outside segment */
     wf_fuzz(wst, tgt, put);
-    const int why = wf_take(tgt, put, &nw, &nd);
-    if (why >= 0) { s_cpst_fb[why]++; dipc_add(tgt, 0, 0, 90000u + (u32)why); return 0; }
+    int why = wf_take(tgt, put, &nw, &nd);
+    if (__builtin_expect(why == CPF_PARK && s_wf_park != 0xFFFFFFFFu, 0)) {
+        static unsigned long n, late; static double ms, most; const long long most_us = 50000; long long left = most_us;
+        while (why == CPF_PARK && s_wf_park != 0xFFFFFFFFu && wf_wait(s_wf_park, &left)) why = wf_take(tgt, put, &nw, &nd);
+        const double t = (double)(most_us - left) * 1e-3; n++; ms += t; if (t > most) most = t; if (why == CPF_PARK) late++;
+        if (n <= 4 || !(n & (n - 1))) fprintf(stderr, "[CHUNK_PAR] waited for an SPU job's draws: %lu times, %.2f ms on average, %.2f at most, %lu not done in time%c", n, ms / (double)n, most, late, 10);
+    }
+    if (why >= 0) {
+        static unsigned said; if (said < 16) { said++; fprintf(stderr, "[CHUNK_PAR] chunk at 0x%X goes word by word: %s%c", tgt, s_cp_fb_name[why], 10); }
+        s_cpst_fb[why]++; dipc_add(tgt, 0, 0, 90000u + (u32)why); return 0; }
     { static unsigned long long pj; dipc_add(tgt, nw, nd, (u32)(s_cpst_jumps - pj)); pj = s_cpst_jumps; }
     extern int rsx_walk_live(void); const int every = rsx_walk_live(), live = __builtin_expect(every > 0, 0) && s_cp_nchunk % (u32)every == 0;
     const u32 bound = (nd + 2u) << live, base = live ? rsx_cp_reserve(bound, &ridx) : rsx_cp_reserve_lists(bound, s_wf_slack, &ridx);
@@ -3510,6 +3534,7 @@ static void gcm_rsx_process_fifo_unlocked(void)
                        * TRIANGLES only (strips/fans keep the per-word behaviour). */
                       const int dco = (type == 2 && method == 0x1824u && count > 1 && gcm_dcoal_active() &&
                                        s_state.primitive_type == RSX_PRIMITIVE_TRIANGLES);
+                      if (method == 0x0100u) { extern void rsx_sd_packet(u32); rsx_sd_packet(type == 2 ? count : 1u); }
                       for (u32 i = 0; i < count; i++) {
                           const u32 m = (type == 0) ? method + i * 4u : method;
                           const u32 d = GCM_FIFO_ARG(i);
@@ -3544,6 +3569,7 @@ static void gcm_rsx_process_fifo_unlocked(void)
                       continue;
                   }
               } }
+            if (method == 0x0100u && subch <= 1u) { extern void rsx_sd_packet(u32); rsx_sd_packet(type == 2 ? count : 1u); }
             for (u32 i = 0; i < count; i++) {
                 u32 dea = gcm_io2ea(s_fifo_getoff + 4 + i * 4);
                 if (!dea) break;
