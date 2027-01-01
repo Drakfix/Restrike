@@ -168,6 +168,17 @@ static __attribute__((noinline)) int walk_hidden(walk_job* j, __m128 mn, __m128 
     if (__builtin_expect(g_hide_check, 0)) { float a[4], b[4]; _mm_storeu_ps(a, mn); _mm_storeu_ps(b, mx); ps3_hide_note(a, b, by); }
     return 1;
 }
+/* walk_hidden, but what moves by itself is drawn all the same (ps3_hide_still). A function of its own: any other control flow in
+ * walk_hidden would cost that one its speed profile. HIDE_CHECK=1 asks first, so that only boxes really left out are checked. */
+static __attribute__((noinline)) int walk_hide_ask(walk_job* j, __m128 mn, __m128 mx)
+{
+    if (__builtin_expect(g_hide_check == 1, 0) && !ps3_hide_still(mn, mx)) { j->hv.tests++; return 0; }
+    const uint32_t old = (uint32_t)j->hv.old;
+    if (!walk_hidden(j, mn, mx)) return 0;
+    if (ps3_hide_still(mn, mx)) return 1;
+    j->hv.hidden--; j->hv.old = old;
+    return 0;
+}
 static __attribute__((noinline)) void walk_hide_count(walk_job* j)
 {
     __atomic_fetch_add(&g_hide_st[0], j->hv.tests, __ATOMIC_RELAXED); __atomic_fetch_add(&g_hide_st[1], j->hv.hidden, __ATOMIC_RELAXED);
@@ -194,7 +205,7 @@ WK_INL int walk_box(walk_job* j, spu_context* ctx, const uint8_t* q, const wk_xf
         v = nat_50f3_4778_core(ctx->ls, planes, sp + 0x80);
     }
     if (v && __builtin_expect(j->tunnel, 0) && walk_tunnel_over(wmn, wmx)) return 0;
-    if (v && j->hide && walk_hidden(j, wmn, wmx)) return 0;
+    if (v && j->hide && walk_hide_ask(j, wmn, wmx)) return 0;
     return v;
 }
 

@@ -12,11 +12,17 @@ The section of a version becomes the text of its GitHub release, which the launc
   default, in Settings > Game. *By AletheiaXeno.* (Issue 49)
 - **Fire and Smoke:** how finely fire, smoke and explosions are drawn: Original, High (the default) or Very High. In Settings > Graphics >
   Effects, it changes while you play. Very High costs some speed next to big fires. (Issue 53)
+- **Faster in wide views:** 5 to 11 % more frames in our measurements, most with Detail Distance turned up. From the newest version of dombom645's inFAMOUSreborn-tuned.
+- **Minimized, the game rests:** it goes on with its sound, but at 30 FPS, so your graphics card gets a break. *By dombom645.*
 
 **Fixed:**
 
 - **Crash in very heavy fights,** seen in the evil side mission "Titanic Beatdown": the game could read old drawing orders from memory it
   should have skipped. *Found and fixed by AletheiaXeno.* (Issue 49)
+- **Crash when a video starts or ends,** in a menu or on a TV in the city: two parts of the game could count its users at the same moment and
+  one count got lost. *Found and fixed by dombom645.*
+- **Crash when Cole flies extremely fast** past many ledges: the game's list of edges to grab could overflow. *Fixed by dombom645.*
+- **Low frame rate for several seconds after changing the resolution.** *Fixed by dombom645.*
 - **Freezes of 5 seconds, again and again, on processors with 4 threads,** seen in the mission "The Escape": with a crowd around, four parts
   of the game kept all four threads busy just waiting, and the part they waited for never got its turn.
 - **Blocky fire, smoke and explosions above 720p:** the game draws them into a small picture and stretches it over the screen, at 4K more than
@@ -35,6 +41,9 @@ The section of a version becomes the text of its GitHub release, which the launc
   - People in the street change what they look at less hectically.
 
   Found by SamiEnazi, in their own port of the game.
+- **The strap ends on Cole's back at high frame rates:** they swing as calmly as on the PS3, not several times as fast. *By dombom645.*
+- **Crash in the fight with Alden,** and anywhere else where something Cole drains is destroyed at that moment. The original game has this
+  fault too. Found by SamiEnazi, in their own port of the game.
 - **Shock grenades and other lightning above 30 FPS:** a shock grenade is a round ball of lightning again, as on the PS3. Long strands stood
   upright on it, at 60 FPS already. (Issue 47)
 - **Smoke and other particles at high frame rates:** they drift and turn at the PS3's speed. At 240 FPS slow ones turned up to twice as fast

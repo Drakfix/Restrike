@@ -6,6 +6,9 @@ keep * 14000 15010 15020 18000 1C000 1E001 1FFFC 1FFFF 20000 28000 30000 300FF 3
 keep cellSaveData.c 1F000
 keep main_sound.h F007F
 keep main_r17.h 95675 7D8B5
+keep main_r19.h 95675 41808 41FC0
+keep more_e8de.h 141EFC
+keep items3_e8de.h 3A000 5348 8140 B2C8 9838 C2F8 12840 12810 127D0 12844 12820 12830 12868 1034C 10314   # places in SPU memory
 keep rsx_pso_prep.h 20FFFF
 keep main_draw.h 41680 41808 8181C
 keep main_list.h 41E9C 800B80
@@ -27633,3 +27636,4 @@ own 0055E1C4
 own 0055E1E4
 own 0055E204
 own 0055E224
+addr 001BBE60 001BC930  # the way out of 001BB430, same offset

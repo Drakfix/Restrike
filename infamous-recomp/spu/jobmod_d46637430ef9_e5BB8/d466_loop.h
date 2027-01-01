@@ -18,6 +18,7 @@
 #include <immintrin.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define D4_INL static inline __attribute__((always_inline))
 
@@ -25,7 +26,7 @@
  * What the jobs keep as half floats (11 bits) is cut off once a frame. The shorter the frame, the more of a small step is lost: at 240 FPS smoke
  * that turns slowly stands still, or turns twice as fast toward 0. In frames under 1/60 s chance decides instead whether the last bit goes up, with
  * the part that is cut off as its share: right on average. Found by the other inFAMOUS port of SamiEnazi (MIT licence).
- * HIGH_FPS_FIX=0 = all as before, HIGH_FPS_OFF=particles,arcs,branches = these as before. Never while the lifted code is compared (SPU_NATIVE=2). */
+ * HIGH_FPS_FIX=0 = all as before, HIGH_FPS_OFF=particles,arcs,branches,straps = these as before. Never while the lifted code is compared (SPU_NATIVE=2). */
 static __attribute__((noinline, cold)) int d4_rate_read(const char* word)
 {
     const char* fix = getenv("HIGH_FPS_FIX"); const char* off = getenv("HIGH_FPS_OFF"); const char* nat = getenv("SPU_NATIVE");

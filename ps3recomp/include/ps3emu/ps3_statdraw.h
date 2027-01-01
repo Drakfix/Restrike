@@ -141,6 +141,13 @@ SD_INL void sd_mvp(const SdView* v, const float* m, int pull, __m128* o)
 enum { PDH_REG = 0, PDH_FLAGS = 18, PDH_Q = 20, PDH_EYE = 40, PDH_VAR = 56 };   /* registers: 9 half words, 0xFFFF = none */
 enum { PDR_WORLD, PDR_MVP, PDR_INV, PDR_EYE, PDR_LIGHT, PDR_SET, PDR_TINT, PDR_B2, PDR_B1, PDR_N };
 static const uint8_t k_pd_rows[PDR_N] = { 4, 4, 3, 1, 3, 1, 3, 1, 1 };
+/* relay 20: the writer also says how many index runs the list's draws would take (the g_sd_blk / g_pd_blk of its numbers), so the
+ * walker, who has to keep room for them, no longer looks at every number: in the 20th word of a shadow list's view (the eye has
+ * only three) and in the free bits of a picture list's flags. */
+#define SD_ROOM 0xA5A40000u      /* | room, 18 bits: 1024 draws of 255 runs fit */
+#define SD_ROOM_AT 80u           /* bytes from the list's first word */
+#define PD_ROOM_SH 4             /* flags: room + 1, 0 or 4095 = not said */
+static inline uint32_t sd_runs(uint32_t tri) { const uint32_t r = (3u * tri + 255u) >> 8; return r > 255u ? 255u : r; }
 enum { PDF_ONE = 1, PDF_PROJ = 2, PDF_LIGHT = 4, PDF_EYE2 = 8 };   /* items of one word; behind the eye: projection 64 bytes, three lights 48 + scale 4, eye 16 */
 typedef struct { const uint8_t *base, *proj, *light, *eye2, *items; uint32_t flags, words, item; } PdHead;   /* words: with the first; item: words of one */
 static inline uint32_t pd_head_words(uint32_t f) { return PD_HEAD_MIN + ((f & PDF_PROJ) ? 16u : 0u) + ((f & PDF_LIGHT) ? 13u : 0u) + ((f & PDF_EYE2) ? 4u : 0u); }
@@ -153,19 +160,20 @@ static inline void pd_head(PdHead* h, const uint8_t* p)
     if (f & PDF_EYE2) { h->eye2 = q; q += 16; }
     h->items = q;
 }
-/* A head the draw job wrote: no flags but these, the parts are there that its registers need (pd_rows reads them), and the rows are
- * registers that exist. Everybody who reads a list asks first. */
+/* Can the draw job have written this head (p: behind the first word)? Every register block it names exists and has the part of the head it is
+ * computed from, an item of one word has only the blocks that need no more. The room in the flags (PD_ROOM_SH) may say anything. */
 static inline int pd_head_ok(const uint8_t* p)
 {
-    static const uint8_t need[PDR_N] = { 0, PDF_PROJ, 0, PDF_EYE2, PDF_LIGHT, 0, 0, 0, 0 };
     const uint32_t f = (uint32_t)p[PDH_FLAGS] << 8 | p[PDH_FLAGS + 1];
-    if ((f & ~15u) || p[PDH_Q] > 6) return 0;
-    for (int i = 0; i < PDR_N; i++) {
+    uint32_t need = 0;
+    if (p[PDH_Q] > 6) return 0;
+    for (uint32_t i = 0; i < PDR_N; i++) {
         const uint32_t r = (uint32_t)p[PDH_REG + 2 * i] << 8 | p[PDH_REG + 2 * i + 1];
         if (r == 0xFFFFu) continue;
-        if (r + k_pd_rows[i] > 512u || (need[i] & ~f) || ((f & PDF_ONE) && i >= PDR_SET)) return 0;   /* an item of one word has no values for these */
+        if (r + k_pd_rows[i] > 512u || (i >= PDR_SET && (f & PDF_ONE))) return 0;
+        need |= i == PDR_MVP ? PDF_PROJ : i == PDR_LIGHT ? PDF_LIGHT : i == PDR_EYE ? PDF_EYE2 : 0;
     }
-    return 1;
+    return !(need & ~f);
 }
 typedef struct { volatile uint32_t key, idx; uint32_t tri, sig; uint16_t asked; uint8_t kills, pad; } PdSlot;
 typedef struct {

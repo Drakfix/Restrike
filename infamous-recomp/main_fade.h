@@ -5,6 +5,7 @@
  * 100 frames a second on every step is too small, only slow frames get through, and the music stays silent or far too quiet.
  * Here the method sees an old volume that is far away whenever the volume changed at all, so every step arrives, as at 30 fps.
  * SOUND_FADE_FIX=0 = as before. */
+void func_00289FB8_nat(ppu_context*);
 
 /* The game also has a shortest frame for the volume of a sound group (func_0028E6F8, func_0028F218): in frames of 1/120 s and less it stays as
  * it is. Above 120 frames a second a group's fade stands still and jumps at its end. The limit is a constant in the game's table. It is 0 here,
@@ -34,7 +35,7 @@ static void sound_vol(ppu_context* ctx, void (*fn)(ppu_context*))
 }
 static void sound_vol_a(ppu_context* ctx) { sound_vol(ctx, func_002887E0); }
 static void sound_vol_b(ppu_context* ctx) { sound_vol(ctx, func_002896C0); }
-static void sound_vol_c(ppu_context* ctx) { sound_vol(ctx, func_00289FB8); }
+static void sound_vol_c(ppu_context* ctx) { sound_vol(ctx, func_00289FB8_nat); }
 #ifndef PORT_REGION_US   /* the USA versions need this address in their table first */
 /* The strongest value of a pad's input in the last f1 seconds (r3 = the pad): +240 the newest sample's number, +244 30 of { ticks, value }, one a
  * frame. The game walks back until a sample is old enough. With more than 30 frames in that time (0.1 s: above 300 a second) none is, and it goes
@@ -141,6 +142,6 @@ extern "C" void sound_fade_init(void)
     if (const char* l = getenv("HIGH_FPS_LOG")) s_fps_log = *l == '1';
     if (s_high_fps || s_fps_log) { ppu_register_function(PGM(0x66F00), piece_touches); ppu_register_function(PGM(0x2AA138), aim_moment); ppu_register_function(PGM(0x4BE8F0), aim_moment_20); }
     rate_init();
-    const char* e = getenv("SOUND_FADE_FIX"); if (e && *e == '0') return;
+    const char* e = getenv("SOUND_FADE_FIX"); if (e && *e == '0') return; s_sn_fade = true;
     ppu_register_function(PGM(0x2887E0), sound_vol_a); ppu_register_function(PGM(0x2896C0), sound_vol_b); ppu_register_function(PGM(0x289FB8), sound_vol_c);
 }
