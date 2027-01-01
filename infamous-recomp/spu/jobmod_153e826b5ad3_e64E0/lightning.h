@@ -388,7 +388,9 @@ static void lt_walk(const uint8_t* E, uint8_t* B, int branch, lt_rng* R, float* 
     }
     /* the phase moves on, within (-1, 1) */
     const float ph = d4_fnms(d4_h2f(d4_r16(B + 0x4C)), d4_rf(E + 0x124), d4_h2f(d4_r16(B + 0x4A)));
-    d4_w16(B + 0x4A, d4_f2h(lt_rem1(ph)));
+    float keep = lt_rem1(ph);
+    if (d4_short(d4_rf(E + 0x124)) && D4_RATE("arcs")) keep = d4_f(d4_u(keep) + (d4_dice(d4_r32(B + 0x3C) + (d4_r32(E + 0x120) << 12)) >> 19));
+    d4_w16(B + 0x4A, d4_f2h(keep));
 }
 
 /* ---- drawing ---- */
@@ -415,10 +417,24 @@ D4_INL __m256i lt_blend8(__m256i a, __m256i b, __m256 f, __m256 g)
 D4_INL float lt_hmin(__m256 v) { __m128 m = _mm_min_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1)); m = _mm_min_ps(m, _mm_movehl_ps(m, m)); return d4_l0(_mm_min_ss(m, _mm_movehdup_ps(m))); }
 D4_INL float lt_hmax(__m256 v) { __m128 m = _mm_max_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1)); m = _mm_max_ps(m, _mm_movehl_ps(m, m)); return d4_l0(_mm_max_ss(m, _mm_movehdup_ps(m))); }
 
-/* a branch hangs on this point: move its start here, and lift its end by as much as the start rose */
-static void lt_attach(uint8_t* C, __m128 at)
+/* a branch hangs on this point: move its start here, and lift its end by as much as the start rose.
+ * The end never comes down again, and the game does this once a frame: where a bolt swings fast, short frames catch every small rise on the way, and the
+ * branches of a shock grenade grew into long strands standing upright (twice as high at 60 FPS, more at 240). So in frames under 1/45 s the end
+ * rises 30 times a second, by what the start rose since the last time. Kept in the bolt's last 8 bytes, which the job does not use: 68 the start's
+ * height then (f32), 6C the tick. */
+static void lt_attach(const uint8_t* E, uint8_t* C, __m128 at)
 {
-    const float dz = d4_sub(d4_lane(at, 2), d4_rf(C + 8)), up = 0.0f > dz ? 0.0f : dz;
+    float was = d4_rf(C + 8);
+    if (D4_RATE("branches")) {
+        const int32_t now = (int32_t)d4_r32(E + 0x120), birth = (int32_t)d4_r32(C + 0x40), last = (int32_t)d4_r32(C + 0x6C);
+        const float dt = d4_rf(E + 0x124);
+        if (now != birth && last >= birth && last <= now && dt < 1.0f / 45.0f) {
+            if ((float)(now - last) + dt * 720.0f < 48.0f) { lt_w3(C, at); return; }   /* the nearest frame to 1/30 s = 48 ticks */
+            was = d4_rf(C + 0x68);
+        }
+        lt_wf(C + 0x68, d4_lane(at, 2)); lt_w32(C + 0x6C, (uint32_t)now);
+    }
+    const float dz = d4_sub(d4_lane(at, 2), was), up = 0.0f > dz ? 0.0f : dz;
     const __m128 end = d4_finq(_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(C + 12)), D4_BSWAP));
     lt_w3(C, at);
     lt_w3(C + 12, _mm_fmadd_ps(lt_unit(2), d4_sp(up), end));
@@ -621,7 +637,7 @@ static int lt_draw(uint8_t* ls, uint8_t* E, uint8_t* bolts, uint8_t* B, __m128i 
     }
 #undef LT_B
     for (uint32_t i = 0; i < n; i++)
-        if (B[0x4E + i] != 0xFF) lt_attach(bolts + B[0x4E + i] * LT_BOLT, d4_finq(d4_rq(V + i * 28)));
+        if (B[0x4E + i] != 0xFF) lt_attach(E, bolts + B[0x4E + i] * LT_BOLT, d4_finq(d4_rq(V + i * 28)));
     box->lo = _mm_setr_ps(lt_hmin(lox), lt_hmin(loy), lt_hmin(loz), 1.0f);
     box->hi = _mm_setr_ps(lt_hmax(hix), lt_hmax(hiy), lt_hmax(hiz), 1.0f);
 

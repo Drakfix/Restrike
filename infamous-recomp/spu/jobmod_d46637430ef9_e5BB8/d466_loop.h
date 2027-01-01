@@ -16,9 +16,24 @@
  */
 #pragma once
 #include <immintrin.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define D4_INL static inline __attribute__((always_inline))
+
+/* ---- short frames (main_rate.h has the ones of the main thread) ----
+ * What the jobs keep as half floats (11 bits) is cut off once a frame. The shorter the frame, the more of a small step is lost: at 240 FPS smoke
+ * that turns slowly stands still, or turns twice as fast toward 0. In frames under 1/60 s chance decides instead whether the last bit goes up, with
+ * the part that is cut off as its share: right on average. Found by the other inFAMOUS port of SamiEnazi (MIT licence).
+ * HIGH_FPS_FIX=0 = all as before, HIGH_FPS_OFF=particles,arcs,branches = these as before. Never while the lifted code is compared (SPU_NATIVE=2). */
+static __attribute__((noinline, cold)) int d4_rate_read(const char* word)
+{
+    const char* fix = getenv("HIGH_FPS_FIX"); const char* off = getenv("HIGH_FPS_OFF"); const char* nat = getenv("SPU_NATIVE");
+    return !(fix && *fix == '0') && !(off && strstr(off, word)) && !(nat && *nat == '2');
+}
+#define D4_RATE(word) __extension__({ static int s_on_ = -1; if (__builtin_expect(s_on_ < 0, 0)) s_on_ = d4_rate_read(word); s_on_; })
+D4_INL int d4_short(float dt) { return dt > 0.0f && dt < 1.0f / 63.0f; }
+D4_INL uint32_t d4_dice(uint32_t seed) { uint32_t h = seed * 0x9E3779B1u; h = (h ^ h >> 15) * 0x85EBCA77u; h = (h ^ h >> 13) * 0xC2B2AE3Du; return h ^ h >> 16; }
 
 /* ---- bits and memory ---- */
 D4_INL float    d4_f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
@@ -251,7 +266,7 @@ static int d466_particles(spu_context* ctx)
     _MM_TRANSPOSE4_PS(px, py, pz, pw);
     const float one = d4_opaque(1.0f), one_est = d4_rcp_est(one), pi = d4_f(0x40490FDAu), twopi = d4_opaque(d4_f(0x40C90FDAu)), twopi_est = d4_rcp_est(twopi);
     __m128 bmin = _mm_castsi128_ps(spu__vi(g[100])), bmax = _mm_castsi128_ps(spu__vi(g[101]));
-    const int hfade = E[0x7D] != 0;
+    const int hfade = E[0x7D] != 0, fair = d4_short(dt) && D4_RATE("particles");
 
     uint32_t n = 0, nv = nv0; int reached = 0;
     for (uint32_t i = 0; i < count; i++) {
@@ -270,7 +285,12 @@ static int d466_particles(spu_context* ctx)
         const __m128i posb = _mm_shuffle_epi8(_mm_castps_si128(pos), D4_BSWAP);
         _mm_storeu_si128((__m128i*)O, _mm_blend_epi16(posb, q0, 0xC0));
         _mm_storeu_si128((__m128i*)(O + 16), q1);
-        const uint64_t hv = d4_f2h3(v);
+        uint32_t dice = 0; __m128 kept = v;
+        if (fair) {
+            dice = d4_dice(((uint32_t)now << 12) + i * 0x10001u + d4_r32(P + 28));
+            kept = _mm_castsi128_ps(_mm_add_epi32(_mm_castps_si128(v), _mm_setr_epi32((int)(dice & 0x1FFF), (int)(dice >> 13 & 0x1FFF), (int)(dice * 0x9E3779B1u >> 19), 0)));
+        }
+        const uint64_t hv = d4_f2h3(kept);
         memcpy(O + 18, &hv, 6);
         if (birth > now) continue;
 
@@ -290,6 +310,7 @@ static int d466_particles(spu_context* ctx)
             const float rnd = d4_mul(d4_flt(O[28]), d4_f(0x3B808080u));
             float a = d4_fma(d4_fma(rnd, d4_sub(spin1, spin0), spin0), dt, ang);
             if (d4_neg(pi) > a || a > pi) a = d4_sub(d4_mod(d4_add(a, pi), twopi, twopi_est), pi);
+            if (fair) a = d4_f(d4_u(a) + (d4_dice(dice) >> 19));
             d4_w16(O + 26, d4_f2h(a));
             break; }
         case 3: {

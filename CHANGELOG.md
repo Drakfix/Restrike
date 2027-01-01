@@ -18,6 +18,10 @@ The section of a version becomes the text of its GitHub release, which the launc
   - People in the street change what they look at less hectically.
 
   Found by SamiEnazi, in their own port of the game.
+- **Shock grenades and other lightning above 30 FPS:** a shock grenade is a round ball of lightning again, as on the PS3. Long strands stood
+  upright on it, at 60 FPS already. (Issue 47)
+- **Smoke and other particles at high frame rates:** they drift and turn at the PS3's speed. At 240 FPS slow ones turned up to twice as fast
+  one way and too slowly the other. Also found by SamiEnazi.
 
 **Setup:**
 
