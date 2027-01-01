@@ -170,12 +170,13 @@ impl App {
 
     fn check_tools(&self) {
         let (t, rp) = (self.tools.clone(), self.repaint.clone());
+        let root = PathBuf::from(self.location.trim());
         std::thread::spawn(move || {
             setup::refresh_path();
             let c = setup::check_python();
             t.lock().unwrap().python = c;
             rp();
-            let c = setup::check_build_tools();
+            let c = setup::check_build_tools(&root);
             t.lock().unwrap().compiler = c;
             rp();
         });
@@ -668,29 +669,39 @@ impl App {
             line(
                 ui,
                 Sign::Good,
-                "Python and the C++ Build Tools: already here",
+                "Python and the build tools: already here",
                 TEXT,
             );
             return;
         }
-        for (c, name, size) in [
-            (&py, "Python", "a small download"),
+        for (c, name, how) in [
+            (
+                &py,
+                "Python",
+                "installed for you when you start (a small download)",
+            ),
             (
                 &cc,
-                "Microsoft C++ Build Tools with Clang",
-                "a few GB; Windows may ask for permission",
+                "Microsoft's build tools",
+                "downloaded when you start (about 200 MB). They stay in Restrike's folder; nothing is installed in Windows.",
             ),
         ] {
             match c {
                 Check::Ok(_) => line(ui, Sign::Good, &format!("{name}: already here"), TEXT),
-                Check::Missing(_) => line(
-                    ui,
-                    Sign::Todo,
-                    &format!("{name}: installed for you when you start ({size})"),
-                    TEXT,
-                ),
+                Check::Missing(_) => line(ui, Sign::Todo, &format!("{name}: {how}"), TEXT),
                 _ => line(ui, Sign::Busy, &format!("{name}: checking"), MUTED),
             }
+        }
+        if matches!(cc, Check::Missing(_)) {
+            ui.horizontal_wrapped(|ui| {
+                ui::small(ui, "By installing you accept", MUTED);
+                let text = egui::RichText::new("Microsoft's license for them")
+                    .font(ui::body(13.0))
+                    .underline();
+                if ui.link(text).clicked() {
+                    setup::open_url(setup::TOOLS_LICENSE);
+                }
+            });
         }
     }
 

@@ -7,7 +7,7 @@
 
 use crate::launch::{self, Row};
 use crate::manifest::Manifest;
-use crate::setup::{self, Check, GameProblem, GameSource, Progress};
+use crate::setup::{self, Check, GameProblem, GameSource, Progress, TOOLS_LICENSE};
 use crate::util::{self, Result};
 use crate::{addons, game, hash, lock, pipeline, toolchain, update};
 use std::collections::BTreeMap;
@@ -292,19 +292,23 @@ fn run(root: &Path, args: &[String]) -> std::result::Result<(), Stop> {
             .into());
         }
     }
-    if toolchain::bundled_python(root).is_none() {
+    let Some(python) = toolchain::bundled_python(root) else {
         return Err("This download is incomplete (its python folder is missing). Reinstall Restrike in RecompLauncher.".to_string().into());
-    }
-    if !matches!(setup::check_build_tools(), Check::Ok(_)) {
+    };
+    if !matches!(setup::check_build_tools(root), Check::Ok(_)) {
         if !a.tools {
-            return Err("Building the game needs Microsoft's Visual Studio Build Tools. Tick them in the setup, or install them yourself, then press Set Up again.".to_string().into());
+            return Err("Building the game needs Microsoft's build tools. Tick them in the setup, then press Set Up again.".to_string().into());
         }
-        show(
-            0.01,
-            "Installing Microsoft's C++ compiler",
-            "a few GB; Windows may ask for permission",
-        );
-        setup::install_build_tools(&log)?;
+        let phase = "Downloading the build tools";
+        show(0.01, phase, "");
+        setup::get_build_tools(
+            root,
+            Command::new(python),
+            &Default::default(),
+            &|| false,
+            &|d| show(0.01, phase, d),
+            &log,
+        )?;
     }
 
     // From here on the old build no longer counts as finished.
@@ -762,12 +766,12 @@ pub fn manifest_json(m: &Manifest) -> String {
     "options": [
       {{
         "id": "vs_build_tools",
-        "label": "Microsoft Visual Studio Build Tools",
-        "note": "Needed to build the game on your PC: installed if this PC doesn't have them. A few GB; Windows may ask for permission.",
+        "label": "Microsoft's build tools",
+        "note": "Needed to build the game on your PC. If Visual Studio isn't there, about 200 MB are downloaded into Restrike's folder. Nothing is installed in Windows.",
         "os": ["windows"],
         "required": true,
         "args": ["--accept-vs-license"],
-        "license": {{ "name": "Microsoft Visual Studio license terms", "url": "https://visualstudio.microsoft.com/license-terms/" }}
+        "license": {{ "name": "Microsoft Visual Studio license terms", "url": "{TOOLS_LICENSE}" }}
       }}{dlss}{fsr}
     ]
   }},

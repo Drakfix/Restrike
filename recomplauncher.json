@@ -29,12 +29,12 @@
     "options": [
       {
         "id": "vs_build_tools",
-        "label": "Microsoft Visual Studio Build Tools",
-        "note": "Needed to build the game on your PC: installed if this PC doesn't have them. A few GB; Windows may ask for permission.",
+        "label": "Microsoft's build tools",
+        "note": "Needed to build the game on your PC. If Visual Studio isn't there, about 200 MB are downloaded into Restrike's folder. Nothing is installed in Windows.",
         "os": ["windows"],
         "required": true,
         "args": ["--accept-vs-license"],
-        "license": { "name": "Microsoft Visual Studio license terms", "url": "https://visualstudio.microsoft.com/license-terms/" }
+        "license": { "name": "Microsoft Visual Studio license terms", "url": "https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/" }
       },
       {
         "id": "dlss", "label": "NVIDIA DLSS",

@@ -587,7 +587,7 @@ fn generate(s: &Session, vars: &Vars, sha: &str, lock: &lock::Lock, fresh: bool)
 
 fn build(s: &Session, vars: &mut Vars) -> Result<PathBuf> {
     util::heading("Compiler");
-    let env = toolchain::detect_build_env()?;
+    let env = toolchain::detect_build_env(&s.root)?;
     if let Some(vs) = &env.vs_path {
         util::info(&format!("Visual Studio: {}", vs.display()));
     }
@@ -1228,7 +1228,7 @@ fn cmd_doctor(s: &Session) -> Result<()> {
         }
     }
     util::heading("Compiler");
-    match toolchain::detect_build_env() {
+    match toolchain::detect_build_env(&s.root) {
         Ok(env) => {
             if let Some(vs) = env.vs_path {
                 util::info(&format!("OK  Visual Studio {}", vs.display()));

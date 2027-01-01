@@ -11,6 +11,9 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 **Setup:**
 
+- **Visual Studio is no longer needed:** if it isn't on your PC, Setup downloads only the parts that build the game. That is about 200 MB
+  instead of a few GB, it stays in Restrike's folder, and Windows doesn't ask for permission. It is the same compiler as before.
+  The idea comes from SamiEnazi's port.
 - **One more European disc:** Setup accepts BCES00591, the Polish release. Its program should be the same as that of BCES00220, and Setup
   checks that. It has not been tried with a real disc yet.
 

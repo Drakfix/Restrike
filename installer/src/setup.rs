@@ -87,11 +87,11 @@ pub fn check_python() -> Check {
     }
 }
 
-pub fn check_build_tools() -> Check {
-    match toolchain::detect_build_env() {
+pub fn check_build_tools(root: &Path) -> Check {
+    match toolchain::detect_build_env(root) {
         Ok(env) => Check::Ok(match env.vs_path {
             Some(p) => format!("Visual Studio Build Tools with Clang ({})", p.display()),
-            None => format!("clang ({})", env.cc.display()),
+            None => format!("Clang ({})", env.cc.display()),
         }),
         Err(e) => Check::Missing(e.to_string()),
     }
@@ -248,7 +248,69 @@ fn ps_argument_list(args: &[String]) -> String {
         .join(",")
 }
 
-pub fn install_build_tools(log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
+/// What the player agrees to by letting Setup download the tools.
+pub const TOOLS_LICENSE: &str =
+    "https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/";
+
+/// Download the compiler and what it needs into the installation in `root` (about 200 MB). Nothing is installed in Windows.
+/// `python` runs the download.
+pub(crate) fn get_build_tools(
+    root: &Path,
+    mut python: Command,
+    child: &Arc<Mutex<Option<u32>>>,
+    stopped: &dyn Fn() -> bool,
+    set: &dyn Fn(&str),
+    log: &(dyn Fn(String) + Sync),
+) -> Result<(), String> {
+    let dir = toolchain::own_tools_dir(root);
+    let (script, list) = (
+        dir.with_file_name("get_build_tools.py"),
+        dir.with_file_name("build_tools.json"),
+    );
+    util::write_file(&script, include_bytes!("get_build_tools.py")).map_err(|e| e.to_string())?;
+    util::write_file(&list, include_bytes!("build_tools.json")).map_err(|e| e.to_string())?;
+    python.arg("-I").arg(&script).arg(&list).arg(&dir);
+    let gone = std::cell::Cell::new(false);
+    let r = run_cli(
+        python,
+        root,
+        &Default::default(),
+        child,
+        stopped,
+        &|_, _, _| {},
+        &|l| {
+            let mut w = l.split(' ');
+            if let (Some("progress"), Some(a), Some(b)) = (w.next(), w.next(), w.next()) {
+                if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
+                    set(&format!(
+                        "{} of {} from Microsoft",
+                        util::human_bytes(a),
+                        util::human_bytes(b)
+                    ));
+                }
+                return;
+            }
+            gone.set(gone.get() || l == "gone");
+            log(l);
+        },
+    );
+    if r.is_err() && gone.get() && !stopped() {
+        log(
+            "Microsoft no longer offers these files there. Installing its Build Tools instead."
+                .into(),
+        );
+        set("a few GB from Microsoft; Windows may ask for permission");
+        return install_build_tools(root, log);
+    }
+    r?;
+    match check_build_tools(root) {
+        Check::Ok(_) => Ok(()),
+        _ => Err("The build tools were downloaded, but some of them are missing now. An antivirus program may have taken them away.".into()),
+    }
+}
+
+/// The other way, with Visual Studio's own installer: only if the download above is not possible any more.
+fn install_build_tools(root: &Path, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
     let mut adds = Vec::new();
     for c in VS_COMPONENTS {
         adds.push("--add".to_string());
@@ -308,7 +370,7 @@ pub fn install_build_tools(log: &(dyn Fn(String) + Sync)) -> Result<(), String> 
         Err("winget is not available. Install \"Build Tools for Visual Studio 2022\" from visualstudio.microsoft.com with \"Desktop development with C++\" and \"C++ Clang tools for Windows\".".into())
     };
     refresh_path();
-    match (r, check_build_tools()) {
+    match (r, check_build_tools(root)) {
         (_, Check::Ok(_)) => Ok(()),
         (Err(e), _) => Err(format!(
             "the Visual Studio installer did not finish ({e}). You can also add the parts yourself: open \"Visual Studio Installer\" from the Start menu, choose Modify, tick \"Desktop development with C++\" and, on the right, \"C++ Clang tools for Windows\", then run this step again."
@@ -884,7 +946,7 @@ fn install(
         ));
     }
 
-    // 0. The free tools the build needs. Windows may ask for permission once.
+    // 0. Python, if it is missing.
     refresh_path();
     if o.need_python && !matches!(check_python(), Check::Ok(_)) {
         set(0.0, "Installing Python", "A small download from python.org");
@@ -893,18 +955,6 @@ fn install(
     if stopped() {
         return Err("cancelled".into());
     }
-    if o.need_tools && !matches!(check_build_tools(), Check::Ok(_)) {
-        set(
-            0.0,
-            "Installing the C++ compiler",
-            "A few GB from Microsoft; Windows may ask for permission",
-        );
-        install_build_tools(&log)?;
-    }
-    if stopped() {
-        return Err("cancelled".into());
-    }
-
     // 1. The port's files.
     std::fs::create_dir_all(&o.location)
         .map_err(|e| format!("can't create {}: {e}", o.location.display()))?;
@@ -926,7 +976,21 @@ fn install(
         return Err("cancelled".into());
     }
 
-    // 2. The game files.
+    // 2. The compiler, if it is missing.
+    if o.need_tools && !matches!(check_build_tools(&o.location), Check::Ok(_)) {
+        set(0.03, "Downloading the build tools", "");
+        let (py, _) = toolchain::find_python(None, (3, 10)).map_err(|e| e.to_string())?;
+        get_build_tools(
+            &o.location,
+            py.cmd(),
+            child,
+            &stopped,
+            &|d| set(0.03, "", d),
+            &log,
+        )?;
+    }
+
+    // 3. The game files.
     let game_dir = match &o.game {
         GameSource::Folder(f) => f.clone(),
         GameSource::Iso { path, key } => {
@@ -941,7 +1005,7 @@ fn install(
         return Err("cancelled".into());
     }
 
-    // 3. Regenerate, patch and build (the command-line installer).
+    // 4. Regenerate, patch and build (the command-line installer).
     let ext = if cfg!(windows) { ".exe" } else { "" };
     let cli = o
         .location
@@ -966,7 +1030,7 @@ fn install(
         remember_location(&o.product, &o.location);
     }
 
-    // 4. Shortcuts.
+    // 5. Shortcuts.
     set(0.995, "Creating shortcuts", "");
     let launcher = o.location.join(format!("{}{ext}", o.product));
     let mut links = Vec::new();
@@ -1429,7 +1493,7 @@ mod tests {
                 product: info.manifest.product.clone(),
                 link_name: info.manifest.link_name.clone().unwrap(),
                 need_python: false,
-                need_tools: false,
+                need_tools: true,
                 addons: Vec::new(),
             },
             Arc::new(|| {}),

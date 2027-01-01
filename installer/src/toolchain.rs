@@ -304,12 +304,108 @@ fn vs_dev_env_from(vs: &Path, path: &str) -> Result<Vec<(String, String)>> {
     Ok(env)
 }
 
-pub fn detect_build_env() -> Result<BuildEnv> {
+/// Where Setup puts the tools it downloads for the installation in `root`.
+pub fn own_tools_dir(root: &Path) -> PathBuf {
+    root.join(".installer").join("build-tools")
+}
+
+/// The downloaded tools (get_build_tools.py), if they are complete: the same clang-cl as in Visual Studio 2022, told where
+/// everything is by the variables Visual Studio's script would set.
+#[cfg(windows)]
+fn own_build_env(dir: &Path) -> Option<BuildEnv> {
+    let only = |d: PathBuf| -> Option<PathBuf> {
+        let mut dirs = fs::read_dir(d)
+            .ok()?
+            .flatten()
+            .filter(|e| e.path().is_dir());
+        dirs.next().map(|e| e.path())
+    };
+    if !dir.join(".ready").is_file() {
+        return None;
+    }
+    let vc = only(dir.join("msvc"))?;
+    let (inc, lib) = (
+        only(dir.join("sdk").join("Include"))?,
+        only(dir.join("sdk").join("Lib"))?,
+    );
+    let rc = only(dir.join("sdk").join("bin"))?.join("x64");
+    let (llvm, cmake, ninja) = (
+        dir.join("llvm").join("bin"),
+        dir.join("cmake").join("bin"),
+        dir.join("ninja"),
+    );
+    let list = |v: Vec<PathBuf>| {
+        v.iter()
+            .map(|p| util::path_str(p))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    let include = list(vec![
+        vc.join("include"),
+        inc.join("ucrt"),
+        inc.join("um"),
+        inc.join("shared"),
+        inc.join("winrt"),
+        inc.join("cppwinrt"),
+    ]);
+    let libs = list(vec![
+        vc.join("lib").join("x64"),
+        lib.join("ucrt").join("x64"),
+        lib.join("um").join("x64"),
+    ]);
+    let path = format!(
+        "{};{}",
+        list(vec![llvm.clone(), cmake.clone(), ninja.clone(), rc.clone()]),
+        util::system_dirs().join(";")
+    );
+    let cc = llvm.join("clang-cl.exe");
+    let env = BuildEnv {
+        env: [
+            ("PATH", path),
+            ("INCLUDE", include),
+            ("LIB", libs),
+            ("LIBPATH", String::new()),
+            ("VCToolsInstallDir", format!("{}\\", util::path_str(&vc))),
+        ]
+        .map(|(k, v)| (k.to_string(), v))
+        .into(),
+        cmake: cmake.join("cmake.exe"),
+        ninja: ninja.join("ninja.exe"),
+        cxx: cc.clone(),
+        cc,
+        vs_path: None,
+    };
+    // an antivirus program may have taken one away since
+    [&env.cc, &env.cmake, &env.ninja, &rc.join("rc.exe")]
+        .iter()
+        .all(|p| p.is_file())
+        .then_some(env)
+}
+
+/// Visual Studio if this PC has one with Clang, else the tools Setup downloaded for the installation in `root`.
+/// INFAMOUS_OWN_TOOLS=1 never uses Visual Studio.
+pub fn detect_build_env(root: &Path) -> Result<BuildEnv> {
+    #[cfg(windows)]
+    {
+        let own = || own_build_env(&own_tools_dir(root));
+        if std::env::var("INFAMOUS_OWN_TOOLS").is_ok_and(|v| v == "1") {
+            return own().ctx(|| "the build tools are not downloaded yet");
+        }
+        visual_studio_env().or_else(|e| own().ok_or(e))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = root;
+        visual_studio_env()
+    }
+}
+
+fn visual_studio_env() -> Result<BuildEnv> {
     #[cfg(windows)]
     {
         let vs = vs_installation().ctx(|| {
-            "Visual Studio 2022 or 2026 (or its Build Tools) with \"Desktop development with C++\" was not found.\n    \
-             Install Build Tools from https://visualstudio.microsoft.com/downloads/ and select the workload\n    \
+            "The compiler was not found. Start Restrike-Setup.exe for this folder again: it downloads what is missing.\n    \
+             Or install Visual Studio's Build Tools from https://visualstudio.microsoft.com/downloads/ and select the workload\n    \
              \"Desktop development with C++\" plus the component \"C++ Clang Compiler for Windows\"."
         })?;
         let env = vs_dev_env(&vs)?;
@@ -435,6 +531,36 @@ pub fn run_logged(cmd: &mut Command, log: &Path) -> Result<()> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downloaded_tools_count_only_when_complete() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("own-tools-{}", std::process::id()));
+        let dir = own_tools_dir(&root);
+        let _ = fs::remove_dir_all(&root);
+        for f in [
+            "msvc/14.1/include/vector",
+            "sdk/Include/10.1/um/windows.h",
+            "sdk/Lib/10.1/um/x64/kernel32.Lib",
+            "sdk/bin/10.1/x64/rc.exe",
+            "llvm/bin/clang-cl.exe",
+            "cmake/bin/cmake.exe",
+            "ninja/ninja.exe",
+        ] {
+            util::write_file(&util::join_slash(&dir, f), b"x").unwrap();
+        }
+        assert!(own_build_env(&dir).is_none());
+        fs::write(dir.join(".ready"), "x").unwrap();
+        let env = own_build_env(&dir).unwrap();
+        let get = |k: &str| env.env.iter().find(|(n, _)| n == k).unwrap().1.clone();
+        assert!(get("INCLUDE").contains(r"msvc\14.1\include;"));
+        assert!(get("LIB").ends_with(r"sdk\Lib\10.1\um\x64"));
+        assert!(util::find_in_path("rc", Some(&get("PATH"))).is_some());
+        fs::remove_file(dir.join("llvm/bin/clang-cl.exe")).unwrap();
+        assert!(own_build_env(&dir).is_none());
+        let _ = fs::remove_dir_all(root);
+    }
 
     /// Issues 28 and 29: Visual Studio was installed, but its script stopped at the PC's PATH.
     #[test]

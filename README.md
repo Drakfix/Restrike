@@ -164,7 +164,8 @@ Known problem: Tuned froze once in a long session, and the cause has not been fo
 
 <p align="center"><img src="docs/images/setup.png" alt="Restrike Setup" width="820"></p>
 
-Setup installs Python and Microsoft's C++ Build Tools for you if they are missing. An installation of Tuned or of the
+Setup gets what the build needs if it is missing: it installs Python, and it downloads Microsoft's build tools (about 200 MB) into
+Restrike's folder. Visual Studio is not needed. An installation of Tuned or of the
 original version stays separate: Setup refuses its folder. You can copy its saves under **Saves** in the launcher.
 dombom645's own version is on [their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
 
@@ -178,8 +179,8 @@ Restrike is not in RecompLauncher's list yet, so for now you add it by hand: dow
 under **Settings** > **Developers**, press **Add a build** there and choose that folder. Then:
 
 1. Open Restrike in RecompLauncher and choose your game ([which copies work](#which-copies-work)).
-2. Tick Microsoft's Build Tools, which build the game. They are installed if you don't have them, and Windows may ask for
-   permission then. Tick **NVIDIA DLSS** or **AMD FSR 3** too if you want them.
+2. Tick Microsoft's build tools, which build the game. If you don't have Visual Studio, about 200 MB are downloaded into Restrike's
+   folder; nothing is installed in Windows. Tick **NVIDIA DLSS** or **AMD FSR 3** too if you want them.
 3. Press **Set Up**, then **Play**.
 
 - **Settings** are on the game's page there, and in the game as always.
@@ -236,17 +237,19 @@ the same as **Update now** without the window.
   Nobody has tried it on a real older CPU yet, so a report either way helps.
 - Restrike has been tested on one PC (Ryzen 7 5800X3D, RTX 4060). dombom645 tested Tuned on theirs, and an earlier build
   also ran on a Ryzen 7 5700X with an RTX 3080 Ti. All of these CPUs have 8 cores and 16 threads.
-- Two free tools that build the game. **Setup installs them for you if they are missing.** If you would rather do it yourself:
+- Two free tools that build the game. **Setup gets them for you if they are missing.** If you would rather do it yourself:
   - [Python 3.10+](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked. The RecompLauncher version brings
     its own.
-  - [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++**
-    workload and the **C++ Clang Compiler for Windows** component.
+  - A compiler. Setup downloads Clang, CMake, Ninja and the C++ and Windows libraries from Microsoft into Restrike's folder, under
+    [Microsoft's license](https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/). If you already have
+    [Visual Studio 2022 or its Build Tools](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++**
+    workload and the **C++ Clang Compiler for Windows** component, it uses those.
 - [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN`
   but no decrypted `EBOOT.elf`. Setup uses it to decrypt the executable.
 - About 12 GB of free disk space and 16 GB of RAM.
-- [Python 3.10+](https://www.python.org/downloads/) and the [Visual Studio Build
-  Tools](https://visualstudio.microsoft.com/downloads/) 2022 or 2026, with **Desktop development with C++** and **C++ Clang
-  Compiler for Windows**. The launcher can install both for you.
+- [Python 3.10+](https://www.python.org/downloads/) and a compiler: Visual Studio 2022 or 2026 or its [Build
+  Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++** and **C++ Clang Compiler for
+  Windows**, or what Setup downloads for you.
 - [RPCS3](https://rpcs3.net), only if your `PS3_GAME\USRDIR` has `EBOOT.BIN` but no decrypted `EBOOT.elf`.
 
 ## Fewer CPU cores (simulated)
@@ -427,4 +430,4 @@ upscaler or mods you have enabled.
 - [Lorenzo Aiello](https://github.com/aiellolorenzo23) and [ibrahimpuri](https://github.com/ibrahimpuri), who supported the original project.
 - The menus and the controller icons use the font [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) (SIL Open Font License,
   [text](infamous-recomp/tools/fonts/OFL.txt)).
-- [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and for finding the faults above 120 and 300 FPS that `main_fade.h` puts right ([his inFAMOUS port](https://github.com/SamiEnazi/infamous-port), MIT), and AMD for FSR 1.0 (MIT). Their notices are in the files.
+- [SamiEnazi](https://github.com/SamiEnazi/infamous2-port) (MIT), for the frame trace in `ps3_ftrace.h` and the idea behind `main_far.h`, and for finding the faults above 120 and 300 FPS that `main_fade.h` puts right ([his inFAMOUS port](https://github.com/SamiEnazi/infamous-port), MIT), and AMD for FSR 1.0 (MIT). Setup's own download of the build tools follows that port's `fetch_tools.py` and Mārtiņš Možeiko's `portable-msvc.py` (public domain). Their notices are in the files.
