@@ -55,7 +55,7 @@ static void uw_classify(D3D12DrawRecord* dr, const rsx_state* st, int indexed, u
 {
     static int sig = -1;
     if (sig < 0) { const char* e = getenv("UW_HUD_SIG"); sig = (e && *e == '1') ? 1 : 0; }
-    if (!uw_hud_mode() && !sig) return;   /* stretched layout: nothing to place */
+    if (!uw_hud_mode() && !sig && !g_photo_on) return;   /* stretched layout: nothing to place */
     /* cost guard + report: a scene drawn straight to the display buffer would be thousands of draws */
     static u32 s_fr = 0, s_nfr = 0, s_rep = 0; static u64 s_n = 0, s_skip = 0; static double s_t = 0.0;
     if (s_fr != s_frame_no) { s_fr = s_frame_no; s_nfr = 0; }
@@ -213,7 +213,7 @@ static void uw_classify(D3D12DrawRecord* dr, const rsx_state* st, int indexed, u
 static void uw_record_classify(D3D12DrawRecord* dr, const rsx_state* st, int indexed, u32 first, u32 count)
 {
     dr->uw_stamp = 0; dr->uw_cls = 0; dr->uw_cx = 0; dr->uw_an = 0;
-    if (s_uw_k == 1.0f || dr->rt_off != 0 || !st || !count) return;
+    if ((s_uw_k == 1.0f && !g_photo_on) || dr->rt_off != 0 || !st || !count) return;   /* Photo Mode leaves out the HUD by this */
     AcquireSRWLockExclusive(&s_uw_lk);
     uw_classify(dr, st, indexed, first, count);
     ReleaseSRWLockExclusive(&s_uw_lk);

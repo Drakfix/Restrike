@@ -12688,16 +12688,17 @@ static void render_frame_exec(void)
         }
         s_rf_count = keep;
     }
-    /* Photo Mode: no HUD. The scene comes to the display buffer with one opaque full-screen draw, whatever follows there is the HUD
-     * (rsx_ultrawide.h). Without such a draw in the list nothing is left out. */
-    { extern volatile int g_photo_on;
-      if (g_photo_on) {
+    /* Photo Mode: no HUD. The scene comes to the display buffer with one opaque full-screen draw, whatever follows there is the HUD,
+     * except for what stands in the world: Cole's black lightning at the evil end and sparks are drawn over the finished picture, too
+     * (class 3, rsx_ultrawide.h). Without such a draw in the list nothing is left out. */
+    { if (g_photo_on) {
         u32 keep = 0, scene = 0;
         for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++)
             if (!RFD(_d).is_clear && !RFD(_d).rt_off && !RFD(_d).blend && RFD(_d).vertex_count <= 6) { scene = _d + 1; break; }
         if (scene) {
             for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++) {
-                if (_d >= scene && !RFD(_d).is_clear && !RFD(_d).rt_off && (RFD(_d).blend || RFD(_d).vertex_count > 6)) continue;
+                if (_d >= scene && !RFD(_d).is_clear && !RFD(_d).rt_off && (RFD(_d).blend || RFD(_d).vertex_count > 6) &&
+                    !(RFD(_d).uw_stamp == s_rf_frame_no && RFD(_d).uw_cls == 3)) continue;
                 if (keep != _d) { s_rf_map[keep] = s_rf_map[_d]; s_rf_map_edited = 1; }
                 keep++;
             }
