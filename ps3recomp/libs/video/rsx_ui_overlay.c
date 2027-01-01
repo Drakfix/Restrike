@@ -280,7 +280,7 @@ int uiov_pad_gate(void)
 
 /* ---------------- input ---------------- */
 enum { IN_OK = 1, IN_BACK = 2, IN_LEFT = 4, IN_RIGHT = 8, IN_TAB = 16, IN_UP = 32, IN_DOWN = 64, IN_SELECT = 128,
-       IN_TABL = 256, IN_TABR = 512, IN_RESET = 1024 };   /* local: settings tabs, L1 / R1, Q / E */
+       IN_TABL = 256, IN_TABR = 512, IN_RESET = 1024, IN_SIDE = 2048 };   /* local: settings tabs, L1 / R1, Q / E */
 static int s_in_pad = 0;   /* the last input came from a controller */
 /* the same for every prompt here: what the game's own prompts go by (cellPad.c), and the keys only the menus read */
 static int ui_pad(void)
@@ -315,6 +315,7 @@ static unsigned read_input(HWND hwnd)
         if ((w & XINPUT_GAMEPAD_DPAD_UP) || st.Gamepad.sThumbLY > 16000) b |= IN_UP;
         if ((w & XINPUT_GAMEPAD_DPAD_DOWN) || st.Gamepad.sThumbLY < -16000) b |= IN_DOWN;
         if (w & XINPUT_GAMEPAD_Y) b |= IN_RESET;
+        if (w & XINPUT_GAMEPAD_X) b |= IN_SIDE;
         if (w & XINPUT_GAMEPAD_BACK) b |= IN_SELECT;
         if (w & XINPUT_GAMEPAD_LEFT_SHOULDER) b |= IN_TABL;
         if (w & XINPUT_GAMEPAD_RIGHT_SHOULDER) b |= IN_TABR;
@@ -324,7 +325,7 @@ static unsigned read_input(HWND hwnd)
       if (m & 0x4000) b |= IN_OK;     if (m & 0x2000) b |= IN_BACK;
       if (m & 0x0080) b |= IN_LEFT;   if (m & 0x0020) b |= IN_RIGHT;
       if (m & 0x0010) b |= IN_UP;     if (m & 0x0040) b |= IN_DOWN;
-      if (m & 0x0001) b |= IN_SELECT; if (m & 0x1000) b |= IN_RESET;
+      if (m & 0x0001) b |= IN_SELECT; if (m & 0x1000) b |= IN_RESET; if (m & 0x8000) b |= IN_SIDE;
       if (m & 0x0400) b |= IN_TABL;   if (m & 0x0800) b |= IN_TABR; }
 #ifdef PS3RECOMP_SDL3
     {   /* local: PlayStation / Steam pads read through SDL3 (pad_sdl3.c) -- a DualShock 4's Cross must confirm these
@@ -339,7 +340,7 @@ static unsigned read_input(HWND hwnd)
             if ((m & 0x0020) || sp[i].lx > 192) b |= IN_RIGHT;
             if ((m & 0x0010) || sp[i].ly < 64)  b |= IN_UP;
             if ((m & 0x0040) || sp[i].ly > 192) b |= IN_DOWN;
-            if (m & 0x0001) b |= IN_SELECT; if (m & 0x1000) b |= IN_RESET;
+            if (m & 0x0001) b |= IN_SELECT; if (m & 0x1000) b |= IN_RESET; if (m & 0x8000) b |= IN_SIDE;
             if (m & 0x0400) b |= IN_TABL;   if (m & 0x0800) b |= IN_TABR;
         }
     }
@@ -712,6 +713,7 @@ int (*volatile g_uiov_paused_fn)(void) = 0;
 volatile unsigned long long g_pause_menu_built_ms = 0;   /* infamous-recomp/stubs.cpp: last time the pause menu was built */
 /* v195: set by the native pause-menu entries (stubs.cpp, script natives on the PPU thread): 1 = Settings, 2 = Quit Game */
 volatile int g_uiov_request = 0;
+volatile int g_uiov_pause_more = 0;   /* the title: our entries its pause list has no row for, as buttons beside Trophies (1 Quit Game, 2 Settings) */
 int (*volatile g_uiov_pause_root_fn)(void) = NULL;   /* the title: 1 = the first page of its pause menu is on screen, the Trophies button goes there */
 /* v243K: val/name 8 -> 12 (Language has 12 choices) */
 /* local: 16 -> 24 (the stick rows have 21 steps) */
@@ -876,7 +878,7 @@ static const char* const s_page[PAGE_N][PAGE_ROWS] = {
     { "#Picture mods" },
     { NULL },   /* trophies: menu_list */
 };
-static int s_menu_tab, s_tab_before; static int s_tp_on; static float s_tp_r[4];   /* s_tp_on: the pause menu shows the Trophies button, at s_tp_r */
+static int s_menu_tab, s_tab_before; static int s_tp_on, s_pk_on; static float s_tp_r[4], s_pk_r[2][4];   /* s_pk_on: Quit Game / Settings beside it (g_uiov_pause_more), at s_pk_r */   /* s_tp_on: the pause menu shows the Trophies button, at s_tp_r */
 static float s_tab_r[TAB_N][4];
 static float s_trk_x0[MR_N], s_trk_x1[MR_N];   /* slider tracks of the last layout (0 = not a slider) */
 static int mi_live_gfx(const char* k)   /* the graphics settings rsx_gfxset.h switches while the game runs */
@@ -1300,6 +1302,23 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
                 was = now_;
             }
         }
+        {   /* beside it, when the game's own entries fill the list: Quit Game (Square / X, Q, a click) and Settings (F12 above, View alone, a click) */
+            static int qwas = 1, cwas = 1, vwas = 1, sc = -1;
+            if (sc < 0) { const char* e = getenv("PAD_SHORTCUTS"); sc = !(e && *e == '0'); }   /* without the shortcuts nobody reports View alone */
+            s_pk_on = !open && !s_menu_open && paused && !D.active && !g_fs_cutscene_open && g_uiov_pause_root_fn && g_uiov_pause_root_fn() ? g_uiov_pause_more : 0;
+            if (!s_pk_on) qwas = cwas = vwas = 1;
+            else {
+                const unsigned in = read_input(hwnd); const int view = !sc && (in & IN_SELECT);
+                const int pad = (in & IN_SIDE) && ui_pad(), key = fg && (GetAsyncKeyState('Q') & 0x8000), q = pad || key;
+                const int click = fg && (GetAsyncKeyState(VK_LBUTTON) & 0x8000); int hit = -1; float vx, vy;
+                if (click && !cwas && mouse_virt(hwnd, bbw, bbh, &vx, &vy))
+                    for (int i = 0; i < 2; i++) if ((s_pk_on & (1 << i)) && vx >= s_pk_r[i][0] && vx <= s_pk_r[i][2] && vy >= s_pk_r[i][1] && vy <= s_pk_r[i][3]) hit = i;
+                if ((s_pk_on & 1) && ((q && !qwas) || hit == 0)) { if (key) s_in_pad = 0; open = 2; }
+                else if ((s_pk_on & 2) && ((s_chord & CH_TAP) || (view && !vwas) || hit == 1)) open = 1;
+                qwas = q; cwas = click; vwas = view;
+                if (open) { s_tp_on = s_pk_on = 0; qwas = cwas = vwas = 1; }
+            }
+        }
         if (s_menu_open) { }
         else if (s_hint_on) {
             unsigned in = read_input(hwnd);   /* only polled while paused (XInput on empty slots is slow) */
@@ -1317,7 +1336,7 @@ static int menu_tick(HWND hwnd, unsigned bbw, unsigned bbh)
             menu_open(); s_chord = 0;   /* this shortcut is used up, below it would close the menu again */
             if (open == 2) { s_menu_quitonly = 1; s_menu_confirm = 1; s_menu_csel = 1; }
         }
-        else return s_hint_on || s_tp_on;
+        else return s_hint_on || s_tp_on || s_pk_on;
     }
     /* ---- menu input ---- */
     unsigned in = read_input(hwnd);
@@ -1424,6 +1443,18 @@ static void build_tp_key(void)
     const float h = 26.0f, y = 694.0f, x = s_vw * 0.5f - 322.0f, w = prompt_draw(BT_TOP, "T", x, y, h, 1.0f) + 8.0f;
     art_text(ART_BOLD, "Trophies", x + w, y, 17.0f, C_BONE);
     s_tp_r[0] = x - 8.0f; s_tp_r[1] = y - 18.0f; s_tp_r[2] = x + w + art_width(ART_BOLD, "Trophies", 17.0f) + 8.0f; s_tp_r[3] = y + 18.0f;
+}
+/* Quit Game and Settings beside it, when the list has no row left for them */
+static void build_pause_keys(void)
+{
+    static const char* const name[2] = { "Quit Game", "Settings" }; static const char* const key[2] = { "Q", "F12" }; static const int bt[2] = { BT_LEFT, BT_SELECT };
+    float x = s_tp_on ? s_tp_r[2] + 20.0f : s_vw * 0.5f - 322.0f; const float y = 694.0f;
+    for (int i = 0; i < 2; i++) {
+        if (!(s_pk_on & (1 << i))) continue;
+        const float w = prompt_draw(bt[i], key[i], x, y, 26.0f, 1.0f) + 8.0f, x1 = x + w + art_width(ART_BOLD, name[i], 17.0f);
+        art_text(ART_BOLD, name[i], x + w, y, 17.0f, C_BONE);
+        s_pk_r[i][0] = x - 8.0f; s_pk_r[i][1] = y - 18.0f; s_pk_r[i][2] = x1 + 8.0f; s_pk_r[i][3] = y + 18.0f; x = x1 + 28.0f;
+    }
 }
 static void build_hint(void)
 {
@@ -2400,7 +2431,7 @@ void uiov_render(ID3D12Device* dev, ID3D12GraphicsCommandList* cl, D3D12_CPU_DES
                 skip_build();
                 if (s_tr_open) build_trainer();
                 else if (s_menu_open) build_menu();
-                else { if (s_hint_on) build_hint(); if (!s_pause_on) tr_hud_build(); if (s_tp_on) build_tp_key(); hint_build(); }   /* v238 */
+                else { if (s_hint_on) build_hint(); if (!s_pause_on) tr_hud_build(); if (s_tp_on) build_tp_key(); if (s_pk_on) build_pause_keys(); hint_build(); }   /* v238 */
             }
             fps_build();   /* v212 */
             if (s_nv) uiov_draw_list(cl, rtv, bbw, bbh);

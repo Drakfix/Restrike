@@ -353,7 +353,7 @@ void rsx_gfxset(const char* key, const char* v, int boot)
     if (!strcmp(key, "DIST_BLUR")) g_rsx_dist_blur = !strcmp(v, "nohaze") ? 1.0f : !strcmp(v, "off") ? 2.0f : 0.0f;
     else if (!strcmp(key, "DIST_FOG")) g_rsx_no_fog = *v == '0' ? 1.0f : 0.0f;
     else if (!strcmp(key, "COLOR_FILTER")) g_rsx_no_filter = *v == '0' ? 1.0f : 0.0f;
-    else if (!strcmp(key, "BLOOM")) g_rsx_no_bloom = *v == '0' ? 1.0f : 0.0f;
+    else if (!strcmp(key, "BLOOM")) g_rsx_no_bloom = *v == '0';
     else if (!strcmp(key, "CUTSCENE_BARS")) g_rsx_no_bars = *v == '0';
     else if (!strcmp(key, "SHADOW_DIST")) { const float k = (float)atof(v); s_gs_shdist = k >= 1.0f && k <= 4.0f ? k : 1.0f; }
     else if (!strcmp(key, "SHADOW_RES")) { const int d = atoi(v); s_gs_shdim = d == 2048 || d == 4096 ? (u32)d : 1024u;

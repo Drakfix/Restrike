@@ -22,6 +22,10 @@ The section of a version becomes the text of its GitHub release, which the launc
   upright on it, at 60 FPS already. (Issue 47)
 - **Smoke and other particles at high frame rates:** they drift and turn at the PS3's speed. At 240 FPS slow ones turned up to twice as fast
   one way and too slowly the other. Also found by SamiEnazi.
+- **Watch Movies is back in the pause menu:** it disappeared with the first dead drop, and during missions Dead Drops went too. The game's own
+  entries always stay now. When the list is full, Quit Game (and during a mission Settings) moves to the line below, next to Trophies:
+  Square or X, or Q on the keyboard. (Issue 44)
+- **Bloom off no longer dims the lights:** signs, lamps and windows stay as bright as before, only the glow around them goes. (Issue 45)
 
 **Setup:**
 

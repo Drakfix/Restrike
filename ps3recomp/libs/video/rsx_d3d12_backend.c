@@ -22,8 +22,8 @@
 #include "rsx_primitives.h"
 extern volatile int g_rsx_live_off;   /* local: rsx_commands.c, MEMCMD rsxoff */
 float g_rsx_dist_blur = 0.0f;   /* DIST_BLUR (rsx_gfxset.h): 0 the game's distance blur, 1 without the haze, 2 off; read by one shader (b1[4].w) */
-/* local (issue 22), rsx_gfxset.h, all live, 0 = the game's look: DIST_FOG off (b1[0].z), COLOR_FILTER off (b1[0].w), BLOOM off (b1[1].z), CUTSCENE_BARS off */
-float g_rsx_no_fog = 0.0f, g_rsx_no_filter = 0.0f, g_rsx_no_bloom = 0.0f; int g_rsx_no_bars = 0;
+/* local (issue 22), rsx_gfxset.h, all live, 0 = the game's look: DIST_FOG off (b1[0].z), COLOR_FILTER off (b1[0].w), BLOOM off (its blur draws left out), CUTSCENE_BARS off */
+float g_rsx_no_fog = 0.0f, g_rsx_no_filter = 0.0f; int g_rsx_no_bloom = 0, g_rsx_no_bars = 0;
 #include "rsx_vertex_fetch.h"
 #include "rsx_texture_layout.h"
 #include <stdio.h>
@@ -4988,6 +4988,25 @@ static int fp_scan(const u8* uc, u32 max_bytes, u32* kcount, u32* code_h, u32* f
     *kcount = k; *code_h = ch; *full_h = fh; *used = off;
     return 0;
 }
+/* The CODE-only hash of a draw's fragment program, kept per fp_uh; 0 = unknown. Render thread. */
+static u32 draw_fp_code(const D3D12DrawRecord* r)
+{
+    static u32 ck[4096], cv[4096];
+    extern uint8_t* vm_base;
+    extern u32 cellGcmResolveLocated(int, u32);
+    if (r->is_clear || !r->fp_addr) return 0;
+    const u32 slot = r->fp_uh ? (r->fp_uh * 2654435761u) >> 20 : 0;
+    if (r->fp_uh && ck[slot] == r->fp_uh) return cv[slot];
+    const u8* uc = r->fp_uc;
+    u32 max = 1024, code = 0, kc, fh, used;
+    if (!uc && vm_base) {
+        const u32 foff = cellGcmResolveLocated((r->fp_addr & 0x3u) == 1, r->fp_addr & ~0x3u);
+        if (foff != 0xFFFFFFFFu) { uc = vm_base + foff; max = 4096; }
+    }
+    if (!uc || !fp_scan(uc, max, &kc, &code, &fh, &used)) return 0;
+    if (r->fp_uh) { ck[slot] = r->fp_uh; cv[slot] = code; }
+    return code;
+}
 static int fp_fill_consts(const u8* uc, u32 max_bytes, float* out, int max_out)
 {
     u32 off = 0; int n = 0;
@@ -5727,17 +5746,6 @@ static ID3D12PipelineState* vp_get_fp_pso_impl(int vsk /* VSK(shader slot, verte
                 hlsl_replace_all(hlsl, sizeof hlsl, fx[i], r);
             }
             static int said = 0; if (!said) { said = 1; fprintf(stderr, "[GFXFX] fog and colour step found%c", 10); }
-        }
-    }
-    /* BLOOM (rsx_b1_pre[1].z, live, 1 = off): the game's last full-screen step lays the light beams and then the blurred bright spots
-     * over the picture. Only the bright spots are left out; the blur itself is one program with other uses and stays. */
-    {
-        static const char* const fx[3] = { "(((h[0]).xyzw) + ((h[1]).xyzw))",                                  /* + the glow */
-                                           "((-((h[0]).wwww)) * ((h[3]).xyzw) + ((h[3]).xyzw))",              /* room for the beams */
-                                           "(((h[0]).xyzw) * (-((h[2]).xyzw)) + ((h[0]).xyzw))" };            /* contrast curve */
-        if (strstr(hlsl, "rsx_b1_pre") && strstr(hlsl, fx[0]) && strstr(hlsl, fx[1]) && strstr(hlsl, fx[2])) {
-            hlsl_replace_all(hlsl, sizeof hlsl, fx[0], "(rsx_b1_pre[1].z > 0.5 ? ((h[0]).xyzw) : (((h[0]).xyzw) + ((h[1]).xyzw)))");
-            static int said = 0; if (!said) { said = 1; fprintf(stderr, "[GFXFX] bloom step found%c", 10); }
         }
     }
     /* FP_LIST=1: every program the title actually compiles, with its size. A
@@ -9025,7 +9033,7 @@ static void vp_record_fp(u32 slot, const D3D12DrawRecord* dr, u32 vcount)
             }
             ts[_u*4+0] = sx; ts[_u*4+1] = sy; ts[_u*4+2] = 0.0f; ts[_u*4+3] = 0.0f;
         }
-        ts[2] = g_rsx_no_fog; ts[3] = g_rsx_no_filter; ts[6] = g_rsx_no_bloom;
+        ts[2] = g_rsx_no_fog; ts[3] = g_rsx_no_filter;
         /* rsx_alphatest (b1[4]): x=enable, y=ref/255, z=func-0x200. D3D12
          * has no fixed alpha test; guest FPs discard on it dynamically
          * (wave's colour wheel is a disc via alpha test -- without it the
@@ -12643,28 +12651,9 @@ static void render_frame_exec(void)
       if (on < 0) { const char* e = getenv("DEPTH_BLUR"); on = (e && *e == '0') ? 1 : 0;
                     if (on) fprintf(stderr, "[DEPTHBLUR] depth blur pass (fp code 29F3C342) off%c", 10); }
       if (on) {
-        static u32 ck[4096], cv[4096];
-        extern uint8_t* vm_base;
-        extern u32 cellGcmResolveLocated(int, u32);
         u32 keep = 0;
         for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++) {
-            const D3D12DrawRecord* r = &RFD(_d);
-            u32 code = 0;
-            if (!r->is_clear && r->fp_addr) {
-                const u32 slot = r->fp_uh ? (r->fp_uh * 2654435761u) >> 20 : 0;
-                if (r->fp_uh && ck[slot] == r->fp_uh) code = cv[slot];
-                else {
-                    const u8* uc = r->fp_uc;
-                    u32 max = 1024;
-                    if (!uc && vm_base) {
-                        const u32 foff = cellGcmResolveLocated((r->fp_addr & 0x3u) == 1, r->fp_addr & ~0x3u);
-                        if (foff != 0xFFFFFFFFu) { uc = vm_base + foff; max = 4096; }
-                    }
-                    u32 kc, fh, used;
-                    if (uc && fp_scan(uc, max, &kc, &code, &fh, &used)) { if (r->fp_uh) { ck[slot] = r->fp_uh; cv[slot] = code; } }
-                    else code = 0;
-                }
-            }
+            const u32 code = draw_fp_code(&RFD(_d));
             if (code == 0x29F3C342u) continue;
             if (keep != _d) { s_rf_map[keep] = s_rf_map[_d]; s_rf_map_edited = 1; }
             keep++;
@@ -12672,6 +12661,22 @@ static void render_frame_exec(void)
         s_rf_count = keep;
       } }
 
+    /* BLOOM off: the light of lamps and signs is drawn into a picture of its own, made small (320x180, and 160x90 from that), blurred
+     * across and down at both sizes and added to the frame in the last full-screen step. Only the blur's draws are left out: the light
+     * itself stays, without the glow around it (issue 45). Found by ResPulse; the blur is known by its code (see DEPTH_BLUR above). */
+    if (g_rsx_no_bloom) {
+        u32 keep = 0;
+        for (u32 _d = 0; _d < s_rf_count && _d < MAX_DRAWS; _d++) {
+            const D3D12DrawRecord* r = &RFD(_d);
+            if (!r->is_clear && !r->blend && r->vertex_count == 3 && r->rt_off && draw_fp_code(r) == 0xFBF14224u) {
+                static int said = 0; if (!said) { said = 1; fprintf(stderr, "[GFXFX] bloom blur left out%c", 10); }
+                continue;
+            }
+            if (keep != _d) { s_rf_map[keep] = s_rf_map[_d]; s_rf_map_edited = 1; }
+            keep++;
+        }
+        s_rf_count = keep;
+    }
     /* CUTSCENE_BARS off: the blended 2D draws with a bar picture (bar_note) are left out; the scene below them is drawn in full */
     if (g_rsx_no_bars && (s_bar_tex[0] | s_bar_tex[1])) {
         u32 keep = 0;
