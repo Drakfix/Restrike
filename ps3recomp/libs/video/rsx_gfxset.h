@@ -71,6 +71,7 @@ static void res_sizes(float sc)
     if (!(sc >= 1.0f)) sc = 1.0f;
     if (sc > 3.0f) sc = 3.0f;
     { const char* e = getenv("MAP_RES"); s_map_res = !(e && *e == '0'); }
+    { const char* e = getenv("FIRE_RES"); if (e && *e >= '0' && *e <= '2') s_fire_res = *e - '0'; }
     s_outw = s_outh = 0; s_out_scale = 1.0f;
     s_res_scale = sc;
     res_dims(sc, &s_bbw, &s_bbh);
@@ -285,6 +286,7 @@ static void gfx_res_apply(void)
     const struct { float rs, os; u32 w, h, ow, oh; } o = { s_res_scale, s_out_scale, s_bbw, s_bbh, s_outw, s_outh };
     const u32 rw = RBW, rh = RBH, bw = BBW, bh = BBH;
     u32 mm[2] = { 256u, 256u }, bm[2] = { 896u, 512u }; res_scale_dims(&mm[0], &mm[1]); res_scale_dims(&bm[0], &bm[1]);   /* the two maps' pictures */
+    u32 fi[2] = { 512u, 288u }; particle_size(&fi[0], &fi[1]);   /* fire and smoke */
 #ifdef PS3RECOMP_DLSS
     rsx_dlss_reload();
 #endif
@@ -302,7 +304,8 @@ static void gfx_res_apply(void)
 #endif
     if (RBW != rw || RBH != rh) { surf_drop(rw, rh); cull_block_reset(); pd_empty("render size changed"); }
     { u32 a[2] = { 256u, 256u }, b[2] = { 896u, 512u }; res_scale_dims(&a[0], &a[1]); res_scale_dims(&b[0], &b[1]);
-      if (a[1] != mm[1] || b[1] != bm[1]) { surf_drop(mm[0], mm[1]); surf_drop(bm[0], bm[1]); } }
+      if (a[1] != mm[1] || b[1] != bm[1]) { surf_drop(mm[0], mm[1]); surf_drop(bm[0], bm[1]); }
+      u32 c[2] = { 512u, 288u }; particle_size(&c[0], &c[1]); if (c[0] != fi[0] || c[1] != fi[1]) surf_drop(fi[0], fi[1]); }
     shared_depth_make();
     s_gs_pend |= GS_SAMP;
 }

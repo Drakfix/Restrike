@@ -1023,6 +1023,8 @@ static float s_out_scale = 1.0f;
 #define BBH (s_outh ? s_outh : RBH)
 static u32 s_shd_dim = 1024u;   /* SHADOW_RES (rsx_gfxset.h): only the shadow maps are 1024x1024 */
 static int s_map_res = 1;       /* MAP_RES */
+static int s_fire_res = 1;      /* FIRE_RES: fire and smoke are drawn into a 512x288 picture that is stretched over the screen. 0 = that size,
+                                 * 1 = it grows with the resolution (at 720p nothing changes), 2 = the size of the scene */
 static u32 hud_height(void)     /* the output size with an upscaler as well (rsx_hudnative.h) */
 {
 #ifdef PS3RECOMP_DLSS
@@ -1043,10 +1045,7 @@ static void res_scale_dims(u32* w, u32* h)
 #include "rsx_particle_resolution.h"
 static void particle_size(u32* w, u32* h)
 {
-    static int on = -1;
-    if (on < 0) { const char* e = getenv("PARTICLE_FULLRES"); on = e && atoi(e) != 0;
-        fprintf(stderr, "[PARTICLE81] full-resolution particles %s\n", on ? "ON" : "OFF"); }
-    rsx_particle_size(w, h, on, s_d3d.width, s_d3d.height);
+    if (rsx_particle_size(w, h, s_fire_res, s_d3d.width, s_d3d.height, RBW, RBH)) return;   /* at RES_SCALE 2.5 that is 1280x720: not twice */
     res_scale_dims(w, h);   /* v154 */
 }
 /* Command-list-local state: reset whenever the list is reset. All writers,
