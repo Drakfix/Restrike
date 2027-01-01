@@ -61,25 +61,39 @@ static void pad_strongest(ppu_context* ctx)
  * seven frames, becomes NaN, and the helicopter is never seen again. Here the pull and the drag get the share of 1/30 s that the frame lasted.
  * The rest is a difference between two frames and right at any rate. r3 = the body, v2 = the new w (func_002802F8, "set turn speed").
  * The script is known by the three numbers in its code before the place where it stands. HIGH_FPS_FIX=0 = as before. */
-static bool swing_script(const ppu_context* ctx)
+static uint32_t script_pc(const ppu_context* ctx)   /* where the running mission script stands, 0 = not in one */
 {
-    const uint32_t L = rd32(rd32((uint32_t)ctx->gpr[2] - 0x7E60) - 0x7FA0), n = rd32(L + 0x14); if (n - 1 > 63) return false;   /* the running script threads */
-    const uint32_t T = rd32(rd32(L + 0x10) + 4 * (n - 1)); if (T - 0x40000000u >= 0x10000000u) return false;
-    const uint32_t pc = rd32(T + 0x10); if (pc - 0x40001000u >= 0x0FFFF000u) return false;
+    const uint32_t L = rd32(rd32((uint32_t)ctx->gpr[2] - 0x7E60) - 0x7FA0), n = rd32(L + 0x14); if (n - 1 > 63) return 0;   /* the running script threads */
+    const uint32_t T = rd32(rd32(L + 0x10) + 4 * (n - 1)); if (T - 0x40000000u >= 0x10000000u) return 0;
+    const uint32_t pc = rd32(T + 0x10); return pc - 0x40001000u < 0x0FFFF000u ? pc : 0;
+}
+static bool swing_script(uint32_t pc)
+{
     return rd32(pc - 0x208) == 0x3DCCCCCDu && rd32(pc - 0x1B8) == 0x3EC00000u && rd32(pc - 0x100) == 0x3A03126Fu;   /* 0.1, 0.375, 0.0005 */
+}
+/* A hit on it starts another script: for 0.25 s it adds the same push to w in every frame, 8 times at 30 frames a second, 60 times at 240, and it
+ * turned more than twice as fast (measured 2026-12-31: 0.46 a second at 30, 1.10 at 240, 0.51 with this). Each push
+ * gets the share of 1/30 s too. Known by the code around it: 0.25 s, load the push, add, set, jump back to the start. */
+static bool push_script(uint32_t pc)
+{
+    return rd32(pc - 0x7C) == 0x3E800000u && rd32(pc - 0x24) == 0x1C100110u && rd32(pc - 0x1C) == 0x4F000000u && rd32(pc + 0x28) == 0x4200FF2Cu;
 }
 static float vr2(const ppu_context& c, int i) { const uint32_t u = _byteswap_ulong(c.vr[2].w[i]); float f; memcpy(&f, &u, 4); return f; }
 static void turn_speed(ppu_context* ctx)
 {
-    if (swing_script(ctx)) {
+    const uint32_t pc = script_pc(ctx); const bool push = pc && push_script(pc);
+    if (push || (pc && swing_script(pc))) {
         const float k = 30.0f * rdf(rd32(rd32((uint32_t)ctx->gpr[2] - 0x7AF4) - 0x7FF0) + 8);   /* the frame's length */
         if (k >= 0.0f && k < 1.0f) {
             alignas(16) ppu_context c = *ctx; float tilt[3], w[3];
             func_00355900(&c); drain(&c); for (int i = 0; i < 3; i++) tilt[i] = vr2(c, i);
             c = *ctx; func_00356378(&c); drain(&c); for (int i = 0; i < 3; i++) w[i] = vr2(c, i);
             const float d = 0.375f * (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
-            for (int i = 0; i < 3; i++) { const float v = vr2(*ctx, i) + (1.0f - k) * (0.1f * tilt[i] + d * w[i]); uint32_t u; memcpy(&u, &v, 4); ctx->vr[2].w[i] = _byteswap_ulong(u); }
-            static int told; if (!told) { told = 1; fprintf(stderr, "[SWING] the helicopter swings by the frame's length (HIGH_FPS_FIX)\n"); }
+            for (int i = 0; i < 3; i++) {
+                const float n = vr2(*ctx, i), v = push ? w[i] + k * (n - w[i]) : n + (1.0f - k) * (0.1f * tilt[i] + d * w[i]);
+                uint32_t u; memcpy(&u, &v, 4); ctx->vr[2].w[i] = _byteswap_ulong(u);
+            }
+            static int told[2]; if (!told[push]) { told[push] = 1; fprintf(stderr, "[SWING] %s by the frame's length (HIGH_FPS_FIX)\n", push ? "a hit pushes the helicopter" : "the helicopter swings"); }
         }
     }
     func_002802F8(ctx);

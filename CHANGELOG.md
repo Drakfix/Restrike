@@ -8,6 +8,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 - **Wrong sky after the time of day changes:** the opening shows its red storm clouds again instead of the dark blue night sky, and loading
   a save from another time of day no longer leaves the old sky up. Found and fixed by dombom645.
+- **"Hunt for the Ray Sphere" at high frame rates:** hits make the helicopter swing as they did on the PS3. At 240 FPS it swung more
+  than twice as fast.
 
 **Setup:**
 
