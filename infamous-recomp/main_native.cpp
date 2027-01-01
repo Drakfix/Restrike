@@ -570,9 +570,11 @@ NAT(000D12C0, 4)
  * time, so that it is there one frame later. Where Cole hits the edge just under the top of a pillar that is 10-24 cm at once, and when the game takes him for flying in the
  * next frame he keeps the speed: ~600 cm/s at the original's 30 fps, a hop; 1000-4200 cm/s at 120-180 fps, up to 40 m into the air (caught with a write watch, 5 of 5
  * launches from the call in 0026B3C8).
- * The fix: Cole only, and only when the height correction (over 3 cm beyond his speed) sends him UP faster than an ordinary jump (671 cm/s); falling, gliding, thunder drop and sideways speed are never
+ * The fix: Cole only, and only when the height correction sends him UP faster than an ordinary jump (671 cm/s); falling, gliding, thunder drop and sideways speed are never
  * touched, and jumps (also off wires) set their speed before this function: the speed he keeps (+38 of the movement object) goes toward it by
  * frame time * 30, as if the step had taken 1/30 s. The place (+50) is untouched; about 30 fps and below nothing changes.
+ * The correction can come many frames in a row (running over the top edge of a building), and each one started from the speed the last one had left: 504, 654, 794, 913, 1031... (issue 51: a flight
+ * of more than 5 s off a tower). So it never leaves him more than an ordinary jump, or than the speed he already had; that goes for the small corrections too, they add up as well.
  * SNAP_FIX=0: as the game does it; SNAP_LOG=1 names every time, 2 also the smaller ones it leaves alone. */
 void func_002B46B8(ppu_context*);
 void func_002B46B8_nat(ppu_context* ctx)
@@ -585,8 +587,8 @@ void func_002B46B8_nat(ppu_context* ctx)
     const float dt = rdf(0x007BC658), k = dt * 30.0f, was = rdf(C + 0x18);
     func_002B46B8(ctx); drain(ctx);
     if (!(dt > 0.0f && k < 0.98f)) return;
-    const float raw = rdf(C + 0x38), from = was > 0.0f ? was : 0.0f, v = from + (raw - from) * k;
-    if (!((raw - from) * dt > 3.0f && raw < 100000.0f)) return;
+    const float raw = rdf(C + 0x38), from = was > 0.0f ? was : 0.0f, step = from + (raw - from) * k, most = from > 671.0f ? from : 671.0f, v = step < most ? step : most;
+    if (!(raw > from + 1.0f && raw < 100000.0f)) return;
     if (raw <= 700.0f) { if (log > 1) fprintf(stderr, "[SNAP] left alone, from %08X: speed up %.0f -> %.0f\n", lr, was, raw); return; }
     if (log) fprintf(stderr, "[SNAP] mover from %08X: speed up %.0f, height correction %.1f cm in %.4f s gives %.0f -> %.0f%s\n", lr, was, (raw - was) * dt, dt, raw, v, on ? "" : " (off)");
     if (on) { uint32_t u; memcpy(&u, &v, 4); vm_write32(C + 0x38, u); }

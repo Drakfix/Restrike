@@ -17,6 +17,8 @@ The section of a version becomes the text of its GitHub release, which the launc
   should have skipped. *Found and fixed by AletheiaXeno.* (Issue 49)
 - **Blocky fire, smoke and explosions above 720p:** the game draws them into a small picture and stretches it over the screen, at 4K more than
   7 times. That picture now grows with the resolution. At 720p nothing changes.
+- **Cole thrown into the sky at a roof edge:** running over the edge of a roof could still fling him far higher than a jump when your PC runs
+  faster than the PS3 did. An earlier version stopped single pushes; now several in a row cannot add up either. (Issue 51)
 - **Wrong sky after the time of day changes:** the opening shows its red storm clouds again instead of the dark blue night sky, and loading
   a save from another time of day no longer leaves the old sky up. Found and fixed by dombom645.
 - **"Hunt for the Ray Sphere" at high frame rates:** hits make the helicopter swing as they did on the PS3. At 240 FPS it swung more
