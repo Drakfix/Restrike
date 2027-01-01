@@ -301,6 +301,7 @@ addr 00907680 00907800  # proven on the earlier USA branch
 addr 00908B90 00908D10  # direct
 addr 0091032C 009104AC  # proven on the earlier USA branch
 addr 009136BC 0091383C  # proven on the earlier USA branch
+addr 00914DBC 00914F3C  # between 9136BC 914F80
 addr 00914F80 00915100  # proven on the earlier USA branch
 addr 00915000 00915180  # between 914F80 9151A4
 addr 00915430 009155B0  # proven on the earlier USA branch
