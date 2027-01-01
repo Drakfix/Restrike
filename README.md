@@ -16,7 +16,7 @@ is a fork of [inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **wh
 |---|---|
 | **whompay** and contributors | The port itself: the game running on a PC, its settings, trainer, keyboard and mouse support |
 | **dombom645** | Most of the speed, many fixes, picture mods, the launcher with mods and saves. They [allowed us to build on it](https://github.com/dombom645/inFAMOUSreborn-tuned/issues/1) |
-| **AletheiaXeno** | RecompLauncher achievements with their cheat protection, the Trophies page and the Vibration setting ([issue 25](https://github.com/Drakfix/Restrike/issues/25)) |
+| **AletheiaXeno** | RecompLauncher achievements with their cheat protection, the Trophies page and the Vibration setting ([issue 25](https://github.com/Drakfix/Restrike/issues/25)); Photo Mode ([issue 50](https://github.com/Drakfix/Restrike/issues/50)), Steady Sound and the fix for the crash in heavy fights ([issue 49](https://github.com/Drakfix/Restrike/issues/49)) |
 | **Restrike** | Lower input delay, fewer freezes, a stable picture at the highest settings, smoother movement, support for the USA PlayStation Store version, and its own launcher, Setup and updates ([details](#what-restrike-adds)) |
 
 **You need your own copy of the game**: the European disc (`BCES00220`, `BCES00591` or `BCES00609`), the USA disc (`BCUS98119`) or the USA PlayStation

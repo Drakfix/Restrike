@@ -4,8 +4,17 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 ## Unreleased
 
+**New:**
+
+- **Photo Mode:** stop the world, fly the camera and take a picture without the HUD, with 17 filters, 19 frames and your own brightness, color
+  and more. F2 opens it, or View + A on a controller (Select + Cross). Trophies stay on. *By AletheiaXeno.* (Issue 50)
+- **Steady Sound:** when a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz. On by
+  default, in Settings > Game. *By AletheiaXeno.* (Issue 49)
+
 **Fixed:**
 
+- **Crash in very heavy fights,** seen in the evil side mission "Titanic Beatdown": the game could read old drawing orders from memory it
+  should have skipped. *Found and fixed by AletheiaXeno.* (Issue 49)
 - **Wrong sky after the time of day changes:** the opening shows its red storm clouds again instead of the dark blue night sky, and loading
   a save from another time of day no longer leaves the old sky up. Found and fixed by dombom645.
 - **"Hunt for the Ray Sphere" at high frame rates:** hits make the helicopter swing as they did on the PS3. At 240 FPS it swung more
