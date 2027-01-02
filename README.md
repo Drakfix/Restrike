@@ -46,7 +46,15 @@ The game was made for 30 FPS, and many things in it happen once per frame. Above
   assist. *On; **Settings** > **Controls** > **Mouse Look**.*
 - **A smoother forward roll.** Cole no longer snaps upright at the end. *On; **Settings** > **Game** > **Forward Roll**
   brings the original back.*
+- **Steer the Lightning Storm** by tilting a DualSense or DualShock 4, as on the PS3, or with the left stick, or A and D. *On.*
+- **A camera that stays where you left it,** and a small dot instead of the aiming circle. *Off; **Settings** > **Controls** >
+  **Camera and aiming**.*
 - **Run by default** on the keyboard; Shift then walks. *Off; **Settings** > **Default Movement (Keyboard)**.*
+
+**Photo Mode**
+
+- Stop the world, fly the camera and take a picture without the HUD, with 17 filters, 19 frames and your own brightness and color.
+  Made by AletheiaXeno. ***F2**, or **View** + **A** on a controller.*
 
 **A picture that suits your screen and taste**
 
@@ -296,7 +304,7 @@ turn them off; Refill Health, Add XP, Good and Evil Karma, Kill Enemies and Kill
 off, and so does turning **Cheats** off again.
 
 On a controller, hold **View** (**Select**, **Share**, **Create** or **Minus** on other pads) and press a button: **Y** (**Triangle**)
-for the settings, **X** (**Square**) for the cheats, **B** (**Circle**) for the frame rate. View alone still opens the map, when you
+for the settings, **X** (**Square**) for the cheats, **B** (**Circle**) for the frame rate, **A** (**Cross**) for Photo Mode. View alone still opens the map, when you
 let go of it. `PAD_SHORTCUTS=0` turns these shortcuts off.
 
 When you start playing, the keys or buttons are shown in a corner for a few seconds. **Settings** > **Game** > **Key Hints at Start**
@@ -306,7 +314,7 @@ In the pause menu, **T** or Triangle (Y on an Xbox controller) shows your trophi
 **F12** opens the settings while you play, without the pause menu. **F1** shows the frame rate, a second press shows
 details (a graph of the frame times, the slowest 1% and 0.1%, graphics card, graphics memory and CPU use) and a third press
 hides it. If the frame rate often drops for a moment, try **Graphics Memory** on Reserved (**Settings** > **Display**).
-**F11** switches full screen. **F2** to **F9** are test keys and do nothing unless you turn on **Test Keys** in the
+**F2** opens Photo Mode; **Settings** > **Game** > **Photo Mode** changes the key. **F11** switches full screen. **F3** to **F9** are test keys and do nothing unless you turn on **Test Keys** in the
 settings: some change how the city is drawn, others write test recordings into the game folder.
 
 ## Picture mods (optional)

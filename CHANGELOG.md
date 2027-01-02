@@ -2,7 +2,9 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
-## Unreleased
+## 1.8.0
+
+Photo Mode, a Lightning Storm you can steer, fixes for crashes, missions and physics, and a Setup that no longer needs Visual Studio.
 
 **New:**
 
@@ -18,7 +20,7 @@ The section of a version becomes the text of its GitHub release, which the launc
   now it was only for the mouse. In Settings > Controls. (Issue 55)
 - **Steer the Lightning Storm,** as on the PS3: tilt your DualSense or DualShock 4 left and right while the storm runs. With any other
   controller use the left stick, on the keyboard A and D. Until now it always went straight ahead. The right stick and the mouse turn the camera as
-  before. (Issue 52)
+  before. Tilting was tested with a simulated controller only, so tell us how a real one feels. (Issue 52)
 - **Faster in wide views:** 5 to 11 % more frames in our measurements, most with Detail Distance turned up. From the newest version of dombom645's inFAMOUSreborn-tuned.
 - **Minimized, the game rests:** it goes on with its sound, but at 30 FPS, so your graphics card gets a break. *By dombom645.*
 
