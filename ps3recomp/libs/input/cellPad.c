@@ -1303,26 +1303,26 @@ static int pad_swap_triggers_on(void)
     return on;
 }
 
+static void pad_swap_lr(PadHostState* h)   /* twice: as it was */
+{
+    u16 b = h->buttons;
+    const int l1 = (b & CELL_PAD_CTRL_L1) != 0;
+    const int l2 = (b & CELL_PAD_CTRL_L2) != 0;
+    const int r1 = (b & CELL_PAD_CTRL_R1) != 0;
+    const int r2 = (b & CELL_PAD_CTRL_R2) != 0;
+    b &= (u16)~(CELL_PAD_CTRL_L1 | CELL_PAD_CTRL_L2 | CELL_PAD_CTRL_R1 | CELL_PAD_CTRL_R2);
+    if (l2) b |= CELL_PAD_CTRL_L1;
+    if (l1) b |= CELL_PAD_CTRL_L2;
+    if (r2) b |= CELL_PAD_CTRL_R1;
+    if (r1) b |= CELL_PAD_CTRL_R2;
+    h->buttons = b;
+    u8 t = h->press_l1; h->press_l1 = h->trigger_l2; h->trigger_l2 = t;
+    t = h->press_r1;    h->press_r1 = h->trigger_r2; h->trigger_r2 = t;
+}
 static void pad_swap_triggers(void)
 {
     if (!pad_swap_triggers_on()) return;
-    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
-        PadHostState* h = &s_next[i];
-        if (!h->connected) continue;
-        u16 b = h->buttons;
-        const int l1 = (b & CELL_PAD_CTRL_L1) != 0;
-        const int l2 = (b & CELL_PAD_CTRL_L2) != 0;
-        const int r1 = (b & CELL_PAD_CTRL_R1) != 0;
-        const int r2 = (b & CELL_PAD_CTRL_R2) != 0;
-        b &= (u16)~(CELL_PAD_CTRL_L1 | CELL_PAD_CTRL_L2 | CELL_PAD_CTRL_R1 | CELL_PAD_CTRL_R2);
-        if (l2) b |= CELL_PAD_CTRL_L1;
-        if (l1) b |= CELL_PAD_CTRL_L2;
-        if (r2) b |= CELL_PAD_CTRL_R1;
-        if (r1) b |= CELL_PAD_CTRL_R2;
-        h->buttons = b;
-        u8 t = h->press_l1; h->press_l1 = h->trigger_l2; h->trigger_l2 = t;
-        t = h->press_r1;    h->press_r1 = h->trigger_r2; h->trigger_r2 = t;
-    }
+    for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) if (s_next[i].connected) pad_swap_lr(&s_next[i]);
 }
 #endif
 
@@ -2333,7 +2333,8 @@ int ps3_pad_photo_read(PhotoInput* in)
     static MouseReader mouse; long dx = 0, dy = 0;
     pad_mouse_take(&mouse, &dx, &dy);   /* also while it is not wanted: nothing is saved up */
     if (!pad_host_window_focused()) return 0;
-    const PadHostState h = s_host_state[0]; const int kbm = g_input_kbm == 1;
+    PadHostState h = s_host_state[0]; const int kbm = g_input_kbm == 1;
+    if (pad_swap_triggers_on()) pad_swap_lr(&h);   /* that is for aiming and shooting: here the real buttons count, as the help shows them */
     #define PH_AXIS(v) (((int)(v) - 128 > 20 || (int)(v) - 128 < -20) ? ((float)(v) - 128.0f) / 127.0f : 0.0f)
     in->side = PH_AXIS(h.analog_lx); in->fwd = -PH_AXIS(h.analog_ly); in->look_x = PH_AXIS(h.analog_rx); in->look_y = -PH_AXIS(h.analog_ry);
     #undef PH_AXIS

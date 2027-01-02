@@ -22,7 +22,7 @@ def button(p,n):
     else: a=pid.icon(p,n)
     im=Image.fromarray(np.rint(np.clip(a,0,1)*255).astype(np.uint8),'RGBA'); k=72/a.shape[0]; im=im.resize((round(im.width*k),72),Image.LANCZOS); return im.crop(im.getchannel('A').point(lambda v:255 if v>8 else 0).getbbox())
 for p in ('ds3','ds4','ds5','x360','xone','xser','swpro'):
-    for n in ('top','right','bottom','left','l1','r1','select',('up','down'),('dleft','dright')): spr.append((p,button(p,n),None))
+    for n in ('top','right','bottom','left','l1','r1','select',('up','down'),('dleft','dright'),'l2','r2','ls','rs','l3'): spr.append((p,button(p,n),None))
 EM=44; glyphs=[]
 codes=[c for c in list(range(33,127))+list(range(0xA1,0x180))+[0x401,0x451]+list(range(0x410,0x450)) if c!=0xAD]+[0x2013,0x2014,0x2018,0x2019,0x201C,0x201D,0x2026]
 for f,wg in enumerate((560,900)):

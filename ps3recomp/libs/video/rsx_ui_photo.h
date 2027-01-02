@@ -33,7 +33,7 @@ static int photo_ui_tick(HWND hwnd)   /* 1 = something to draw */
     static int was; const int vk = photo_key(), down = vk && hwnd && GetForegroundWindow() == hwnd && (GetAsyncKeyState(vk) & 0x8000) != 0;
     const int press = vk && ((down && !was) || (s_chord & CH_PHOTO)); was = down;
     if (g_photo_on) { if (press || (s_chord & CH_TAP)) g_photo_req = 1; s_chord = 0; return g_photo_text || g_photo_look[PHOTO_R_FRAME]; }
-    if (press && !D.active && !s_menu_open && !s_tr_open && !s_sv_open && !g_fs_cutscene_open) { if (down) s_in_pad = 0; g_photo_req = 1; }
+    if (press && !D.active && !s_menu_open && !s_tr_open && !s_sv_open && !g_fs_cutscene_open) { extern volatile int g_input_kbm; if (down) g_input_kbm = 1; g_photo_req = 1; }   /* by its key: the keys count until the controller is used */
     return 0;
 }
 static const char* const k_photo_filter[PHOTO_FILTERS] = { "None", "Comic", "Ink Wash", "Hero", "Infamous", "Front Page", "Pirate TV", "Surveillance", "Old Photo", "Noir",
@@ -94,31 +94,41 @@ static void photo_menu_build(void)
         } else { snprintf(t, sizeof t, "%d / %d", v, k_photo_row[i].hi); art_text(ART_TEXT, t, x0 + 130.0f, y, 14.8f, b); }
     }
 }
+/* the button or buttons of one entry, x < 0: only measure. The two sticks look alike at this size, so they have a letter */
+static float photo_btn(int b, int b2, float x, float y, float q, const float c[4])
+{
+    const char* side = b == BT_LS ? "L" : b == BT_RS ? "R" : NULL; const int draw = x >= 0.0f; float w = 0.0f;
+    if (side) { if (draw) art_text(ART_BOLD, side, x, y, 13.0f * q, c); w = art_width(ART_BOLD, side, 13.0f * q) + 3.0f * q; }
+    w += btn_draw(b, draw ? x + w : -1.0f, y, 20.0f * q, 1.0f);
+    if (b2 >= 0) { w += 3.0f * q; w += btn_draw(b2, draw ? x + w : -1.0f, y, 20.0f * q, 1.0f); }
+    return w;
+}
 static void photo_build(void)
 {
     if (!g_photo_on) return;
     photo_words();
     if (!g_photo_text) return;
-    const int pad = ui_pad(); const float y = UIOV_VW_H - 30.0f, sz = 13.0f; float c[4], x = 28.0f; char t[64];
+    extern volatile int g_input_kbm; const int pad = g_input_kbm != 1;   /* what ps3_pad_photo_read goes by: the prompts show what works now */
+    const float y = UIOV_VW_H - 30.0f, sz = 13.0f; float c[4], x = 28.0f; char t[64];
     rgba(c, 0, 0, 0, 0.74f); rect(0, y - 46.0f, s_vw, UIOV_VW_H, c, c, 0);
     rgba(c, C_BONE[0], C_BONE[1], C_BONE[2], 1.0f);
     snprintf(t, sizeof t, "Photo Mode    Zoom %.0f    Speed %d of %d", 60.0f / (g_photo_fov > 1.0f ? g_photo_fov : 60.0f) * 100.0f, g_photo_speed + 1, PHOTO_SPEEDS);
     art_text(ART_BOLD, t, x, y - 28.0f, 14.0f, c);
     const int menu = g_photo_menu;
-    const struct { int bt, bt2; const char *stick, *key, *what; } k[] = {
-        { -1, -1, "L Stick", "W A S D", "Move" }, { -1, -1, "R Stick", "Mouse", "Look" }, { -1, -1, "L2 / R2", "Q / E", "Down, Up" }, { -1, -1, "L3", "Shift", "Faster" },
-        { BT_L1, BT_R1, NULL, "X / Z", "Zoom" }, { BT_LEFTRIGHT, -1, NULL, "Left / Right", menu ? "Change" : "Tilt" }, { BT_UPDOWN, -1, NULL, "Up / Down", menu ? "Choose" : "Speed" },
-        { BT_BOTTOM, -1, NULL, "Tab", "Picture" }, { BT_TOP, -1, NULL, "R", "Reset" }, { BT_LEFT, -1, NULL, "H", "Hide This" }, { BT_RIGHT, -1, NULL, "Esc", "Close" } };
+    const struct { int bt, bt2; const char *key, *what; } k[] = {
+        { BT_LS, -1, "W A S D", "Move" }, { BT_RS, -1, "Mouse", "Look" }, { BT_L2, BT_R2, "Q / E", "Down, Up" }, { BT_L3, -1, "Shift", "Faster" },
+        { BT_L1, BT_R1, "X / Z", "Zoom" }, { BT_LEFTRIGHT, -1, "Left / Right", menu ? "Change" : "Tilt" }, { BT_UPDOWN, -1, "Up / Down", menu ? "Choose" : "Speed" },
+        { BT_BOTTOM, -1, "Tab", "Picture" }, { BT_TOP, -1, "R", "Reset" }, { BT_LEFT, -1, "H", "Hide This" }, { BT_RIGHT, -1, "Esc", "Close" } };
     const int n = (int)(sizeof k / sizeof k[0]); float all = 0.0f;
     for (int i = 0; i < n; i++) {   /* how wide it is: smaller on a narrow picture */
-        if (pad && k[i].bt >= 0) all += btn_draw(k[i].bt, -1.0f, y, 20.0f, 1.0f) + (k[i].bt2 >= 0 ? 3.0f + btn_draw(k[i].bt2, -1.0f, y, 20.0f, 1.0f) : 0.0f);
-        else { const float w = art_width(ART_BOLD, pad ? k[i].stick : k[i].key, 11.0f) + 9.9f; all += w < 20.0f ? 20.0f : w; }
+        if (pad) all += photo_btn(k[i].bt, k[i].bt2, -1.0f, y, 1.0f, c);
+        else { const float w = art_width(ART_BOLD, k[i].key, 11.0f) + 9.9f; all += w < 20.0f ? 20.0f : w; }
         all += art_width(ART_TEXT, k[i].what, sz) + 26.0f;
     }
     const float q = all > s_vw - 36.0f ? (s_vw - 36.0f) / all : 1.0f;
     for (int i = 0; i < n; i++) {
-        if (pad && k[i].bt >= 0) { x += btn_draw(k[i].bt, x, y, 20.0f * q, 1.0f); if (k[i].bt2 >= 0) x += 3.0f * q + btn_draw(k[i].bt2, x + 3.0f * q, y, 20.0f * q, 1.0f); }
-        else x += art_key(pad ? k[i].stick : k[i].key, x, y, 11.0f * q, 20.0f * q, 1.0f);
+        if (pad) x += photo_btn(k[i].bt, k[i].bt2, x, y, q, c);
+        else x += art_key(k[i].key, x, y, 11.0f * q, 20.0f * q, 1.0f);
         x += 6.0f * q; art_text(ART_TEXT, k[i].what, x, y, sz * q, c); x += art_width(ART_TEXT, k[i].what, sz * q) + 20.0f * q;
     }
     if (menu) photo_menu_build();
