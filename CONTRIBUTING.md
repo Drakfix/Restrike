@@ -1,24 +1,22 @@
-# Helping with Restrike
+# Helping out
 
-Thank you for your interest. You don't need to be a programmer to help.
+You don't have to write code. A good bug report helps just as much.
 
-## Problems and ideas
+## Found a bug?
 
-- **A problem:** use the [bug report form](https://github.com/Drakfix/Restrike/issues/new/choose). The README lists
-  [what to include](README.md#reporting-a-problem). The log file matters most.
-- **An idea:** use the feature request form.
-- Please look through the [open issues](https://github.com/Drakfix/Restrike/issues) first. Someone may have written about it already.
+Use the [bug report form](https://github.com/Drakfix/Restrike/issues/new/choose) and attach the log
+([where it is](README.md#reporting-a-problem)). Without it we are mostly guessing. Have a quick look at the
+[open issues](https://github.com/Drakfix/Restrike/issues) first, in case somebody was faster.
 
-Report problems with Restrike here, not to dombom645 or whompay.
+Bugs in Restrike belong here, not with dombom645 or whompay.
 
-## Code
+## Want to change something?
 
-- Open an issue before you start something big, so we can agree on it first.
-- Keep one pull request to one thing, and say how you tested it: which version of the game, which place or mission, which frame rate.
-- [Building the programs](README.md#for-developers) and [installer/README.md](installer/README.md) explain how everything is built.
-- Name the people whose work or ideas you use.
+- For anything big, open an issue first. It would be a shame if you built something we can't use.
+- One thing per pull request, please. Tell us how you tested it: which version of the game, where in the game, at how many FPS.
+- If you build on somebody's work or idea, name them.
+- How to build: [README](README.md#for-developers) and [installer/README.md](installer/README.md).
 
-## What must never be in here
+## Never put game files in here
 
-- **Nothing from the game:** no textures, models, sounds, program files, saves, or pictures taken from its files.
-- **No links to copies of the game,** and no help with getting one. Everyone brings their own.
+No textures, models, sounds, saves, program files, or links to copies of the game. We can't accept those, whatever they are for.
