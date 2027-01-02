@@ -1595,7 +1595,8 @@ static int hint_tick(void)
     static int env = -1, over = 0; static ULONGLONG last, ready, shown_ms; static ULONGLONG t0;
     if (over) return 0;
     const ULONGLONG now = GetTickCount64(); const ULONGLONG dt = now - last > 250 ? 16 : now - last; last = now; if (!t0) t0 = now;
-    if (env < 0) { const char* e = getenv("START_HINT"), *h = getenv("PS3_WINDOW_HIDDEN"); env = !(e && *e == '0'); if (h && *h && *h != '0') env = 0; }   /* not in bench pictures */
+    if (env < 0) { const char* e = getenv("START_HINT"), *h = getenv("PS3_WINDOW_HIDDEN"), *b = getenv("HINT_TEST"); env = !(e && *e == '0'); if (h && *h && *h != '0') env = b && *b;   /* not in bench pictures, unless HINT_TEST asks for it: 1, or k = with the keys */
+        if (b && *b == 'k') { extern volatile int g_input_kbm; g_input_kbm = 1; } }
     if (!(g_ui_start_hint >= 0 && env ? g_ui_start_hint : env) || s_menu_open || s_tr_open) { over = 1; s_hint_a = 0; return 0; }
     const uiov_trainer_api* t = g_uiov_trainer;
     const int busy = D.active || s_sv_open || g_fs_cutscene_open || (g_uiov_paused_fn && g_uiov_paused_fn());
@@ -1612,15 +1613,16 @@ static int hint_tick(void)
 static void hint_build(void)
 {
     if (s_hint_a <= 0.0f) return;
-    static const char* const k[3][2] = { { "F12", "Settings, mods" }, { "F10", "Cheats" }, { "F1", "Frame rate" } }; static const int kb[3] = { BT_TOP, BT_LEFT, BT_RIGHT };
+    const int photo = photo_key(); char pk[8]; snprintf(pk, sizeof pk, "F%d", photo - VK_F1 + 1);   /* its key can be another one, or off */
+    const char* const k[4][2] = { { "F12", "Settings, mods" }, { pk, "Photo Mode" }, { "F10", "Cheats" }, { "F1", "Frame rate" } }; static const int kb[4] = { BT_TOP, BT_BOTTOM, BT_LEFT, BT_RIGHT };
     const float a = s_hint_a, x = s_vw - 166.0f; float c[4], y = 58.0f;
     s_dx = (1.0f - a) * 26.0f;
     if (art_ok()) { const unsigned short* n = s_art_spr[ART_NOTE], *l = s_art_spr[ART_LOGO];
         art_draw(ART_NOTE, s_vw - 268.0f, -14.0f, s_vw + 92.0f, -14.0f + 360.0f * n[3] / n[2], a * 0.92f); art_draw(ART_LOGO, x, 14.0f, x + 20.0f * l[2] / l[3], 34.0f, a); }
-    else { rgba(c, 0, 0, 0, 0.70f * a); rect(x - 14.0f, 0, s_vw, 122.0f, c, c, 0); rgba(c, 0.93f, 0.92f, 0.90f, a); text_draw("RESTRIKE", 8, x, 12.0f, 20.0f, c); }
+    else { rgba(c, 0, 0, 0, 0.70f * a); rect(x - 14.0f, 0, s_vw, 145.0f, c, c, 0); rgba(c, 0.93f, 0.92f, 0.90f, a); text_draw("RESTRIKE", 8, x, 12.0f, 20.0f, c); }
     const int cheats = cheats_on();
-    for (int i = 0; i < 3; i++) {
-        if (i == 1 && !cheats) continue;
+    for (int i = 0; i < 4; i++) {
+        if ((i == 1 && !photo) || (i == 2 && !cheats)) continue;
         rgba(c, C_BONE[0], C_BONE[1], C_BONE[2], a);
         if (ui_pad()) {   /* hold the first (some are small, with their name above), press the second: pad_chord.h */
             float bx = x; bx += btn_draw(BT_SELECT, bx, y, btn_set() < 4 ? 27.0f : 20.0f, a) + 3.0f; art_text(ART_BOLD, "+", bx, y, 12.0f, c); bx += art_width(ART_BOLD, "+", 12.0f) + 3.0f;

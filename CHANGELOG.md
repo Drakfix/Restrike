@@ -7,7 +7,7 @@ The section of a version becomes the text of its GitHub release, which the launc
 **New:**
 
 - **Photo Mode:** stop the world, fly the camera and take a picture without the HUD, with 17 filters, 19 frames and your own brightness, color
-  and more. F2 opens it, or View + A on a controller (Select + Cross). Trophies stay on. *By AletheiaXeno.* (Issue 50)
+  and more. F2 opens it, or View + A on a controller (Select + Cross); the key hints at the start show it too. Trophies stay on. *By AletheiaXeno.* (Issue 50)
 - **Steady Sound:** when a big fight is too much for the processor, the sound plays a little slower instead of breaking up into a buzz. On by
   default, in Settings > Game. *By AletheiaXeno.* (Issue 49)
 - **Fire and Smoke:** how finely fire, smoke and explosions are drawn: Original, High (the default) or Very High. In Settings > Graphics >
