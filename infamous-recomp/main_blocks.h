@@ -73,6 +73,31 @@ void func_0012BD58_nat(ppu_context* ctx)
         const uint32_t k = rd32(S + 4); vm_write32(S + 4, k + 1); vm_write32(rd32(S) + 4 * k, s);
     }
 }
+/* The Arrest, the man hanging from the lamppost (issue 56). Block B17 has a script that runs once, when the block comes into the world: it makes him and the
+ * people around him if this mission is running (001A5C68 in the pack). The mission starts 190 m away. With eight blocks B17 is never there yet and comes
+ * in on the way; with more it can be there before the mission starts. Then the script has said no, the mission finds nothing, and the man was missing until
+ * Cole died and everything was loaded again. So when this mission starts with the block there, the block is loaded once more. No other block asks such a
+ * thing only once (all 111 looked through, 2027-01-01). ARREST_BLOCK=0 = as before. */
+static void arrest_block(ppu_context* ctx, uint32_t G, uint32_t S, int ns, const __m128i& pos)
+{
+    static const bool off = [] { const char* e = getenv("ARREST_BLOCK"); return e && *e == '0'; }(); if (off) return;
+    static uint32_t was = 0; static bool due = false;
+    const uint32_t T = rd32(rd32(rd32(PGM(0x78BFC0) - 0x7F3C) - 0x7FEC) + 0x68);   /* the running mission, what 0004F5D8 gives the scripts */
+    if (T != was) {   /* which mission: the one that starts here. Places are the same in all versions of the game, object ids are not */
+        uint32_t v[2]; float x, y; memcpy(v, &pos, 8); v[0] = _byteswap_ulong(v[0]); v[1] = _byteswap_ulong(v[1]); memcpy(&x, &v[0], 4); memcpy(&y, &v[1], 4);
+        was = T; due = T && fabsf(x + 92010.f) < 1500.f && fabsf(y - 25983.f) < 1500.f;
+    }
+    if (!due) return;
+    const uint32_t R = rd32(G + 0x100); uint32_t name = ~0u;
+    for (uint32_t k = 0; k < rd32(G + 0x104) && name == ~0u; k++) if (rd32(R + 0x40 * k + 0x10) == 0xFFF80008u) name = rd32(R + 0x40 * k + 0x18);   /* B17, by its place in the grid of blocks: -8, 8 */
+    for (int i = 0; i < ns && name != ~0u; i++) {
+        const uint32_t s = rd32(rd32(S) + 4 * i); if (rd32(s + 0x1C) != name) continue;
+        const uint32_t st = rd32(s + 0x18); if (st == 1 || st == 4) return;   /* on its way in: its script may have run already, so wait for it */
+        if (st == 2) { gcall(ctx, func_0012D5C8, PGM(0x00130478), G, s); fprintf(stderr, "[BLOCKS] The Arrest starts with its block there already: loading it again\n"); }
+        break;
+    }
+    due = false;
+}
 /* 0012FD88: every frame: which blocks are wanted, fetch what is missing (nearest first), let the farthest go for it */
 void func_0012FD88_nat(ppu_context* ctx)
 {
@@ -94,6 +119,7 @@ void func_0012FD88_nat(ppu_context* ctx)
         const uint32_t mission = rd32(G + 0x2C) ? rd32(rd32(G + 0x28)) : 0; const int ns = (int)rd32(S + 4);
         for (int i = 0; i < ns; i++) { const uint32_t s = slot(i); if (rd32(s + 0x18) == 2 && keep(rd32(s + 0x1C))) gcall(ctx, func_0012EB80, PGM(0x0012FFA0), G, s, 1); }
         if (rd32(G + 0x1C)) break;
+        arrest_block(ctx, G, S, ns, pos);
         const int lim = g_block_n < BL_GAME || (g_lab_sw & 512) ? BL_GAME : g_block_n > ns ? ns : g_block_n;
 
         for (int i = 0, n = (int)rd32(G + 0x54); i < n && nw < max_w; i++) vm_write32(W + 4 * nw++, rd32(rd32(G + 0x50) + 4 * i));

@@ -17,6 +17,8 @@ The section of a version becomes the text of its GitHub release, which the launc
 
 **Fixed:**
 
+- **"The Arrest": the man hanging from the lamppost was missing** until you died and tried again. It happened with Detailed City Blocks set
+  higher than 8: his part of the city was there before the mission began, and did not notice it had started. (Issue 56)
 - **Crash in very heavy fights,** seen in the evil side mission "Titanic Beatdown": the game could read old drawing orders from memory it
   should have skipped. *Found and fixed by AletheiaXeno.* (Issue 49)
 - **Crash when a video starts or ends,** in a menu or on a TV in the city: two parts of the game could count its users at the same moment and
