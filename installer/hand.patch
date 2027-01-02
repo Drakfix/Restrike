@@ -1,9 +1,10 @@
 --- a/infamous-recomp/recompiled/ppu_recomp_000.cpp
 +++ infamous-recomp/recompiled/ppu_recomp_000.cpp
-@@ -2,9 +2,5 @@
+@@ -2,10 +2,6 @@
  #include "ppu_recomp.h"
 -extern "C" int ps3_pad_no_decay(uint32_t site);   /* cellPad.c, pad_hooks.py */
 -extern "C" int ps3_pad_game_dz(uint32_t site, double m, double* out); extern "C" float ps3_pad_cam_accel_k(void);   /* cellPad.c, pad_hooks.py */
+ extern "C" double ps3_pad_storm_steer(double tilt);   /* cellPad.c, pad_hooks.py */
 -void func_000A2800_nat(ppu_context* ctx);   /* main_native.cpp */
 -void func_001E4408_nat(ppu_context* ctx);   /* main_native.cpp */
 -extern "C" uint32_t ps3_movref(uint32_t ea, int d);   /* zone_load.cpp */
@@ -11,33 +12,33 @@
  void func_00369698_nat(ppu_context* ctx);   /* main_native.cpp */
 +void func_00098090_pause(ppu_context* ctx); void func_000DF220_fast(ppu_context* ctx); void func_000DF220_pause(ppu_context* ctx); void func_000DF220_run(ppu_context* ctx); void func_0016EFF0_fast(ppu_context* ctx); void func_00217760_fast(ppu_context* ctx); void func_00218F30_fast(ppu_context* ctx); extern "C" int g_spawn_on;  /* zone_load.cpp */
  void func_000C1620_nat(ppu_context* ctx);   /* main_native.cpp */
-@@ -37,5 +33,2 @@
+@@ -38,5 +34,2 @@
  void func_0014D858_nat(ppu_context* ctx);   /* main_native.cpp */
 -void func_000259A0_nat(ppu_context* ctx);   /* main_native.cpp */
 -void func_00025F30_nat(ppu_context* ctx);   /* main_native.cpp */
 -void func_00025C88_nat(ppu_context* ctx);   /* main_native.cpp */
  void func_0025E418_nat(ppu_context* ctx);   /* main_native.cpp */
-@@ -57,2 +50,5 @@
+@@ -58,2 +51,5 @@
  void func_0041AF30_nat(ppu_context* ctx);   /* main_native.cpp */
 +void func_000259A0_nat(ppu_context* ctx);   /* main_native.cpp */
 +void func_00025F30_nat(ppu_context* ctx);   /* main_native.cpp */
 +void func_00025C88_nat(ppu_context* ctx);   /* main_native.cpp */
  void func_002BA8B0_nat(ppu_context* ctx);   /* main_native.cpp */
-@@ -89,2 +85,4 @@
+@@ -90,2 +86,4 @@
  void func_00389200_nat(ppu_context* ctx);   /* main_native.cpp */
 +void func_000A2800_nat(ppu_context* ctx);   /* main_native.cpp */
 +void func_001E4408_nat(ppu_context* ctx);   /* main_native.cpp */
  void func_000CEF88_nat(ppu_context* ctx);   /* main_native.cpp */
-@@ -100,2 +98,4 @@
+@@ -101,2 +99,4 @@
  void func_00383F48_nat(ppu_context* ctx);   /* main_native.cpp */
 +extern "C" int ps3_pad_game_dz(uint32_t site, double m, double* out); extern "C" float ps3_pad_cam_accel_k(void);   /* cellPad.c, pad_hooks.py */
 +extern "C" uint32_t ps3_movref(uint32_t ea, int d);   /* zone_load.cpp */
  void func_001E1B78_nat(ppu_context* ctx);   /* main_native.cpp */
-@@ -104,3 +104,2 @@
+@@ -105,3 +105,2 @@
  #include "../anim_par.h"
 -void func_00098090_pause(ppu_context* ctx); void func_000DF220_fast(ppu_context* ctx); void func_000DF220_pause(ppu_context* ctx); void func_000DF220_run(ppu_context* ctx); void func_0016EFF0_fast(ppu_context* ctx); void func_00217760_fast(ppu_context* ctx); void func_00218F30_fast(ppu_context* ctx); extern "C" int g_spawn_on;  /* zone_load.cpp */
  #include <stdio.h>
-@@ -275,2 +274,52 @@
+@@ -276,2 +275,52 @@
  extern "C" void ps3_hle_call(unsigned int nid, ppu_context* ctx);
 +extern "C" int ps3_pipe_on(void); extern "C" int ps3_pipe_inflight(uint32_t list);   /* PIPE frame pipelining (cellSpurs.c) */
 +extern "C" int ps3_pipe_wait_wid(int wid, double max_ms); extern "C" int ps3_pipe_early(void); extern "C" void ps3_pipe_ph(int ph);
@@ -90,7 +91,7 @@
 +    last = cur; lastpt = pt;
 +}
  extern "C" void ps3_pad_mouse_inject(uint32_t ctrl);   /* v151 */
-@@ -295,2 +344,36 @@
+@@ -296,2 +345,36 @@
  
 +/* PIPE buffer-full flush: the update (U) of a pipelined iteration can fill the command ring and wait (func_001167C4,
 + * usleep loop at 0x116860) for GPU progress that only last frame's deferred drain/present would submit -> deadlock
@@ -127,23 +128,23 @@
 +}
 +
  
-@@ -442206,2 +442289,3 @@
+@@ -442208,2 +442291,3 @@
  loc_00192D48:
 +        ps3_pipe_ph(1); g_pipe_now = ps3_pipe_on() && ps3_pipe_allow(); ps3_pipe_w0wait(4); g_pf_r17 = ctx->gpr[17]; g_pf_r23 = ctx->gpr[23]; g_pf_r24 = ctx->gpr[24]; g_pf_ctx = ctx;
          ctx->gpr[3] = ctx->gpr[26] | ctx->gpr[26];
-@@ -442210,2 +442294,3 @@
+@@ -442212,2 +442296,3 @@
          ctx->gpr[3] = ppc_rldicl(ctx->gpr[18], 0, 32);
 +        ps3_pipe_w0wait(32);
          ctx->lr = 0x00192D5C; func_0010DBE8(ctx); DRAIN_TRAMPOLINE(ctx);
-@@ -442213,2 +442298,3 @@
+@@ -442215,2 +442300,3 @@
          ctx->gpr[3] = ctx->gpr[28] | ctx->gpr[28];
 +        ps3_pipe_w0wait(64);
          ctx->lr = 0x00192D68; func_00219FF8(ctx); DRAIN_TRAMPOLINE(ctx);
-@@ -442216,2 +442302,3 @@
+@@ -442218,2 +442304,3 @@
          ctx->gpr[3] = ctx->gpr[29] | ctx->gpr[29];
 +        ps3_pipe_w0wait(128);
          ctx->lr = 0x00192D74; func_002C0388(ctx); DRAIN_TRAMPOLINE(ctx);
-@@ -442219,3 +442306,20 @@
+@@ -442221,3 +442308,20 @@
          ctx->gpr[3] = ctx->gpr[29] | ctx->gpr[29];
 +        ps3_pipe_w0wait(256);
          ctx->lr = 0x00192D80; func_0024B2B0(ctx); DRAIN_TRAMPOLINE(ctx);
@@ -164,11 +165,11 @@
 +            }
 +            goto loc_pipe_chk; }   /* PIPE: drain..present runs after the next update */
          /* nop */;
-@@ -442240,2 +442344,3 @@
+@@ -442242,2 +442346,3 @@
          ctx->lr = 0x00192DD0; func_0055D06C(ctx); DRAIN_TRAMPOLINE(ctx);
 +loc_pipe_chk:
          ctx->gpr[2] = 0x0078BFC0ULL; /*TOCFIX ld r2,N(r1)*/
-@@ -442250,3 +442355,12 @@
+@@ -442252,3 +442357,12 @@
          /* nop */;
 +        if (g_pipe_pend) {   /* PIPE: reset every list except the ones last frame's render jobs still run on */
 +            const uint32_t _head = vm_read32(vm_read32((uint32_t)ctx->gpr[2] - 0x7B98) - 0x8000); uint32_t _link = _head;
@@ -181,7 +182,7 @@
          ctx->lr = 0x00192DF8; func_002CF0B0(ctx); DRAIN_TRAMPOLINE(ctx);
 +        }
          /* nop */;
-@@ -442260,3 +442374,6 @@
+@@ -442262,3 +442376,6 @@
          ctx->gpr[4] = (int64_t)(int32_t)(1);
 -        ctx->lr = 0x00192E20; func_000BEFF8(ctx); DRAIN_TRAMPOLINE(ctx);
 +        if (!g_pipe_pend && !g_pipe_began) { ctx->lr = 0x00192E20; func_000BEFF8(ctx); DRAIN_TRAMPOLINE(ctx); }   /* PIPE: a pipelined update never begins here (that would reset the arena half the last frame's render jobs still read: the half only toggles at the deferred present); a normal one skips it when block B already ran it */
@@ -189,11 +190,11 @@
 +        ps3_allocph(0);
 +        ps3_pipe_ph(3); ps3_pipe_w0wait(8);
          /* nop */;
-@@ -442337,2 +442454,3 @@
+@@ -442339,2 +442456,3 @@
          ctx->gpr[4] = (int64_t)(int32_t)(1);
 +        ps3_pipe_ph(4);
          ctx->lr = 0x00192F4C; func_00287058(ctx); DRAIN_TRAMPOLINE(ctx);
-@@ -442340,2 +442458,71 @@
+@@ -442342,2 +442460,71 @@
  loc_00192F50:
 +        ps3_allocph(1);
 +        if (g_pipe_pend) {   /* PIPE: last frame's drain, w1 wait, list reset, present; then this frame's begin */
@@ -265,7 +266,7 @@
 +        ps3_allocph(3);
 +        ps3_pipe_ph(9); ps3_pipe_w0wait(2);
          ctx->gpr[3] = ctx->gpr[28] | ctx->gpr[28];
-@@ -442368,2 +442555,27 @@
+@@ -442370,2 +442557,27 @@
  loc_00192FB8:
 +        g_pipe_began = 0;
 +        if (g_pipe_pend) {   /* PIPE: loop exit -- run the deferred block as the original did */
