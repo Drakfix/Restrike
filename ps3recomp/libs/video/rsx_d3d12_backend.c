@@ -7782,10 +7782,10 @@ static int vp_upload_tex_slot_impl(u32 off, u32 w, u32 h, u32 fmt, int cube, u32
     }
     /* local: our controller icons (rsx_padicons.h): larger than the game's picture and with levels of their own */
     const PiPic* _pi = NULL; int _pii = 0;
-    if (!_kg_src && !_pmi && dxt && !cube && (s_pi_show >= 0 || s_mapi_on) && basef == 0x88u && (w == 512u || w == 32u || w == 64u || w == 16u || w == 128u)) {
+    if (!_kg_src && !_pmi && dxt && !cube && (s_pi_show >= 0 || s_mapi_on || s_dot_on) && basef == 0x88u && (w == 512u || w == 32u || w == 64u || w == 16u || w == 128u)) {
         const u32 _nb = blkrow * blkrows; _pii = pi_hit(w, h, basef, cube, tex_csum_faces(vm_base + off, _nb, 0));
         if (_pii) _kg_src = pi_take(_pii, vm_base + off, _nb, &_pi);
-        if (_pi) { static int _n = 0; if (_n < 60) { _n++; fprintf(stderr, "[PADICONS] picture %d (%ux%u -> %ux%u) from %s (tex 0x%08X)%c", _pii - 1, w, h, _pi->W, _pi->H, _pii > MAPI_BASE ? "the map icons" : s_pi_set[s_pi_show].name, off, 10); } }
+        if (_pi) { static int _n = 0; if (_n < 60) { _n++; fprintf(stderr, "[PADICONS] picture %d (%ux%u -> %ux%u) from %s (tex 0x%08X)%c", _pii - 1, w, h, _pi->W, _pi->H, _pii > DOT_BASE ? "the aiming dot" : _pii > MAPI_BASE ? "the map icons" : s_pi_set[s_pi_show].name, off, 10); } }
     }
     if (s_pi_nat || _pi) pi_note(off, _pi ? _pii : 0);
     if (!cube) bar_note(off, w, h, basef, vm_base + off, blkrow * blkrows);

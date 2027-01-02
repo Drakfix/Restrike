@@ -12,6 +12,10 @@ The section of a version becomes the text of its GitHub release, which the launc
   default, in Settings > Game. *By AletheiaXeno.* (Issue 49)
 - **Fire and Smoke:** how finely fire, smoke and explosions are drawn: Original, High (the default) or Very High. In Settings > Graphics >
   Effects, it changes while you play. Very High costs some speed next to big fires. (Issue 53)
+- **Small dot instead of the aiming circle:** Settings > Controls > Aiming Circle. Like the circle, it is blue when your lightning reaches what you
+  aim at and grey when it is too far away. (Issue 55)
+- **Camera Follows Cole now works for controllers too:** switch it off and the view stays where you left it, while you run and after aiming. Until
+  now it was only for the mouse. In Settings > Controls. (Issue 55)
 - **Faster in wide views:** 5 to 11 % more frames in our measurements, most with Detail Distance turned up. From the newest version of dombom645's inFAMOUSreborn-tuned.
 - **Minimized, the game rests:** it goes on with its sound, but at 30 FPS, so your graphics card gets a break. *By dombom645.*
 

@@ -613,6 +613,28 @@
       "defaults": { "ADAPT_LOD": "0" }
     },
     {
+      "id": "pad_mouse_follow",
+      "label": "Camera Follows Cole",
+      "group": "Controls",
+      "help": "The view turns back by itself while Cole moves and after aiming. Off: it stays where you left it. Mouse: needs Native mouse look.",
+      "choices": [
+        { "label": "On (original)", "set": { "PAD_MOUSE_FOLLOW": "1" } },
+        { "label": "Off", "set": { "PAD_MOUSE_FOLLOW": "0" } }
+      ],
+      "defaults": { "PAD_MOUSE_FOLLOW": "1" }
+    },
+    {
+      "id": "aim_dot",
+      "label": "Aiming Circle",
+      "group": "Controls",
+      "help": "What you see in the middle while you aim.",
+      "choices": [
+        { "label": "Circle (original)", "set": { "AIM_DOT": "0" } },
+        { "label": "Small Dot", "set": { "AIM_DOT": "1" } }
+      ],
+      "defaults": { "AIM_DOT": "0" }
+    },
+    {
       "id": "kbm_glyphs",
       "label": "Button Prompts",
       "group": "Controls",
@@ -762,17 +784,6 @@
         { "label": "On", "set": { "PAD_MOUSE_INVERT_Y": "1" } }
       ],
       "defaults": { "PAD_MOUSE_INVERT_Y": "0" }
-    },
-    {
-      "id": "pad_mouse_follow",
-      "label": "Camera Follows Cole",
-      "group": "Controls",
-      "help": "The view turns back behind Cole when the mouse rests while he moves. Off: only the mouse turns it. For Native mouse look.",
-      "choices": [
-        { "label": "On (original)", "set": { "PAD_MOUSE_FOLLOW": "1" } },
-        { "label": "Off", "set": { "PAD_MOUSE_FOLLOW": "0" } }
-      ],
-      "defaults": { "PAD_MOUSE_FOLLOW": "1" }
     },
     {
       "id": "pad_run_default",

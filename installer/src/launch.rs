@@ -553,6 +553,22 @@ const QUALITY: &[Row] = &[
 
 const CONTROLS: &[Row] = &[
     Row {
+        key: "PAD_MOUSE_FOLLOW",
+        label: "Camera Follows Cole",
+        hint: "The view turns back by itself while Cole moves and after aiming. Off: it stays where you left it. Mouse: needs Native mouse look.",
+        vals: &["1", "0"],
+        names: &["On (original)", "Off"],
+        fallback: 0,
+    },
+    Row {
+        key: "AIM_DOT",
+        label: "Aiming Circle",
+        hint: "What you see in the middle while you aim.",
+        vals: &["0", "1"],
+        names: &["Circle (original)", "Small Dot"],
+        fallback: 0,
+    },
+    Row {
         key: "KBM_GLYPHS",
         label: "Button Prompts",
         hint: "Automatic follows whichever device you used last.",
@@ -646,14 +662,6 @@ const CONTROLS: &[Row] = &[
         hint: "Move the mouse up to look down.",
         vals: &["0", "1"],
         names: &["Off", "On"],
-        fallback: 0,
-    },
-    Row {
-        key: "PAD_MOUSE_FOLLOW",
-        label: "Camera Follows Cole",
-        hint: "The view turns back behind Cole when the mouse rests while he moves. Off: only the mouse turns it. For Native mouse look.",
-        vals: &["1", "0"],
-        names: &["On (original)", "Off"],
         fallback: 0,
     },
     Row {
@@ -933,6 +941,7 @@ const INI_ORDER: &[&str] = &[
     "PAD_MOUSE_AIM",
     "PAD_MOUSE_INVERT_Y",
     "PAD_MOUSE_FOLLOW",
+    "AIM_DOT",
     "PAD_RUN_DEFAULT",
     "PAD_PORT_DZ",
     "PAD_DZ_RIGHT",

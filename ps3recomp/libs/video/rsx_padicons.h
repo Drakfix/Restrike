@@ -100,10 +100,51 @@ static inline int mapi_hit(u32 w, u32 h, u32 cs)
     for (int i = 0; i < s_mapi_n; i++) if (s_mapi_pic[i].csum == cs && s_mapi_pic[i].w == w) return MAPI_BASE + i + 1;
     return 0;
 }
+/* AIMING DOT (issue 55): the circle in the middle while aiming is six rings of 64x64, 32 texels wide: a dark edge, a white one and four broken ones
+ * that turn. The game colours them, so a dot drawn here in place of every ring keeps what the circle tells. Settings menu > Controls > Aiming
+ * Circle, key AIM_DOT (0 = the circle). Same way as above. */
+#define DOT_BASE 128                  /* index + 1 of a ring = 129.. */
+#define DOT_PICS 6
+#define DOT_K 8                       /* times as large as the game's */
+static const struct { u32 csum; u64 fnv; } s_dot_id[DOT_PICS] = { { 0x8816736Au, 0x9C741F0BE66C86C5ull },   /* the dark edge */
+    { 0xED4E8F52u, 0x29E9E26A12908A15ull }, { 0x17D831DFu, 0x467CA41738CD617Dull }, { 0x9E5EE847u, 0x135A7EC657A93A4Bull }, { 0xA1FDE330u, 0xD9A25864DCA7142Cull }, { 0xF2236926u, 0xB07B1908A0247AD1ull } };
+static PiPic s_dot_pic; static u8* s_dot_px[2]; static int s_dot_on = 0;   /* px: 0 the dark one, 1 the white one; on: changed only by dot_frame */
+extern volatile int g_ui_aim_dot;     /* rsx_ui_overlay.c: -1 env, 0 the game's circle, 1 the dot */
+static void pi_block(u8* d, float p[16][4]);
+static int dot_make(void)
+{
+    PiPic* const p = &s_dot_pic; u32 tot = 0; p->w = p->h = 64u; p->W = p->H = 64u * DOT_K; p->nlev = PI_LEV;
+    for (u32 l = 0; l < p->nlev; l++) { p->lofs[l] = tot; tot += (p->W >> l) * (p->H >> l); }
+    for (int k = 0; k < 2; k++) {
+        u8* const px = (u8*)malloc(tot); if (!px) return 0;
+        const float R = k ? 2.4f : 3.5f, c = k ? 1.0f : 0.0f;   /* the game's texels */
+        for (u32 l = 0; l < p->nlev; l++) { const u32 n = p->W >> l; const float s = 64.0f / (float)n, soft = s > 0.7f ? s : 0.7f;
+            for (u32 y = 0; y < n; y += 4) for (u32 x = 0; x < n; x += 4) { float q[16][4];
+                for (u32 i = 0; i < 16; i++) { const float u = ((float)(x + (i & 3u)) + 0.5f) * s - 32.0f, v = ((float)(y + (i >> 2)) + 0.5f) * s - 32.0f, a = (R - sqrtf(u * u + v * v)) / soft + 0.5f;
+                    q[i][0] = q[i][1] = q[i][2] = c; q[i][3] = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a; }
+                pi_block(px + p->lofs[l] + ((size_t)(y / 4u) * (n / 4u) + x / 4u) * 16u, q); } }
+        s_dot_px[k] = px;
+    }
+    return 1;
+}
+static void dot_frame(void)
+{
+    static int env = -1, made = -1; if (env < 0) { const char* e = getenv("AIM_DOT"); env = e && *e == '1'; }
+    int on = (g_ui_aim_dot >= 0 ? g_ui_aim_dot : env) != 0;
+    if (on && made < 0) made = dot_make();
+    on = on && made > 0;
+    if (on != s_dot_on) { s_dot_on = on; static int n = 0; if (n < 40) { n++; fprintf(stderr, "[AIMDOT] aiming: %s%c", on ? "a dot" : "the game's circle", 10); } }
+}
+static inline int dot_hit(u32 w, u32 h, u32 cs)
+{
+    if (w != 64u || h != 64u) return 0;
+    for (int i = 0; i < DOT_PICS; i++) if (s_dot_id[i].csum == cs) return DOT_BASE + i + 1;
+    return 0;
+}
 /* once per frame, before its first texture */
 static void pi_frame(void)
 {
-    mapi_frame();
+    mapi_frame(); dot_frame();
     if (!s_pi_state) pi_load();
     if (s_pi_state < 0) return;
     static int env = -2;
@@ -139,6 +180,7 @@ static int s_pi_var = 0;              /* the frame being looked up now: 0 = roun
 /* our picture for one of the game's (size, format, checksum of the guest bytes); 0 = none, else index + 1 */
 static inline int pi_hit(u32 w, u32 h, u32 basef, int cube, u32 cs)
 {
+    if (s_dot_on && !cube && basef == 0x88u) { const int m = dot_hit(w, h, cs); if (m) return m; }
     if (s_mapi_on && !cube && basef == 0x88u) { const int m = mapi_hit(w, h, cs); if (m) return m; }
     if (s_pi_show < 0 || cube || basef != 0x88u || (w != 512u && w != 32u && w != 64u) || h > 256u) return 0;
     if (w == 64u) return !s_pi_cross && h == 64u && cs == s_pi_pic[PI_CROSS].csum ? PI_CROSS + 1 : 0;
@@ -210,6 +252,7 @@ static DWORD WINAPI pi_thread(LPVOID a)
 /* the pixels for an upload: checked against the whole picture of the game; NULL = leave the game's */
 static const u8* pi_take(int i, const u8* guest, u32 nb, const PiPic** out)
 {
+    if (i > DOT_BASE) { if (nb != 64u * 64u || kg_fnv(guest, nb) != s_dot_id[i - DOT_BASE - 1].fnv) return NULL; *out = &s_dot_pic; return s_dot_px[i > DOT_BASE + 1]; }
     if (i > MAPI_BASE) { const PiPic* const m = &s_mapi_pic[i - MAPI_BASE - 1]; if (nb != m->w * m->h || kg_fnv(guest, nb) != m->fnv) return NULL; *out = m; return s_mapi_px + m->lofs[0]; }
     const PiPic* p = &s_pi_pic[i - 1]; u8* px = s_pi_set[s_pi_show].px;
     if (!px || nb != p->w * p->h || kg_fnv(guest, nb) != p->fnv) return NULL;

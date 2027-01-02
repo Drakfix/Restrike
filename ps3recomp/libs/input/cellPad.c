@@ -369,6 +369,7 @@ static float s_orbit_dt;                                /* seconds since that ca
 static int s_stick_is_mouse;                            /* the right stick the game sees now is ours */
 static double s_aim_ms = -1e9;                          /* when the aiming camera last ran for the mouse */
 static int s_look_is_mouse;                             /* the player last looked around with the mouse, not with the stick */
+static int s_look_is_stick;                             /* ... with the stick, or by aiming with a controller */
 
 static double pad_ms(void)
 {
@@ -416,16 +417,27 @@ static int pad_mouse_heard(u32 ctrl)
     if (ctrl != last) { last = ctrl; if (n < 40) { n++; printf("[mouse] camera listens to controller %08X%s\n", ctrl, ctrl == s_mouse_ctrl ? "" : " (not the player's)"); fflush(stdout); } }
     return ctrl == s_mouse_ctrl;
 }
+static int pad_follow_off(void)
+{   /* the setting Camera Follows Cole */
+    static int env = -1; if (env < 0) env = pad_envi("PAD_MOUSE_FOLLOW", 1) != 0;
+    return !(g_ui_mouse_follow >= 0 ? g_ui_mouse_follow : env);
+}
 /* Third-person camera (func_00073AB8), where it asks whether the right stick is pushed: does the mouse steer? For a while after the
  * last movement it still does, so the view stays where it was put. Without that the camera went back to its own ways in every frame
  * without a count (a slow hand, or more frames than the mouse sends), and to and fro between the two. */
 static int pad_mouse_steers(void)
 {
     static double hold = -1; if (hold < 0) hold = pad_envi("PAD_MOUSE_HOLD", 2500);
-    static int env = -1; if (env < 0) env = pad_envi("PAD_MOUSE_FOLLOW", 1) != 0;
     /* PAD_MOUSE_FOLLOW=0 ("Camera Follows Cole" off): for good, until a controller's stick is used */
-    if (!(g_ui_mouse_follow >= 0 ? g_ui_mouse_follow : env) && s_look_is_mouse) return 1;
+    if (s_look_is_mouse && pad_follow_off()) return 1;
     return pad_ms() - s_orbit_ms < hold;
+}
+/* The same for a controller (issue 55): with the switch off, a stick at rest counts as one that is pushed by nothing, so the view stays
+ * where the stick or the aiming left it. Without a mouse, too. */
+static int pad_stick_holds(void)
+{
+    if (s_right_stick) { s_look_is_stick = 1; s_look_is_mouse = 0; }
+    return s_look_is_stick && !s_look_is_mouse && pad_follow_off();
 }
 int ps3_pad_mouse_orbit(u32 cam, u32 ctrl)
 {
@@ -435,12 +447,12 @@ int ps3_pad_mouse_orbit(u32 cam, u32 ctrl)
     mouse_take_over(&s_orbit_in, &s_aim_in);
     const double since = (pad_ms() - s_orbit_in.ms) * 0.001;
     s_orbit_dt = since < 0.05 ? (float)since : 0.05f;
-    if (!pad_mouse_native()) return 0;
+    if (!pad_mouse_native()) return pad_mouse_heard(ctrl) && pad_stick_holds();
     const int moved = pad_mouse_take(&s_orbit_in, &s_orbit_dx, &s_orbit_dy);
     if (!pad_mouse_heard(ctrl)) { s_orbit_dx = s_orbit_dy = 0; s_orbit_ms = -1e9; return 0; }
     if (moved) { s_orbit_ms = pad_ms(); s_look_is_mouse = 1; }
     if (s_right_stick) s_look_is_mouse = 0;
-    return g_pad_mouse_captured && !s_pad_kbm_map_active && pad_mouse_steers();
+    return pad_stick_holds() || (g_pad_mouse_captured && !s_pad_kbm_map_active && pad_mouse_steers());
 }
 /* ... and where it has its new angles: yaw (left is more), pitch (down is more), distance.
  * cam+0x290 holds an axis (1 yaw, 2 pitch). Only the lesson at the start of the story sets it: "look up at the chopper", then
@@ -449,14 +461,14 @@ int ps3_pad_mouse_orbit(u32 cam, u32 ctrl)
  * down can be quicker: the highest view the game allows still has the chopper in it. */
 void ps3_pad_mouse_orbit_turn(u32 cam, float* a)
 {
-    if (!pad_mouse_native()) return;
-    if (s_look_is_mouse && pad_ms() - s_aim_ms < 2000.0) {
+    const int native = pad_mouse_native();
+    if ((native ? s_look_is_mouse || pad_stick_holds() : pad_stick_holds()) && pad_ms() - s_aim_ms < 2000.0) {
         static MouseTilt tilt;
         const u32 view = vm_read32(cam + 0x108);     /* the picture's own camera; +0x70: where it looks */
         const float x = view ? pad_rdf(view + 0x70) : 0.0f, y = view ? pad_rdf(view + 0x74) : 0.0f, z = view ? pad_rdf(view + 0x78) : 0.0f, n = x * x + y * y + z * z;
         if (n > 0.9f && n < 1.1f) a[1] += mouse_tilt(&tilt, s_aim_ms, pad_rdf(cam + 0x184) + atan2f(z, sqrtf(x * x + y * y)), 0.15f * s_orbit_dt);
     }
-    if (!s_orbit_dx && !s_orbit_dy) return;
+    if (!native || (!s_orbit_dx && !s_orbit_dy)) return;
     const float pct = pad_mouse_pct(0);
     float yaw = -mouse_radians(s_orbit_dx, MOUSE_LOOK_DEG, pct), pitch = (float)pad_mouse_down() * mouse_radians(s_orbit_dy, MOUSE_LOOK_DEG, pct);
     s_orbit_dx = s_orbit_dy = 0;
@@ -474,7 +486,7 @@ int ps3_pad_mouse_free(void)
 {
     const double now = pad_ms();
     /* also after aiming: on its walk back out the view would swing a degree to the side and back */
-    return s_native && (now - s_orbit_ms < 150.0 || (s_look_is_mouse && now - s_aim_ms < 400.0));
+    return (s_native && now - s_orbit_ms < 150.0) || (((s_native && s_look_is_mouse) || pad_stick_holds()) && now - s_aim_ms < 400.0);
 }
 /* ... only its distance is not: a[2], right after that. Behind a corner the camera can be 3 m closer to Cole than next to it. Closer goes
  * at once, or the wall would be in the picture; back out it glides, as nobody asked for that jump. cam+0x188 = the distance now. */
@@ -485,13 +497,14 @@ void ps3_pad_mouse_orbit_distance(u32 cam, float* a, int cut)
     const float most = s_orbit_dt * (400.0f + 6.0f * more);   /* cm */
     if (more > most) a[2] = was + most;
 }
+static void pad_stick_aims(void) { s_look_is_stick = 1; if (pad_stick_holds()) s_aim_ms = pad_ms(); }   /* the view stays where it is when the aiming ends */
 /* Aiming camera (func_00085440), in front of what the right stick does. limits: lowest and highest pitch. zoom: the game's own
  * factor, 1 until the view is zoomed in. 1 = nothing left for the stick to do. */
 int ps3_pad_mouse_aim(u32 cam, u32 limits, double zoom)
 {
     long dx, dy;
     mouse_test_log(2);
-    if (!pad_mouse_native()) return 0;
+    if (!pad_mouse_native()) { if (pad_mouse_heard(s_aim_ctrl)) pad_stick_aims(); return 0; }
     mouse_take_over(&s_aim_in, &s_orbit_in);
     const int moved = pad_mouse_take(&s_aim_in, &dx, &dy);
     mouse_test_track(cam);
@@ -506,7 +519,7 @@ int ps3_pad_mouse_aim(u32 cam, u32 limits, double zoom)
     /* The game's help with aiming (it pulls towards an enemy, and slows down near one) is for the stick. A mouse that lies still must not
      * see the view move, so it stays off until the stick is used again. */
     if (s_right_stick) s_look_is_mouse = 0;
-    if (!s_look_is_mouse) return 0;
+    if (!s_look_is_mouse) { pad_stick_aims(); return 0; }
     s_aim_ms = s_orbit_ms = pad_ms();   /* the view stays where it is when the aiming ends, too */
     pad_wrf(cam + 0x250, 0.0f);      /* the turning speeds of the stick */
     pad_wrf(cam + 0x254, 0.0f);
@@ -556,8 +569,9 @@ static void pad_mouse_as_stick(u32 ctrl, long dx, long dy, double dt)
 void ps3_pad_mouse_inject(u32 ctrl)
 {
     if (ctrl && vm_read32(ctrl + 0x20) == 0) mouse_test_log(0);
-    if (!pad_kbm_on() || !pad_mouse_direct() || !ctrl || vm_read32(ctrl + 0x20) != 0) return;
+    if (!ctrl || vm_read32(ctrl + 0x20) != 0) return;
     s_mouse_ctrl = ctrl;
+    if (!pad_kbm_on() || !pad_mouse_direct()) return;
     static float s_max;
     if (!s_max) { const char* e = getenv("PAD_MOUSE_MAX"); s_max = e && *e ? (float)atof(e) : 8.0f; if (s_max < 1.0f) s_max = 1.0f; }
     static double s_t0;
