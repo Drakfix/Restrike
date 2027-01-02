@@ -26,39 +26,38 @@
   <a href="#credits">Credits</a>
 </p>
 
-Restrike runs the first inFamous (PlayStation 3, 2009) as a normal Windows program. It is not an emulator: the game's own PS3 code is
-translated to C++, and your PC builds it from your copy of the game.
+Restrike is a native Windows port of inFamous (PlayStation 3, 2009). The original PS3 code is translated to C++ and compiled on your PC from
+your own copy of the game.
 
-The PS3 game was made for 30 FPS, and plenty of it breaks when it runs faster. Trains stop and don't start again, turrets aim too
-well, and in one mission the helicopter can be missing. Much of Restrike is finding those and fixing them.
+The game was designed around 30 FPS, and parts of it misbehave at higher frame rates: trains stop for good, turrets become too accurate, and a
+helicopter can go missing in one mission. Restrike corrects these faults and adds modern controls, graphics options and a Photo Mode.
 
-It is a fork of [inFAMOUSreborn Tuned](https://github.com/dombom645/inFAMOUSreborn-tuned) by **dombom645**, which is a fork of
-[inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **whompay** and contributors. Most of the speed is
-dombom645's work.
+It is based on [inFAMOUSreborn Tuned](https://github.com/dombom645/inFAMOUSreborn-tuned) by **dombom645**, which builds on
+[inFAMOUSreborn](https://github.com/whompay/inFAMOUSreborn) by **whompay** and contributors. Most of the performance work is dombom645's.
 
 **You need your own copy of the game**: the European disc (`BCES00220`, `BCES00591` or `BCES00609`), the USA disc (`BCUS98119`) or the USA PlayStation
 Store version (`NPUA80480`). The game is not included here; the patches quote parts of its translated code.
 
 > [!NOTE]
-> We haven't played the whole story ourselves yet, so expect a bug here and there. If you find one, [tell us here](#reporting-a-problem), not dombom645 or whompay.
+> Restrike is in active development, and we are still playing through the whole story. Please report problems [here](#reporting-a-problem).
 
-## The short version
+## Overview
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>167 fps on an RTX 4060</b><br>With a Ryzen 7 5800X3D: the average at default settings, 1080p with DLAA. <a href="#how-it-runs">More numbers</a></td>
-    <td width="33%" valign="top"><b>A mouse that aims</b><br>It no longer pretends to be a controller stick. A full turn is 11 cm at 800 DPI.</td>
-    <td width="33%" valign="top"><b>Photo Mode</b><br>F2 stops the world and lets you fly around in it. By AletheiaXeno.</td>
+    <td width="33%" valign="top"><b>High frame rates</b><br>167 fps on average with an RTX 4060 and a Ryzen 7 5800X3D, at 1080p with DLAA. <a href="#how-it-runs">Measurements</a></td>
+    <td width="33%" valign="top"><b>Native mouse look</b><br>Direct and consistent at any speed. 11 cm for a full turn at 800 DPI.</td>
+    <td width="33%" valign="top"><b>Photo Mode</b><br>Free camera, 17 filters and 19 frames. Press F2. By AletheiaXeno.</td>
   </tr>
   <tr>
-    <td valign="top"><b>DLSS, DLAA, FSR 3</b><br>The launcher fetches the files. No hunting for DLLs.</td>
-    <td valign="top"><b>Lightning Storm by tilting</b><br>Like on the PS3, with a DualSense or DualShock 4. The left stick works too.</td>
-    <td valign="top"><b>All 49 trophies</b><br>In the pause menu, and as achievements in RecompLauncher.</td>
+    <td valign="top"><b>DLSS, DLAA and FSR 3</b><br>Downloaded and added by the launcher.</td>
+    <td valign="top"><b>Motion controls</b><br>Steer the Lightning Storm by tilting a DualSense or DualShock 4.</td>
+    <td valign="top"><b>49 trophies</b><br>Listed in the pause menu, and unlocked as achievements in RecompLauncher.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Ultrawide</b><br>Up to 32:9 with a wider view. Or 5:4, if that monitor is still alive.</td>
-    <td valign="top"><b>Your PS3 mods</b><br>Xbox buttons, another jacket for Cole: mods that swap pictures work here too.</td>
-    <td valign="top"><b>200 MB, not Visual Studio</b><br>Setup only downloads the parts that build the game.</td>
+    <td valign="top"><b>Ultrawide</b><br>Aspect ratios from 5:4 to 32:9 with a wider view. Experimental.</td>
+    <td valign="top"><b>PS3 picture mods</b><br>Button prompts, HUD colours and outfits made for the original game.</td>
+    <td valign="top"><b>Compact Setup</b><br>Downloads about 200 MB of build tools and prepares everything.</td>
   </tr>
 </table>
 
@@ -66,13 +65,11 @@ Store version (`NPUA80480`). The game is not included here; the patches quote pa
 
 ## Install
 
-There are three ways. They all build the same game.
-
 | | |
 |---|---|
-| **[Restrike Setup](#with-restrike-setup)** | The usual way. One download, and Restrike's own launcher keeps it up to date. |
-| **[RecompLauncher](#with-recomplauncher)** | If your other recompiled games live there. It does the updates and backs up your saves. |
-| **[Quiver Launcher](#with-quiver-launcher)** | Downloads Restrike Setup for you. From there it is the same as the first one. |
+| **[Restrike Setup](#with-restrike-setup)** | Recommended. Includes Restrike's own launcher, which handles updates, mods and saves. |
+| **[RecompLauncher](#with-recomplauncher)** | For players who keep their recompiled games there. Updates and save backups run through it. |
+| **[Quiver Launcher](#with-quiver-launcher)** | Downloads Restrike Setup, which then installs the game. |
 
 ### With Restrike Setup
 
@@ -85,7 +82,7 @@ There are three ways. They all build the same game.
 <p align="center"><img src="docs/images/setup.png" alt="Restrike Setup" width="820"></p>
 
 Setup gets what the build needs if it is missing: it installs Python, and it downloads Microsoft's build tools (about 200 MB) into
-Restrike's folder. Visual Studio is not needed. An installation of Tuned or of the
+Restrike's folder. An installation of Tuned or of the
 original version stays separate: Setup refuses its folder. You can copy its saves under **Saves** in the launcher.
 dombom645's own version is on [their Releases page](https://github.com/dombom645/inFAMOUSreborn-tuned/releases).
 
@@ -114,10 +111,10 @@ An installation made with Setup is separate and stays as it is.
 ### With Quiver Launcher
 
 1. Open [Restrike's page](https://quiverlauncher.com/apps/infamous-restrike) and press **Open in Quiver Launcher**.
-2. Quiver downloads Restrike Setup. Go on as [above](#with-restrike-setup).
-3. For updates, use Restrike's launcher. Running Setup again is not needed.
+2. Quiver downloads Restrike Setup. Continue as described [above](#with-restrike-setup).
+3. Later updates come through Restrike's own launcher.
 
-Quiver holds new versions back for a while to check them, so it can be a version or two behind this page.
+Quiver reviews new versions before offering them, so they appear there some time after their release here.
 
 ### Which copies work
 
@@ -137,7 +134,7 @@ Setup needs the game's program file unlocked (`EBOOT.elf`), or RPCS3 to unlock i
 with a game that already had its `EBOOT.elf`. If Setup can't unlock yours, install the game and its license (`.rap`) in RPCS3,
 use **Utilities > Decrypt PS3 Binaries** there on `USRDIR\EBOOT.BIN`, and start Setup again.
 
-A game folder is used where it is and not copied, so keep it there. All other versions are refused,
+A game folder is used in its original place, so keep it there. All other versions are refused,
 because each has a different program file.
 
 The European and the USA versions name their saves differently. **Saves** > **Copy from another install** converts them on the way. A European
@@ -188,56 +185,55 @@ the same as **Update now** without the window.
 
 ## What Restrike adds
 
-### Above 30 FPS
+### Fixes for high frame rates
 
-Many things in this game happen once per frame. At 240 FPS they happen eight times as often, and it shows. Some of what is fixed:
+Many things in the game happen once per frame, which makes them eight times as frequent at 240 FPS. Restrike keeps them at their original pace:
 
-- In "Hunt for the Ray Sphere" the helicopter could be missing. When it was there, hits made it swing more than twice as fast.
-- Above about 100 FPS, a train that had stopped never started again.
-- Enemies spotted a half hidden Cole far too soon, and turrets aimed better the faster your PC was.
-- A burn in the first mission that takes 17 health at 30 FPS took 142 at 240.
-- Shock grenades grew long spikes, smoke drifted at the wrong speed, and above 120 FPS sounds stopped fading in and out.
+- **Missions:** the helicopter in "Hunt for the Ray Sphere" always appears and reacts to hits as on the PS3. Burns in the first mission take the
+  original 17 health, where 240 FPS used to raise that to 142.
+- **Trains** continue their route after a stop.
+- **Enemies and turrets** notice, aim and choose targets as on the PS3.
+- **Effects and sound:** shock grenades, smoke, debris and sound fades follow the original timing.
 
-SamiEnazi found several of these in their own port ([credits](#credits)).
+Several of these faults were found by SamiEnazi in their own port ([credits](#credits)).
 
 ### Controls
 
-- **Mouse:** the same hand movement turns the view by the same angle, fast or slow. No aim assist. The old way is still there under
-  **Settings** > **Controls** > **Mouse Look**.
-- **Lightning Storm:** tilt the controller, or use the left stick, or **A** and **D**.
-- **Camera:** it can stay where you left it instead of turning back behind Cole, and a small dot can replace the big aiming circle. Both are off at
-  first, under **Settings** > **Controls** > **Camera and aiming**.
-- **Forward roll:** Cole used to snap upright at the end of it. He doesn't now. **Settings** > **Game** > **Forward Roll** brings the snap back.
-- **Running:** if you're tired of holding Shift, **Default Movement (Keyboard)** in the settings turns it around.
+- **Mouse look:** the same hand movement always turns the view by the same angle. **Settings** > **Controls** > **Mouse Look**.
+- **Lightning Storm:** steered by tilting the controller, with the left stick, or with **A** and **D**.
+- **Camera Follows Cole** can be switched off, which keeps the view where you left it. **Settings** > **Controls**.
+- **Aiming Circle** offers a small dot as an alternative to the original circle. **Settings** > **Controls**.
+- **Forward Roll** ends in a smooth movement. The original animation is available under **Settings** > **Game**.
+- **Default Movement (Keyboard)** can be set to running, with Shift for walking.
 
 ### Photo Mode
 
-Stop the world, fly the camera, hide the HUD. There are 17 filters, 19 frames and sliders for brightness, color and more. **F2**, or **View** + **A** on a
-controller. AletheiaXeno wrote it.
+Pause the world, move the camera freely and take a picture without the HUD. Photo Mode includes 17 filters, 19 frames and controls for
+brightness, color and more. Open it with **F2**, or **View** + **A** on a controller. Made by AletheiaXeno.
 
-### Picture
+### Graphics
 
-- **Aspect ratios from 5:4 to 32:9.** You see more at the sides, nothing is stretched. Nobody has played the whole game that way yet, so it counts as
-  experimental. **Settings** > **Display** > **Aspect Ratio**.
-- **Ambient Occlusion, Bounced Light and Sun Glow** add soft shadows in corners, colour from lit walls and signs, and sky light around the edges of
-  buildings. They are off, because the PS3 game didn't have them. **Settings** > **Graphics**.
-- **Fog, bloom, the colour filter and the black bars in cutscenes** can each go, if you don't like them. **Settings** > **Graphics** > **Effects**.
-- With a high detail distance the picture used to freeze, and on some starts textures were green. Both are fixed.
+- **Aspect ratios from 5:4 to 32:9** with a wider view. Experimental. **Settings** > **Display** > **Aspect Ratio**.
+- **Ambient Occlusion, Bounced Light and Sun Glow:** soft shadows in corners, colour reflected from lit walls and signs, and sky light around
+  buildings. Optional, under **Settings** > **Graphics**.
+- **Fire and Smoke** scale with your resolution.
+- **Distance Fog, Bloom, Colour Filter and Cutscene Black Bars** each have a switch under **Settings** > **Graphics** > **Effects**.
+- **Stable picture** at high detail distances.
 
 ### Menus
 
-- **F12** opens the settings in the middle of the game, **F10** the cheats ([all keys](#playing)).
-- The save screen shows what is in a save before you load it: karma, progress, powers, districts, dead drops, blast shards and stunts.
-- Button pictures switch with you between keyboard and controller.
-- All 49 trophies have a page in the pause menu. AletheiaXeno made that too.
+- **Settings** (**F12**) and **cheats** (**F10**) open at any time while you play ([all keys](#playing)).
+- **Save screen** with karma, progress, powers, districts, dead drops, blast shards and stunts for each save.
+- **Button prompts** that follow your keyboard or controller.
+- **Trophies** in the pause menu, made by AletheiaXeno.
 
-### Launcher and updates
+### Launcher
 
-- Settings, mods and saves are in the launcher. They come from dombom645's. The picture behind them is from your own copy of the game.
-- An update tells you what is new and how long it will take. If you don't like it, go back.
-- DLSS, DLAA and FSR 3 are one button each ([how](#dlss-and-fsr-optional)).
-- The USA PlayStation Store version (`NPUA80480`) works, and saves can move between it and the European disc ([which copies work](#which-copies-work)).
-- Own the Gigawatt Blades? **Mods & DLC** takes your own file.
+- **Settings, mods and saves** in one place, based on dombom645's launcher.
+- **Updates** with release notes and an estimate of how long they take. The previous version can be restored.
+- **DLSS, DLAA and FSR 3** added at the press of a button ([details](#dlss-and-fsr-optional)).
+- **Saves** can be converted between the European disc and the USA PlayStation Store version ([supported copies](#which-copies-work)).
+- **Gigawatt Blades:** owners of the add-on can install their own file under **Mods & DLC**.
 
 The [changelog](CHANGELOG.md) has everything else, version by version. What was measured, and what did not work, is in
 [docs/perf/TUNED_BASE.md](docs/perf/TUNED_BASE.md).
@@ -336,7 +332,7 @@ CPU were switched off for the game, and everything else stayed the same:
 | 4 / 8 | 113 fps | 83 fps |
 | 4 / 4 | 87 fps | 56 fps |
 
-This is a rough guide, not a promise. The cores that were left are still those of a fast, recent CPU with an unusually large 96 MB
+Please take this as a rough guide. The cores that were left are still those of a fast, recent CPU with an unusually large 96 MB
 cache. **A real older CPU will be slower than this.** The numbers are from one place, the plaza at the start, at 1080p without a
 frame rate limit; other places can be heavier. They are higher than the number at the top of this page because that one was measured
 from outside the game, with a tool that takes some speed itself.
@@ -413,44 +409,44 @@ Good to know:
 ## Questions
 
 <details>
-<summary><b>Is the game in the download?</b></summary>
+<summary><b>Is the game included?</b></summary>
 
-No. You need your own copy. The patches quote a few lines of its translated code, and that is all.
-
-</details>
-
-<details>
-<summary><b>Windows says it does not know the publisher</b></summary>
-
-That is because Setup is not signed. If you want to check your download, every release has the checksums in `SHA256SUMS.txt`.
+Restrike requires your own copy. The patches quote parts of its translated code.
 
 </details>
 
 <details>
-<summary><b>Do I lose my saves when I update?</b></summary>
+<summary><b>Why does Windows show a warning about the publisher?</b></summary>
 
-No, updates don't touch them. You can also make a backup under **Saves** in the launcher.
-
-</details>
-
-<details>
-<summary><b>I already play Tuned. Can I bring my saves?</b></summary>
-
-Yes: **Saves** > **Copy from another install**. It also converts between the European and the USA version.
+Setup is unsigned. The checksums of every release are listed in `SHA256SUMS.txt`.
 
 </details>
 
 <details>
-<summary><b>It stutters</b></summary>
+<summary><b>Are my saves kept when I update?</b></summary>
 
-Try **Settings** > **Display** > **Graphics Memory** on Reserved. If that doesn't help, press **F1** twice while it happens and put what you see in your report.
+Yes. The launcher can also create backups under **Saves**.
 
 </details>
 
 <details>
-<summary><b>Linux? Steam Deck? Android?</b></summary>
+<summary><b>Can I use my saves from Tuned?</b></summary>
 
-Not yet. We want to, but nobody has started on it.
+Yes, with **Saves** > **Copy from another install**. Saves are converted between the European and the USA version on the way.
+
+</details>
+
+<details>
+<summary><b>What can I do about short drops in the frame rate?</b></summary>
+
+Set **Settings** > **Display** > **Graphics Memory** to Reserved. Pressing **F1** twice shows frame times and hardware load, which are useful in a report.
+
+</details>
+
+<details>
+<summary><b>Is there a version for Linux, Steam Deck or Android?</b></summary>
+
+Restrike runs on Windows. Linux and Android are planned for later.
 
 </details>
 
@@ -479,8 +475,8 @@ This part is dombom645's work and mostly their own description. The numbers come
 <summary><b>Everything Tuned brought</b></summary>
 
 - **Button icons for your controller** in high resolution: DualShock 3 and 4, DualSense, Xbox 360, One and Series, and Switch
-  Pro. The game picks the set by itself, or you choose one under **Settings** > **Controls**. Button mods come first. They
-  are not official icons: dombom645 drew them in the style of the game.
+  Pro. The game picks the set by itself, or you choose one under **Settings** > **Controls**. Button mods come first. dombom645
+  drew them in the style of the game.
 - **A better picture with DLSS, DLAA and FSR 3:** the upscaler now knows how cars, people and the train move, so they no longer
   turn into haze far away. Pedestrians are no longer transparent at a distance, and trash on the water at the
   coast no longer flashes black.
@@ -594,4 +590,4 @@ See [installer/README.md](installer/README.md) for every step and the maintainer
 
 ---
 
-<p align="center"><sub>A fan project. Sony and Sucker Punch have nothing to do with it. inFAMOUS and PlayStation belong to them.</sub></p>
+<p align="center"><sub>Restrike is an unofficial fan project without any connection to Sony or Sucker Punch Productions. inFAMOUS and PlayStation are trademarks of Sony Interactive Entertainment.</sub></p>

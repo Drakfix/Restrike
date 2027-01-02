@@ -1,22 +1,19 @@
-# Helping out
+# Contributing to Restrike
 
-You don't have to write code. A good bug report helps just as much.
+Bug reports, ideas and code are all welcome.
 
-## Found a bug?
+## Reporting a bug
 
-Use the [bug report form](https://github.com/Drakfix/Restrike/issues/new/choose) and attach the log
-([where it is](README.md#reporting-a-problem)). Without it we are mostly guessing. Have a quick look at the
-[open issues](https://github.com/Drakfix/Restrike/issues) first, in case somebody was faster.
+Use the [bug report form](https://github.com/Drakfix/Restrike/issues/new/choose) and attach your log
+([where to find it](README.md#reporting-a-problem)). Please check the [open issues](https://github.com/Drakfix/Restrike/issues) first.
 
-Bugs in Restrike belong here, not with dombom645 or whompay.
+## Contributing code
 
-## Want to change something?
+- Open an issue before starting on a larger change, so we can agree on the approach.
+- Keep each pull request to one topic and describe how you tested it: game version, location or mission, and frame rate.
+- Credit the people whose work or ideas you build on.
+- Build instructions are in the [README](README.md#for-developers) and in [installer/README.md](installer/README.md).
 
-- For anything big, open an issue first. It would be a shame if you built something we can't use.
-- One thing per pull request, please. Tell us how you tested it: which version of the game, where in the game, at how many FPS.
-- If you build on somebody's work or idea, name them.
-- How to build: [README](README.md#for-developers) and [installer/README.md](installer/README.md).
+## Game files
 
-## Never put game files in here
-
-No textures, models, sounds, saves, program files, or links to copies of the game. We can't accept those, whatever they are for.
+Contributions must be free of game data: textures, models, sounds, saves, program files and links to copies of the game.
