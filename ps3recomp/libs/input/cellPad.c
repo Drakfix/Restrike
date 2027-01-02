@@ -81,6 +81,8 @@ typedef struct {
     u8   press_square;
     u8   press_l1;
     u8   press_r1;
+    u8   has_tilt;          /* accel[] holds the motion sensor's direction of gravity, in g (pad_sdl3.h) */
+    float accel[3];
 } PadHostState;
 
 static int           s_pad_initialized = 0;
@@ -208,6 +210,32 @@ static int pad_envi(const char* n, int d);
 /* v193: which device the player used last -- read by the renderer to show keyboard/mouse or controller button
  * prompts (rsx_d3d12_backend.c KBM GLYPHS). 1 = keyboard/mouse, 0 = controller, -1 = nothing yet. */
 volatile int g_input_kbm = -1;
+static volatile float g_pad_test_tilt = 0.0f;   /* MEMCMD tilt */
+
+/* The Lightning Storm is steered by tilting the controller; the game asks for that angle once a frame while a storm runs and
+ * nowhere else (func_000D7B90, pad_hooks.py), so what is added here cannot reach anything but a running storm. The left stick
+ * and A / D steer it too: Cole cannot walk during a storm, so they have no other job then. The right stick and the mouse keep
+ * turning the camera. tilt: the game's own angle, 1 = half a turn, right is negative. STORM_STICK=0 = tilt only. */
+static u32 s_storm_ctrl;                       /* the player's controller in the game's memory (ps3_pad_mouse_inject) */
+double ps3_pad_storm_steer(double tilt)
+{
+    static int on = -1; static float turn; static unsigned long long last;
+    if (on < 0) { const char* e = getenv("STORM_STICK"); on = !(e && *e == '0'); }
+    const unsigned long long now = GetTickCount64();
+    const unsigned long long dt = now - last; last = now;
+    if (!on || !s_storm_ctrl) return tilt;
+    union { u32 u; float f; } x; x.u = vm_read32(s_storm_ctrl + 4);   /* left stick after the dead zone, -1 to 1, right + */
+    if (!(x.f >= -1.0f && x.f <= 1.0f)) x.f = 0.0f;
+    if (g_input_kbm == 1 && fabsf(x.f) > 0.3f) x.f = x.f > 0.0f ? 1.0f : -1.0f;   /* a key walks with part of the stick's way; here it is a full push */
+    if (dt > 250) { turn = 0.0f; printf("[cellPad] Lightning Storm: tilt %.3f, stick %.2f\n", tilt, x.f); fflush(stdout); }   /* a new storm */
+    else {                                                            /* a key is all or nothing: bend over about 0.3 s, as a hand does */
+        const float step = (float)dt / 300.0f, d = x.f - turn;
+        turn = d > step ? turn + step : d < -step ? turn - step : x.f;
+    }
+    if (turn == 0.0f) return tilt;                                    /* nobody steers by stick: the game's own number */
+    tilt -= 0.4 * turn;                                               /* right is - ; full stick = the controller tilted by 72 degrees */
+    return tilt > 0.5 ? 0.5 : tilt < -0.5 ? -0.5 : tilt;
+}
 static void pad_note_device(int kbm)
 {
     if (g_input_kbm != kbm) {
@@ -570,7 +598,7 @@ void ps3_pad_mouse_inject(u32 ctrl)
 {
     if (ctrl && vm_read32(ctrl + 0x20) == 0) mouse_test_log(0);
     if (!ctrl || vm_read32(ctrl + 0x20) != 0) return;
-    s_mouse_ctrl = ctrl;
+    s_mouse_ctrl = s_storm_ctrl = ctrl;
     if (!pad_kbm_on() || !pad_mouse_direct()) return;
     static float s_max;
     if (!s_max) { const char* e = getenv("PAD_MOUSE_MAX"); s_max = e && *e ? (float)atof(e) : 8.0f; if (s_max < 1.0f) s_max = 1.0f; }
@@ -1232,6 +1260,7 @@ static void pad_merge_sdl3(void)
     int k = 0;
     for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
         s_sdl_slot[i] = -1;
+        s_scan[i].has_tilt = 0;
         if (s_scan[i].connected || k >= ns) continue;
         const PadSdlPad* p = &sp[k];
         PadHostState* h = &s_scan[i];
@@ -1239,6 +1268,7 @@ static void pad_merge_sdl3(void)
         h->connected = 1; h->buttons = b;
         h->analog_lx = p->lx; h->analog_ly = p->ly; h->analog_rx = p->rx; h->analog_ry = p->ry;
         h->trigger_l2 = p->l2; h->trigger_r2 = p->r2;
+        h->has_tilt = (u8)p->has_accel; memcpy(h->accel, p->accel, sizeof h->accel);
         h->press_up = (b & CELL_PAD_CTRL_UP) ? 255 : 0;             h->press_down = (b & CELL_PAD_CTRL_DOWN) ? 255 : 0;
         h->press_left = (b & CELL_PAD_CTRL_LEFT) ? 255 : 0;         h->press_right = (b & CELL_PAD_CTRL_RIGHT) ? 255 : 0;
         h->press_triangle = (b & CELL_PAD_CTRL_TRIANGLE) ? 255 : 0; h->press_circle = (b & CELL_PAD_CTRL_CIRCLE) ? 255 : 0;
@@ -2195,6 +2225,8 @@ static void mc_exec(char* line)
         double v = -1; sscanf(line, "%*s %lf", &v);
         if (g_pad_live_hyst && v >= 0 && v <= 1) { *g_pad_live_hyst = (float)v; mc_log("[memcmd] LOD margin %.2f\n", v); }
         else mc_log("[memcmd] hyst: not available\n");
+    } else if (!strcmp(cmd, "tilt")) {    /* local: as if the controller were held tilted, degrees to the right, 0 = off */
+        double v = 0; sscanf(line, "%*s %lf", &v); g_pad_test_tilt = (float)v; mc_log("[memcmd] tilt %.0f\n", v);
     } else if (!strcmp(cmd, "zopt")) {    /* local: the split loading switches live (zone_load.cpp, 511 = all, -1 = back to the setting) */
         int m = -1; sscanf(line, "%*s %i", &m); g_zone_live_opt = m; mc_log("[memcmd] zopt %d\n", m);
     } else if (!strcmp(cmd, "zstate")) {
@@ -2719,6 +2751,15 @@ skip_inject: ;
         data->button[CELL_PAD_BTN_OFFSET_SENSOR_Y] = 399; /* gravity */
         data->button[CELL_PAD_BTN_OFFSET_SENSOR_Z] = 512;
         data->button[CELL_PAD_BTN_OFFSET_SENSOR_G] = 512;
+        /* A DualSense or DualShock 4: what the SIXAXIS would report, 113 counts a g with the signs turned. Not while
+         * the keyboard and mouse play: the controller may lie on the desk at any angle then. */
+        float a[3]; int tilt = 0;
+        if (g_pad_test_tilt != 0.0f) { const float r = g_pad_test_tilt / 57.2958f; a[0] = -sinf(r); a[1] = cosf(r); a[2] = 0.0f; tilt = 1; }
+        else if (port_no < PAD_MAX_HOST_PORTS && s_host_state[port_no].has_tilt && g_input_kbm != 1) { memcpy(a, s_host_state[port_no].accel, sizeof a); tilt = 1; }
+        if (tilt) for (int i = 0; i < 3; i++) {
+            const int v = 512 - (int)lrintf(a[i] * 113.0f);
+            data->button[CELL_PAD_BTN_OFFSET_SENSOR_X + i] = (u16)(v < 0 ? 0 : v > 1023 ? 1023 : v);
+        }
     }
     }  /* end connected block */
 
@@ -3044,7 +3085,7 @@ s32 cellPadClearBuf(u32 port_no)
 }
 
 #ifndef _WIN32
-void ps3_pad_mouse_inject(u32 ctrl) { (void)ctrl; }   /* v151: KBM is Windows-only */
+void ps3_pad_mouse_inject(u32 ctrl) { if (ctrl && vm_read32(ctrl + 0x20) == 0) s_storm_ctrl = ctrl; }   /* v151: KBM is Windows-only */
 void ps3_pad_mouse_camera(u32 ctrl, u32 out_x, u32 out_y, int aim) { (void)ctrl; (void)out_x; (void)out_y; (void)aim; }
 void ps3_pad_rstick_read(u32 site, u32 which, u32 kind) { (void)site; (void)which; (void)kind; }   /* v236 */
 void ps3_pad_mouse_cam_spring(u32 cam) { (void)cam; }

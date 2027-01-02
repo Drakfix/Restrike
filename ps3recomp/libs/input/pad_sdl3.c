@@ -24,6 +24,8 @@
 
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_sensor.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_stdinc.h>
@@ -41,6 +43,11 @@ __declspec(selectany) volatile uint32_t g_pad_lightbar_rgb = 0;
 #define SDL_DECL(n) static __typeof__(n)* p_##n;
 SDLFN(SDL_DECL)
 
+/* The motion sensor. Missing in the DLL = no motion, everything else works. */
+#define SDLFN_MOTION(X) X(SDL_GamepadHasSensor) X(SDL_SetGamepadSensorEnabled) X(SDL_GetGamepadSensorData) X(SDL_SetEventEnabled)
+SDLFN_MOTION(SDL_DECL)
+static int s_motion = 0;
+
 #define MAXPADS 4
 
 typedef struct {
@@ -50,6 +57,7 @@ typedef struct {
     unsigned long long rumble_at;
     uint32_t led_sent;
     int kind;                    /* PAD_KIND_* */
+    int accel;                   /* its motion sensor is on */
 } OpenPad;
 
 static volatile LONG s_state = 0;        /* 0 not started, 1 running, -1 off / failed */
@@ -132,6 +140,10 @@ static int start(void)
 #define SDL_LOAD(n) p_##n = (__typeof__(n)*)(void*)GetProcAddress(h, #n); if (!p_##n) { printf("[cellPad] SDL3.dll has no %s (too old?) -- XInput only\n", #n); fflush(stdout); return 0; }
     SDLFN(SDL_LOAD)
 
+#define SDL_LOAD_OPT(n) p_##n = (__typeof__(n)*)(void*)GetProcAddress(h, #n); if (!p_##n) s_motion = 0;
+    e = getenv("PAD_MOTION"); s_motion = !(e && *e == '0');
+    SDLFN_MOTION(SDL_LOAD_OPT)
+
     /* only the drivers XInput does not cover */
     p_SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
     p_SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
@@ -145,6 +157,7 @@ static int start(void)
     if (!p_SDL_Init(SDL_INIT_GAMEPAD)) {
         printf("[cellPad] SDL3 gamepad init failed: %s -- XInput only\n", p_SDL_GetError()); fflush(stdout); return 0;
     }
+    if (s_motion) p_SDL_SetEventEnabled(SDL_EVENT_GAMEPAD_SENSOR_UPDATE, false);   /* hundreds a second and nobody reads the queue: the state is asked for */
     printf("[cellPad] SDL3 gamepads on (DualSense / DualShock 4%s; deadzone %.0f %%, touchpad %s, rumble %s)\n",
            s_steam ? " / Steam Controller" : "", s_deadzone * 100.0f, s_touchpad ? "= SELECT" : "off", pad_rumble_enabled() ? "on" : "off");
     fflush(stdout);
@@ -198,6 +211,15 @@ static void read_pad(SDL_Gamepad* g, PadSdlPad* o)
     o->connected = 1;
 }
 
+static void read_motion(const OpenPad* op, PadSdlPad* o)
+{
+    float a[3];
+    if (!op->accel || !p_SDL_GetGamepadSensorData(op->gp, SDL_SENSOR_ACCEL, a, 3)) return;
+    if (a[0] == 0.0f && a[1] == 0.0f && a[2] == 0.0f) return;   /* no report yet */
+    for (int i = 0; i < 3; i++) o->accel[i] = a[i] / SDL_STANDARD_GRAVITY;
+    o->has_accel = 1;
+}
+
 static void close_pad(int i)
 {
     const char* n = p_SDL_GetGamepadName(s_open[i].gp);
@@ -225,11 +247,13 @@ static void rescan(void)
         OpenPad* o = &s_open[s_nopen++];
         memset(o, 0, sizeof *o);
         o->gp = g; o->id = ids[k]; o->kind = type_kind(p_SDL_GetGamepadType(g));
+        o->accel = s_motion && p_SDL_GamepadHasSensor(g, SDL_SENSOR_ACCEL) && p_SDL_SetGamepadSensorEnabled(g, SDL_SENSOR_ACCEL, true);
         p_SDL_SetGamepadPlayerIndex(g, s_nopen - 1);
         const SDL_JoystickConnectionState c = p_SDL_GetGamepadConnectionState(g);
         const char* name = p_SDL_GetGamepadName(g);
-        printf("[cellPad] SDL3: %s (%s, %s) connected\n", name ? name : "gamepad", type_name(p_SDL_GetGamepadType(g)),
-               c == SDL_JOYSTICK_CONNECTION_WIRELESS ? "wireless" : c == SDL_JOYSTICK_CONNECTION_WIRED ? "USB" : "connection unknown");
+        printf("[cellPad] SDL3: %s (%s, %s) connected%s\n", name ? name : "gamepad", type_name(p_SDL_GetGamepadType(g)),
+               c == SDL_JOYSTICK_CONNECTION_WIRELESS ? "wireless" : c == SDL_JOYSTICK_CONNECTION_WIRED ? "USB" : "connection unknown",
+               o->accel ? ", with motion sensor" : "");
         fflush(stdout);
     }
     p_SDL_free(ids);
@@ -258,6 +282,7 @@ void pad_sdl3_update(void)
     for (int i = 0; i < s_nopen; i++) {
         OpenPad* o = &s_open[i];
         read_pad(o->gp, &snap[i]);
+        read_motion(o, &snap[i]);
         snap[i].kind = o->kind;
         /* PS3 motors hold their setting until the next SetActDirect; SDL rumble runs for a duration -> refresh it */
         const uint16_t r = rumble ? (uint16_t)s_rumble_req[i] : 0;

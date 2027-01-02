@@ -11,6 +11,7 @@
  * Env: PAD_SDL=0 off (XInput only). PAD_STEAM_CONTROLLER=0 leave Steam Controllers to Steam. PAD_DEADZONE=<percent>
  *      radial stick deadzone (default 10). PAD_TOUCHPAD=0 the touchpad click does nothing (default: SELECT).
  *      PAD_LIGHTBAR=off|RRGGBB light bar colour (default: SDL's player colour; "karma" is handled by the title).
+ *      PAD_MOTION=0 the motion sensor stays off (it steers the Lightning Storm).
  *      PAD_RUMBLE=0 no vibration (XInput too). PAD_SDL3_DLL=<path> a specific SDL3.dll.
  */
 #ifndef PAD_SDL3_H
@@ -30,6 +31,8 @@ typedef struct PadSdlPad {
     uint8_t  lx, ly, rx, ry;       /* 0..255, centre 128, up = 0 */
     uint8_t  l2, r2;               /* 0..255 */
     int      kind;                 /* PAD_KIND_* */
+    int      has_accel;            /* motion sensor read */
+    float    accel[3];             /* in g, SDL's axes: x right, y up out of the face, z towards the player; lying flat = 0, 1, 0 */
 } PadSdlPad;
 
 /* The SDL thread only (cellPad.c): SDL init on first call, hot-plug, state, rumble and light bar. */

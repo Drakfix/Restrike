@@ -2,6 +2,7 @@
 does nothing where they already are. A fresh lift needs it again.
   func_001523C0 (stick -> magnitude): the game's dead zone 2 * (m - 0.35) asks ps3_pad_game_dz first (PAD_DZ_LEFT / _RIGHT);
     its 0.2-per-frame release decay is skipped for the right stick when ps3_pad_no_decay says so (acceleration Off)
+  func_000D7B90 (a running Lightning Storm): the angle the controller is tilted by goes through ps3_pad_storm_steer (left stick, A / D)
   func_00073AB8 (third-person camera): the turn-speed step limit (func_00382AE8) is scaled or skipped (PAD_CAM_ACCEL)"""
 import re
 DZ_OLD = ('        { uint32_t tmp = vm_read32(ctx->gpr[30] + -0x7F5C); float ftmp; memcpy(&ftmp, &tmp, 4); ctx->fpr[13] = ftmp; }\n'
@@ -18,6 +19,9 @@ DC_OLD = ('        { uint32_t tmp = vm_read32(ctx->gpr[27] + 0x0); float ftmp; m
           '        ctx->fpr[12] = ppu_fp_single(ppu_fsub(ctx->fpr[8], ctx->fpr[12]));\n')
 DC_NEW = DC_OLD + '        if (ps3_pad_no_decay(_pad_site)) ctx->fpr[12] = -1.0;   /* pad_hooks.py */\n'
 DECL3 = 'extern "C" int ps3_pad_no_decay(uint32_t site);   /* cellPad.c, pad_hooks.py */\n'
+ST_OLD = '        ctx->fpr[31] = ppu_fp_single(ppu_fmul(ctx->fpr[1], ctx->fpr[0]));\n'
+ST_NEW = '        ctx->fpr[1] = ps3_pad_storm_steer(ctx->fpr[1]);   /* pad_hooks.py */\n' + ST_OLD
+DECL4 = 'extern "C" double ps3_pad_storm_steer(double tilt);   /* cellPad.c, pad_hooks.py */\n'
 for n in range(5):
     fn = 'recompiled/ppu_recomp_%03d.cpp' % n
     s = open(fn, encoding='latin1', newline='').read(); s0 = s
@@ -46,6 +50,14 @@ for n in range(5):
             assert b.count(AC_OLD) == 1, (fn, b.count(AC_OLD))
             b = b.replace(AC_OLD, AC_NEW); hit = 1; print(fn, 'func_00073AB8 done')
         s = s[:i] + b + s[j:]
+    i = s.find('\nvoid func_000D7B90(ppu_context* ctx) {\n')
+    if i >= 0:
+        i += 1; j = s.index('\n}\n', i); b = s[i:j]
+        if 'ps3_pad_storm_steer(' in b: print(fn, 'func_000D7B90 has it')
+        else:
+            assert b.count(ST_OLD) == 1, (fn, 'storm', b.count(ST_OLD))
+            s = s[:i] + b.replace(ST_OLD, ST_NEW) + s[j:]; print(fn, 'func_000D7B90 done')
+            if DECL4 not in s: k = s.index('#include "ppu_recomp.h"\n') + len('#include "ppu_recomp.h"\n'); s = s[:k] + DECL4 + s[k:]
     for d in ((DECL, DECL3) if hit else ()):
         if d not in s: k = s.index('#include "ppu_recomp.h"\n') + len('#include "ppu_recomp.h"\n'); s = s[:k] + d + s[k:]
     if crlf: s = s.replace('\n', '\r\n')
