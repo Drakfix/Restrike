@@ -2,6 +2,12 @@
 
 The section of a version becomes the text of its GitHub release, which the launcher shows under Updates.
 
+## 1.8.1
+
+**Fixed:** Setup stopped with "5 generated file(s) do not match" for everyone with the USA disc (BCUS98119). (Issue 57)
+
+The other versions are unchanged. This fix was tested by imitating the fault on another version, not with a USA disc. If Setup still stops, please attach the log to issue 57.
+
 ## 1.8.0
 
 Photo Mode, a Lightning Storm you can steer, fixes for crashes, missions and physics, and a Setup that no longer needs Visual Studio.

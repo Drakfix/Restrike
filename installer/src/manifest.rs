@@ -149,6 +149,8 @@ pub struct Version {
     pub dir: String,
     /// Overrides for `[game] vars`.
     pub vars: Vec<(String, String)>,
+    /// Generated files whose checksums are not checked on a fresh run (e.g. a lock that could not be renewed yet).
+    pub unchecked: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -165,6 +167,7 @@ pub struct Manifest {
     /// Which version this manifest is set up for (see `for_title_id`), and its folder in installer/ ("" = the main one).
     pub version_id: String,
     pub version_dir: String,
+    pub unchecked: Vec<String>,
     pub versions: Vec<Version>,
     /// Placeholders that differ between versions.
     pub game_vars: Vec<(String, String)>,
@@ -413,6 +416,7 @@ impl Manifest {
                         eboot_sha256: lower(list(t, &sect, "eboot_sha256")?),
                         dir: s(t, &sect, "dir")?,
                         vars: pairs(t, &sect, "vars")?,
+                        unchecked: list(t, &sect, "unchecked")?,
                         id,
                     });
                 }
@@ -457,6 +461,7 @@ impl Manifest {
             eboot_sha256: lower(list(game, "game", "eboot_sha256")?),
             version_id: MAIN_VERSION.into(),
             version_dir: String::new(),
+            unchecked: Vec::new(),
             versions,
             game_vars: pairs(game, "game", "vars")?,
             link_name: opt_s(game, "game", "link_name")?,
@@ -533,6 +538,7 @@ impl Manifest {
             m.version_id = v.id.clone();
             m.version_dir = v.dir.clone();
             m.eboot_sha256 = v.eboot_sha256.clone();
+            m.unchecked = v.unchecked.clone();
             for (k, x) in &v.vars {
                 match m.game_vars.iter_mut().find(|(n, _)| n == k) {
                     Some(e) => e.1 = x.clone(),
@@ -562,6 +568,10 @@ impl Manifest {
     /// Is this (workspace-relative) file produced from the user's game files?
     pub fn is_loose(&self, rel: &str) -> bool {
         crate::util::any_match(&self.gen_loose, rel)
+    }
+
+    pub fn is_unchecked(&self, rel: &str) -> bool {
+        crate::util::any_match(&self.unchecked, rel)
     }
 
     pub fn is_generated(&self, rel: &str) -> bool {
@@ -636,6 +646,13 @@ mod tests {
         let us = m.for_title_id("BCUS98119");
         assert_eq!(var(&us, "code"), "{root}");
         assert_eq!(var(&us, "disc"), "US");
+        assert_eq!(
+            us.unchecked,
+            vec!["infamous-recomp/recompiled/ppu_recomp_*.cpp"]
+        );
+        assert_eq!(m.for_eboot(&us.eboot_sha256[0]).unchecked, us.unchecked);
+        assert!(m.for_title_id("BCES00220").unchecked.is_empty());
+        assert!(m.for_title_id("NPUA80480").unchecked.is_empty());
         assert_eq!(var(&m.for_title_id("BCES00220"), "disc"), "EU");
         assert_eq!(var(&m.for_title_id("NPUA80480"), "disc"), "EU");
         for v in ["BCES00220", "NPUA80480", "BCUS98119"] {

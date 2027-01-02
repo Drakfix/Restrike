@@ -463,7 +463,7 @@ fn cmd_install(s: &Session) -> Result<()> {
     // A tree whose generated files are already final (the maintainer's own tree, or an earlier
     // install that finished) only needs building.
     util::heading("Checking the generated sources");
-    let ready = !s.o.regen && pipeline::lock_satisfied(&s.root, &lock)?;
+    let ready = !s.o.regen && pipeline::lock_satisfied(&s.m, &s.root, &lock)?;
     if ready {
         util::info(&format!(
             "All {} generated files already match the port's patch set.",
@@ -525,7 +525,10 @@ fn cmd_install(s: &Session) -> Result<()> {
             util::info("Some of the game code is missing or damaged, so it is made again.");
         }
         let before = snapshot_generated(s, &lock)?;
-        let fresh = s.o.regen || damaged;
+        let fresh = s.o.regen
+            || damaged
+            || state.done.is_empty()
+            || state.eboot.as_deref() != Some(sha.as_str());
         if let Err(e) = generate(s, &vars, &sha, &lock, fresh) {
             // Continuing after a crash or a power cut: files of finished steps can be damaged.
             if fresh || state.done.is_empty() {
@@ -577,7 +580,7 @@ fn generate(s: &Session, vars: &Vars, sha: &str, lock: &lock::Lock, fresh: bool)
             .filter(|st| failed.contains(&st.id))
             .flat_map(|st| st.outputs.clone())
             .collect();
-    pipeline::apply_lock(&s.m, &s.root, &s.installer_dir, lock, &tolerate)?;
+    pipeline::apply_lock(&s.m, &s.root, &s.installer_dir, lock, &tolerate, fresh)?;
     let state_path = s.root.join(".installer").join("state");
     let mut st = lock::State::load(&state_path);
     st.applied = true;
@@ -859,7 +862,7 @@ fn finish_update(s: &Session) -> Result<()> {
     let lock = installed
         .load_lock(&s.installer_dir)?
         .ctx(|| "the update has no patch set for the installed version of the game")?;
-    let regen = !pipeline::lock_satisfied(&s.root, &lock)?;
+    let regen = !pipeline::lock_satisfied(&installed, &s.root, &lock)?;
     if regen {
         util::info("The port's patches changed: the game code is regenerated from your files (a few minutes).");
     }

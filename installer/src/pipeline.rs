@@ -9,7 +9,7 @@ use crate::lock::{Entry, Lock, State};
 use crate::manifest::{Manifest, Step, MAIN_LOCK, MAIN_VERSION};
 use crate::setup;
 use crate::util::{self, Ctx, Result};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -539,17 +539,53 @@ pub fn run_steps(
 // Applying the patch set (install)
 // ---------------------------------------------------------------------------------------------
 
+fn accepted_path(root: &Path) -> PathBuf {
+    root.join(".installer").join("accepted")
+}
+
+/// Files accepted without a matching checksum during the current version's fresh run.
+fn load_accepted(root: &Path, version: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Ok(text) = fs::read_to_string(accepted_path(root)) else {
+        return map;
+    };
+    let mut lines = text.lines();
+    if lines.next().map(str::trim) != Some(version) {
+        return map;
+    }
+    for line in lines {
+        if let Some((sha, path)) = line.split_once(' ') {
+            map.insert(path.to_string(), sha.to_string());
+        }
+    }
+    map
+}
+
 /// True when every file the lock describes is already in its final state (the patch set was
 /// made from this tree, or a previous install finished). Loose files are not in the lock.
-pub fn lock_satisfied(root: &Path, lock: &Lock) -> Result<bool> {
+pub fn lock_satisfied(m: &Manifest, root: &Path, lock: &Lock) -> Result<bool> {
     if lock.files.is_empty() {
         return Ok(false);
     }
+    let accepted = if m.unchecked.is_empty() {
+        BTreeMap::new()
+    } else {
+        load_accepted(root, &m.version)
+    };
     for e in &lock.files {
         let p = util::join_slash(root, &e.path);
         let ok = match &e.fin {
             None => !p.exists(),
-            Some(fin) => p.is_file() && hash::sha256_file(&p)? == *fin,
+            Some(fin) => {
+                if !p.is_file() {
+                    false
+                } else {
+                    let cur = hash::sha256_file(&p)?;
+                    cur == *fin
+                        || (m.is_unchecked(&e.path)
+                            && accepted.get(&e.path).map(String::as_str) == Some(cur.as_str()))
+                }
+            }
         };
         if !ok {
             return Ok(false);
@@ -564,12 +600,14 @@ pub fn patch_path(home: &Path, rel: &str) -> PathBuf {
 }
 
 /// `tolerate`: globs of outputs of optional steps that failed; those files may be missing.
+/// `fresh`: true when the pipeline just made every generated file from the start.
 pub fn apply_lock(
     m: &Manifest,
     root: &Path,
     installer_dir: &Path,
     lock: &Lock,
     tolerate: &[String],
+    fresh: bool,
 ) -> Result<()> {
     let present: BTreeSet<String> =
         util::select_files(root, &m.gen_include, &m.gen_exclude, SKIP_DIRS)?
@@ -577,6 +615,7 @@ pub fn apply_lock(
             .collect();
     let known: BTreeSet<&str> = lock.files.iter().map(|e| e.path.as_str()).collect();
     let mut problems: Vec<String> = Vec::new();
+    let mut accepted: Vec<(String, String)> = Vec::new();
     let (mut patched, mut created, mut removed, mut same) = (0, 0, 0, 0);
     for e in &lock.files {
         let p = util::join_slash(root, &e.path);
@@ -602,6 +641,16 @@ pub fn apply_lock(
                     continue;
                 }
                 if cur != *base {
+                    if let Some(ref cur_sha) = cur {
+                        if fresh
+                            && base.as_deref() == Some(fin.as_str())
+                            && m.is_unchecked(&e.path)
+                        {
+                            util::info(&format!("not checked (USA disc): {}", e.path));
+                            accepted.push((cur_sha.clone(), e.path.clone()));
+                            continue;
+                        }
+                    }
                     problems.push(match (&cur, base) {
                         (None, _) => format!("missing      {}", e.path),
                         (Some(_), None) => format!("unexpected   {}", e.path),
@@ -650,6 +699,16 @@ pub fn apply_lock(
             shown.join("\n      "),
             if problems.len() > 25 { "\n      ..." } else { "" }
         );
+    }
+    let acc_path = accepted_path(root);
+    if !accepted.is_empty() {
+        let mut text = format!("{}\n", m.version);
+        for (sha, path) in &accepted {
+            text.push_str(&format!("{sha} {path}\n"));
+        }
+        util::write_file(&acc_path, text.as_bytes())?;
+    } else {
+        let _ = fs::remove_file(&acc_path);
     }
     util::info(&format!(
         "{same} file(s) already right, {patched} patched, {created} created, {removed} removed{}",
@@ -1016,6 +1075,110 @@ mod tests {
         fs::write(full.join("mine"), b"x").unwrap();
         assert!(copy_game(&full, &g).is_err());
         assert!(full.join("mine").is_file() && theirs.join("USRDIR").is_dir());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn unchecked_files_are_accepted_only_when_fresh_and_remembered_per_version() {
+        let d = std::env::temp_dir().join(format!("restrike-unchecked-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let inst = d.join("installer");
+        fs::create_dir_all(&inst).unwrap();
+
+        let rel = "infamous-recomp/recompiled/ppu_recomp_000.cpp";
+        let other = "infamous-recomp/recompiled/ppu_recomp.h";
+        let p = util::join_slash(&d, rel);
+        let p_other = util::join_slash(&d, other);
+        util::write_file(&p, b"new generated code").unwrap();
+        util::write_file(&p_other, b"header").unwrap();
+
+        let old_h = hash::sha256_hex(b"old generated code");
+        let hdr_h = hash::sha256_hex(b"header");
+        let lock = Lock {
+            eboot: None,
+            files: vec![
+                Entry {
+                    path: rel.into(),
+                    base: Some(old_h.clone()),
+                    fin: Some(old_h.clone()),
+                },
+                Entry {
+                    path: other.into(),
+                    base: Some(hdr_h.clone()),
+                    fin: Some(hdr_h.clone()),
+                },
+            ],
+        };
+
+        let base_m = Manifest::parse(include_str!("../infamous.toml")).unwrap();
+        let us = base_m.for_title_id("BCUS98119");
+        let eu = base_m.for_title_id("BCES00220");
+
+        // Refused when not fresh.
+        assert!(apply_lock(&us, &d, &inst, &lock, &[], false).is_err());
+        assert!(!accepted_path(&d).exists());
+
+        // Refused when the version has no `unchecked`.
+        assert!(apply_lock(&eu, &d, &inst, &lock, &[], true).is_err());
+        assert!(!accepted_path(&d).exists());
+
+        // Refused when a differing file's path is not in `unchecked`.
+        let bad_other = Lock {
+            eboot: None,
+            files: vec![
+                Entry {
+                    path: rel.into(),
+                    base: Some(old_h.clone()),
+                    fin: Some(old_h.clone()),
+                },
+                Entry {
+                    path: other.into(),
+                    base: Some(old_h.clone()),
+                    fin: Some(old_h.clone()),
+                },
+            ],
+        };
+        assert!(apply_lock(&us, &d, &inst, &bad_other, &[], true).is_err());
+
+        // Refused when base != fin (file has a patch in the lock).
+        let patched_lock = Lock {
+            eboot: None,
+            files: vec![
+                Entry {
+                    path: rel.into(),
+                    base: Some(old_h.clone()),
+                    fin: Some(hdr_h.clone()),
+                },
+                Entry {
+                    path: other.into(),
+                    base: Some(hdr_h.clone()),
+                    fin: Some(hdr_h.clone()),
+                },
+            ],
+        };
+        assert!(apply_lock(&us, &d, &inst, &patched_lock, &[], true).is_err());
+
+        // Accepted when fresh, exists, base == fin, and matches `unchecked`.
+        apply_lock(&us, &d, &inst, &lock, &[], true).unwrap();
+        assert!(accepted_path(&d).is_file());
+        assert!(lock_satisfied(&us, &d, &lock).unwrap());
+        assert!(!lock_satisfied(&eu, &d, &lock).unwrap());
+
+        // False after the version changes.
+        let mut newer = us.clone();
+        newer.version = "9.9.9".into();
+        assert!(!lock_satisfied(&newer, &d, &lock).unwrap());
+
+        // False after the file changes.
+        util::write_file(&p, b"changed after accept").unwrap();
+        assert!(!lock_satisfied(&us, &d, &lock).unwrap());
+
+        // Nothing accepted deletes an old `.installer/accepted`.
+        util::write_file(&p, b"old generated code").unwrap();
+        apply_lock(&us, &d, &inst, &lock, &[], true).unwrap();
+        assert!(!accepted_path(&d).exists());
+        assert!(lock_satisfied(&us, &d, &lock).unwrap());
+
         let _ = fs::remove_dir_all(&d);
     }
 }

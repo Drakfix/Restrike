@@ -635,7 +635,7 @@ fn patches_changed(root: &Path, m: &Manifest) -> bool {
     }
     let m = m.for_eboot(st.eboot.as_deref().unwrap_or_default());
     match m.load_lock(&root.join("installer")) {
-        Ok(Some(l)) => !pipeline::lock_satisfied(root, &l).unwrap_or(false),
+        Ok(Some(l)) => !pipeline::lock_satisfied(&m, root, &l).unwrap_or(false),
         _ => false,
     }
 }
